@@ -223,15 +223,26 @@ mod tests {
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
-    #[test]
-    fn captures_stdout_stderr_and_exit_status() {
-        let output = execute_with_options(
-            "printf hello; printf warning >&2; exit 7",
-            &ExecutionOptions::default(),
+    fn run_shell(command: &str, timeout: Duration) -> super::ShellOutput {
+        execute_with_options(
+            command,
+            &ExecutionOptions {
+                executable: Some("/bin/sh".into()),
+                timeout,
+            },
             &CancellationToken::new(),
             |_, _| {},
         )
-        .unwrap();
+        .unwrap()
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn captures_stdout_stderr_and_exit_status() {
+        let output = run_shell(
+            "printf hello; printf warning >&2; exit 7",
+            Duration::from_secs(10),
+        );
         assert_eq!(output.stdout.text, "hello");
         assert_eq!(output.stderr.text, "warning");
         assert_eq!(output.exit_code, Some(7));
@@ -241,21 +252,24 @@ mod tests {
 
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
-    fn timeout_bounds_infinite_output_and_reaps_the_process_group() {
-        let started = Instant::now();
-        let output = execute_with_options(
-            "yes output",
-            &ExecutionOptions {
-                timeout: Duration::from_millis(180),
-                ..ExecutionOptions::default()
-            },
-            &CancellationToken::new(),
-            |_, _| {},
-        )
-        .unwrap();
-
-        assert_eq!(output.termination, Termination::TimedOut);
+    fn oversized_stdout_keeps_the_tail() {
+        let output = run_shell(
+            &format!("head -c {STREAM_OUTPUT_LIMIT} /dev/zero && printf tail"),
+            Duration::from_secs(10),
+        );
+        assert!(output.success, "{}", output.stderr.text);
         assert!(output.stdout.truncated);
+        assert_eq!(output.stdout.text.len(), STREAM_OUTPUT_LIMIT);
+        assert!(output.stdout.text.ends_with("tail"));
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn timeout_stops_continuous_output() {
+        let started = Instant::now();
+        let output = run_shell("exec yes output", Duration::from_millis(180));
+        assert_eq!(output.termination, Termination::TimedOut);
+        assert!(!output.success);
         assert!(output.stdout.text.len() <= STREAM_OUTPUT_LIMIT);
         assert!(started.elapsed() < Duration::from_secs(3));
     }

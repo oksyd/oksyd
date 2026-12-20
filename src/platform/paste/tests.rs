@@ -99,8 +99,12 @@ impl Editable {
     }
 }
 
-async fn register_entry(bus: &Connection, entry: &Arc<Entry>) -> zbus::Result<()> {
-    let server = bus.object_server();
+fn entry_server(stream: UnixStream, entry: &Arc<Entry>) -> zbus::Result<Builder<'static>> {
+    // With serve_at, build() waits for the method dispatcher to subscribe
+    // before the socket reader can receive the client's first request.
+    let mut server = Builder::async_io_unix_stream(stream)
+        .server(zbus::Guid::generate())?
+        .p2p();
     for (path, child) in [
         ("/org/a11y/atspi/accessible/root", "/app"),
         ("/app", "/window"),
@@ -110,28 +114,24 @@ async fn register_entry(bus: &Connection, entry: &Arc<Entry>) -> zbus::Result<()
             zbus::names::UniqueName::from_static_str(":1.42")?,
             ObjectPath::from_static_str(child)?,
         );
-        server
-            .at(
-                path,
-                Accessible {
-                    children: vec![child],
-                    entry: None,
-                },
-            )
-            .await?;
+        server = server.serve_at(
+            path,
+            Accessible {
+                children: vec![child],
+                entry: None,
+            },
+        )?;
     }
     server
-        .at(
+        .serve_at(
             "/field",
             Accessible {
                 children: Vec::new(),
                 entry: Some(Arc::clone(entry)),
             },
-        )
-        .await?;
-    server.at("/field", Text(Arc::clone(entry))).await?;
-    server.at("/field", Editable(Arc::clone(entry))).await?;
-    Ok(())
+        )?
+        .serve_at("/field", Text(Arc::clone(entry)))?
+        .serve_at("/field", Editable(Arc::clone(entry)))
 }
 
 async fn open_conflicting_window(bus: &Connection) -> zbus::Result<()> {
@@ -157,20 +157,18 @@ async fn open_conflicting_window(bus: &Connection) -> zbus::Result<()> {
 #[test]
 fn paste_rechecks_the_original_entry_on_an_isolated_bus() -> Result<(), Box<dyn std::error::Error>>
 {
+    let entry = Arc::new(Entry {
+        focused: AtomicBool::new(true),
+        caret: AtomicI32::new(4),
+        ..Entry::default()
+    });
     let (server, client) = UnixStream::pair()?;
-    let server = Builder::async_io_unix_stream(server)
-        .server(zbus::Guid::generate())?
-        .p2p();
+    let server = entry_server(server, &entry)?;
     let client = Builder::async_io_unix_stream(client).p2p();
     let result = bounded(Duration::from_secs(5), async {
         let (bus, client) = futures_util::future::try_join(server.build(), client.build())
             .await
             .unwrap();
-        let entry = Arc::new(Entry::default());
-        entry.caret.store(4, Relaxed);
-        entry.focused.store(true, Relaxed);
-        register_entry(&bus, &entry).await.unwrap();
-
         let capture = || on_bus(client.clone());
         let target = capture().await.expect("the active entry should be found");
         assert_eq!(target.paste_once(|| true).await, Some(()));
