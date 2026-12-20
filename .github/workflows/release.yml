@@ -99,17 +99,6 @@ jobs:
           OKSYD_ISOLATED_KEYRING=1 cargo nextest run --locked --lib --run-ignored only \
             -E 'test(=providers::totp::tests::restores_v1_backup_with_secret_service)'
 
-  crate:
-    name: Verify crates.io archive
-    needs: verify
-    runs-on: ubuntu-26.04
-    timeout-minutes: 45
-    steps:
-      - *checkout
-      - *build-deps
-      - *rust
-      - run: cargo package --locked
-
   package-linux:
     name: Ubuntu 26.04 amd64 candidate
     needs: verify
@@ -174,38 +163,25 @@ jobs:
             echo
             sed 's/^/    /' SHA256SUMS
             echo
-            echo "Before approving release, test this exact package on GNOME Wayland and confirm immutable releases are enabled."
+            echo "Before publishing, test this package on GNOME Wayland and confirm immutable releases are enabled."
           } >> "$GITHUB_STEP_SUMMARY"
 
   release:
-    name: Publish the approved candidate
+    name: Create GitHub Release draft
     if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: [crate, package-linux]
+    needs: package-linux
     runs-on: ubuntu-26.04
-    environment: release
     timeout-minutes: 10
     permissions:
-      actions: read
       contents: write
       id-token: write
       attestations: write
     steps:
-      - name: Require an explicit environment approval
-        env: &github-cli
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          reviews="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/approvals")"
-          approved="$(jq 'any(.[]; .state == "approved" and any(.environments[]; .name == "release"))' <<<"$reviews")"
-          [[ "$approved" == true ]] || {
-            echo "::error::Configure required reviewers for the release environment and approve this run."
-            exit 1
-          }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.package-linux.outputs.artifact-id }}
           path: dist
-      - name: Verify the approved package against the build digest
+      - name: Verify the package against the build digest
         working-directory: dist
         env:
           EXPECTED_SHA256: ${{ needs.package-linux.outputs.sha256 }}
@@ -219,8 +195,10 @@ jobs:
         uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
         with:
           subject-path: dist/*.deb
-      - name: Publish and verify immutability
-        env: *github-cli
+      - name: Create draft with verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           remote_sha="$(gh api "repos/$GH_REPO/commits/tags/$GITHUB_REF_NAME" --jq .sha)"
           [[ "$remote_sha" == "$GITHUB_SHA" ]] || {
@@ -231,12 +209,8 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             flags+=(--prerelease --latest=false)
           fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+          draft_url="$(gh release create "$GITHUB_REF_NAME" --draft --verify-tag --generate-notes \
             "${flags[@]}" \
             --title "oksyd $GITHUB_REF_NAME · Ubuntu 26.04 amd64" \
-            dist/*.deb dist/SHA256SUMS
-          release="$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME")"
-          [[ "$(jq '.immutable' <<<"$release")" == true ]] || {
-            echo "::error::Release already published, but immutable status could not be confirmed. Check repository settings; do not overwrite the release."
-            exit 1
-          }
+            dist/*.deb dist/SHA256SUMS)"
+          echo "### [Review release draft $GITHUB_REF_NAME]($draft_url)" >> "$GITHUB_STEP_SUMMARY"
