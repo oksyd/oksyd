@@ -203,10 +203,7 @@ impl BoundedOutput {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        fs, thread,
-        time::{Duration, Instant},
-    };
+    use std::time::{Duration, Instant};
 
     use super::{
         CancellationToken, ExecutionOptions, STREAM_OUTPUT_LIMIT, Termination, execute_with_options,
@@ -266,41 +263,41 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn cancellation_terminates_descendants() {
-        let path = std::env::temp_dir().join(format!("oksyd-shell-child-{}", uuid::Uuid::new_v4()));
-        let command = format!("sleep 30 & echo $! > {}; wait", path.display());
-        let cancellation = CancellationToken::new();
-        let cancel_from_thread = cancellation.clone();
-        let path_for_thread = path.clone();
-        let canceller = thread::spawn(move || {
-            for _ in 0..50 {
-                if path_for_thread.is_file() {
-                    break;
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-            cancel_from_thread.cancel();
-        });
+        use rustix::process::{Pid, test_kill_process};
 
+        // Let the shell reap its child on TERM instead of relying on PID 1.
+        let command = r#"
+            sleep 30 &
+            trap 'wait' TERM
+            printf '\nchild=%s\n' "$!"
+            wait
+        "#;
+        let cancellation = CancellationToken::new();
+        let mut child = None;
         let output = execute_with_options(
-            &command,
+            command,
             &ExecutionOptions {
-                timeout: Duration::from_secs(2),
-                ..ExecutionOptions::default()
+                executable: Some("/bin/sh".into()),
+                timeout: Duration::from_secs(10),
             },
             &cancellation,
-            |_, _| {},
+            |stdout, _| {
+                // Progress snapshots can contain a partial line or repeat the final one.
+                if child.is_none()
+                    && let Some((_, line)) = stdout.text.rsplit_once("\nchild=")
+                    && let Some(raw) = line.strip_suffix('\n')
+                {
+                    let pid = Pid::from_raw(raw.parse().expect("invalid child PID"))
+                        .expect("missing child PID");
+                    test_kill_process(pid).expect("child must be alive before cancellation");
+                    child = Some(pid);
+                    cancellation.cancel();
+                }
+            },
         )
         .unwrap();
-        canceller.join().unwrap();
+        let pid = child.expect("shell did not report a child PID");
         assert_eq!(output.termination, Termination::Cancelled);
-
-        let pid = fs::read_to_string(&path)
-            .unwrap()
-            .trim()
-            .parse::<i32>()
-            .unwrap();
-        let pid = rustix::process::Pid::from_raw(pid).unwrap();
-        assert!(rustix::process::test_kill_process(pid).is_err());
-        fs::remove_file(path).unwrap();
+        assert_eq!(test_kill_process(pid), Err(rustix::io::Errno::SRCH));
     }
 }
