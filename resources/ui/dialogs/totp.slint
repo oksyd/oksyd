@@ -1,0 +1,778 @@
+import { OksydTheme } from "../theme.slint";
+import { LanguageOption, ModalFocusSentinel, OksydButton, OksydDialog, OksydTextField } from "../components/core.slint";
+
+export component TotpFormDialog inherits Rectangle {
+    in-out property <string> totp-edit-id;
+    in-out property <string> totp-name;
+    in-out property <string> totp-issuer;
+    in-out property <string> totp-secret;
+    in-out property <string> error;
+    in-out property <int> totp-algorithm: 0;
+    in-out property <int> totp-digits: 6;
+    in-out property <int> totp-period: 30;
+    in-out property <bool> secret-visible: false;
+
+    in property <bool> busy;
+    in property <bool> dirty;
+    private property <bool> required-fields-valid:
+        root.totp-name != ""
+        && (root.totp-edit-id != "" || root.totp-secret != "");
+    private property <bool> submission-available:
+        root.required-fields-valid
+        && (root.totp-edit-id == "" || root.dirty);
+    callback save-totp(string, string, string, string, int, int, int, bool);
+    callback import-totp-uri(string);
+    callback scan-qr-clipboard();
+    callback scan-qr-file();
+    callback dismiss();
+
+    function submit(copy-after: bool) {
+        if !root.busy && root.submission-available {
+            root.save-totp(
+                root.totp-edit-id,
+                root.totp-name,
+                root.totp-issuer,
+                root.totp-secret,
+                root.totp-algorithm,
+                root.totp-digits,
+                root.totp-period,
+                copy-after,
+            );
+        }
+    }
+
+    changed busy => {
+        if root.busy {
+            totp-form-start-sentinel.focus();
+        } else {
+            main-issuer-input.focus();
+        }
+    }
+
+    background: OksydTheme.scrim;
+
+    TouchArea {
+        enabled: !root.busy;
+        clicked => {
+            root.totp-secret = "";
+            root.secret-visible = false;
+            root.dismiss();
+        }
+    }
+
+    OksydDialog {
+        accessible-name: root.totp-edit-id == "" ? @tr("Add TOTP account") : @tr("Edit TOTP account");
+        width: min(520px, parent.width - 28px);
+        height: min(520px, parent.height - 24px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        totp-form-start-sentinel := ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    if root.submission-available {
+                        totp-save-copy-button.focus();
+                    } else {
+                        totp-cancel-button.focus();
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            init => {
+                main-issuer-input.focus();
+            }
+            padding: parent.height <= 520px ? 16px : 22px;
+            spacing: parent.height <= 520px ? 7px : 9px;
+
+            Text {
+                text: root.totp-edit-id == "" ? @tr("Add TOTP account") : @tr("Edit TOTP account");
+                color: OksydTheme.on-surface;
+                font-size: 20px;
+                font-weight: 600;
+            }
+
+            Rectangle { height: parent.height <= 520px ? 0px : 4px; }
+
+            Text {
+                text: @tr("Issuer (optional)");
+                color: OksydTheme.on-surface;
+                font-size: 12px;
+            }
+
+            main-issuer-input := OksydTextField {
+                enabled: !root.busy;
+                text <=> root.totp-issuer;
+                placeholder-text: "GitHub";
+                accessible-name: @tr("Issuer");
+                automation-id: "totp-issuer";
+                edited => { root.error = ""; }
+                accepted => { root.submit(true); }
+            }
+
+            Text {
+                text: @tr("Account name");
+                color: OksydTheme.on-surface;
+                font-size: 12px;
+            }
+
+            OksydTextField {
+                enabled: !root.busy;
+                text <=> root.totp-name;
+                placeholder-text: "work@example.com";
+                accessible-name: @tr("Account name");
+                automation-id: "totp-account-name";
+                edited => { root.error = ""; }
+                accepted => { root.submit(true); }
+            }
+
+            Text {
+                text: root.totp-edit-id == "" ? @tr("Secret or otpauth URI") : @tr("New secret or otpauth URI (optional)");
+                color: OksydTheme.on-surface;
+                font-size: 12px;
+            }
+
+            HorizontalLayout {
+                height: 48px;
+                spacing: 8px;
+
+                main-secret-input := OksydTextField {
+                    horizontal-stretch: 1;
+                    enabled: !root.busy;
+                    text <=> root.totp-secret;
+                    input-type: root.secret-visible ? InputType.text : InputType.password;
+                    placeholder-text: "JBSWY3DPEHPK3PXP";
+                    accessible-name: @tr("Secret or otpauth URI");
+                    automation-id: "totp-secret";
+                    edited(text) => {
+                        root.error = "";
+                        root.import-totp-uri(text);
+                    }
+                    accepted(text) => {
+                        root.submit(true);
+                    }
+                }
+
+                OksydButton {
+                    height: 48px;
+                    icon: @image-url("../../assets/icons/copy.svg");
+                    accessible-id: "totp-qr-clipboard";
+                    accessible-name: @tr("Read TOTP QR code from clipboard");
+                    compact: true;
+                    enabled: !root.busy;
+                    clicked => {
+                        root.error = "";
+                        root.scan-qr-clipboard();
+                    }
+                }
+
+                OksydButton {
+                    height: 48px;
+                    icon: @image-url("../../assets/icons/open.svg");
+                    accessible-name: @tr("Open TOTP QR code image");
+                    compact: true;
+                    enabled: !root.busy;
+                    clicked => {
+                        root.error = "";
+                        root.scan-qr-file();
+                    }
+                }
+
+                OksydButton {
+                    height: 48px;
+                    text: root.secret-visible ? @tr("Hide") : @tr("Show");
+                    textual: true;
+                    enabled: !root.busy;
+                    clicked => {
+                        root.secret-visible = !root.secret-visible;
+                        main-secret-input.focus();
+                    }
+                }
+            }
+
+            if root.totp-edit-id != "": Text {
+                text: @tr("Leave the secret empty to keep the current one");
+                color: OksydTheme.on-surface-variant;
+                font-size: 11px;
+            }
+
+            HorizontalLayout {
+                height: 38px;
+                vertical-stretch: 0;
+                spacing: 8px;
+
+                Text {
+                    width: 76px;
+                    text: @tr("Algorithm");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                LanguageOption {
+                    enabled: !root.busy;
+                    text: "SHA-1";
+                    selected: root.totp-algorithm == 0;
+                    chosen => {
+                        root.error = "";
+                        root.totp-algorithm = 0;
+                    }
+                }
+                LanguageOption {
+                    enabled: !root.busy;
+                    accessible-id: "totp-sha256";
+                    text: "SHA-256";
+                    selected: root.totp-algorithm == 1;
+                    chosen => {
+                        root.error = "";
+                        root.totp-algorithm = 1;
+                    }
+                }
+                LanguageOption {
+                    enabled: !root.busy;
+                    text: "SHA-512";
+                    selected: root.totp-algorithm == 2;
+                    chosen => {
+                        root.error = "";
+                        root.totp-algorithm = 2;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                height: 38px;
+                vertical-stretch: 0;
+                spacing: 8px;
+
+                Text {
+                    width: 76px;
+                    text: @tr("Code length");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                for length in [6, 7, 8]: LanguageOption {
+                    enabled: !root.busy;
+                    text: "\{length}";
+                    compact: true;
+                    selected: root.totp-digits == length;
+                    chosen => {
+                        root.error = "";
+                        root.totp-digits = length;
+                    }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Text {
+                    text: @tr("Period");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+
+                LanguageOption {
+                    enabled: !root.busy;
+                    text: "30 s";
+                    compact: true;
+                    selected: root.totp-period == 30;
+                    chosen => {
+                        root.error = "";
+                        root.totp-period = 30;
+                    }
+                }
+                LanguageOption {
+                    enabled: !root.busy;
+                    text: "60 s";
+                    compact: true;
+                    selected: root.totp-period == 60;
+                    chosen => {
+                        root.error = "";
+                        root.totp-period = 60;
+                    }
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            if root.error != "": Rectangle {
+                height: 34px;
+                vertical-stretch: 0;
+                accessible-role: text;
+                accessible-label: root.error;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    cross-axis-alignment: center;
+
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        border-radius: 3px;
+                        background: OksydTheme.error;
+                        vertical-stretch: 0;
+                    }
+
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.error;
+                        color: OksydTheme.error;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                totp-cancel-button := OksydButton {
+                    accessible-id: "totp-cancel";
+                    text: @tr("Cancel");
+                    enabled: !root.busy;
+                    clicked => {
+                        root.totp-secret = "";
+                        root.secret-visible = false;
+                        root.dismiss();
+                    }
+                }
+
+                OksydButton {
+                    text: @tr("Save");
+                    textual: true;
+                    enabled: !root.busy && root.submission-available;
+                    clicked => {
+                        root.submit(false);
+                    }
+                }
+
+                totp-save-copy-button := OksydButton {
+                    text: root.busy ? @tr("Saving…") : @tr("Save & copy");
+                    primary: root.submission-available;
+                    enabled: !root.busy && root.submission-available;
+                    clicked => {
+                        root.submit(true);
+                    }
+                }
+            }
+        }
+
+        ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    main-issuer-input.focus();
+                }
+            }
+        }
+    }
+}
+
+
+export component TotpDeleteDialog inherits Rectangle {
+    in property <string> pending-delete-id;
+    in property <string> pending-delete-title;
+    in property <bool> busy: false;
+    in property <string> error;
+
+    callback delete-totp(string);
+    callback dismiss();
+
+    background: OksydTheme.scrim;
+
+    TouchArea {
+        enabled: !root.busy;
+        clicked => {
+            root.dismiss();
+        }
+    }
+
+    OksydDialog {
+        private property <bool> observed-busy: root.busy;
+        changed observed-busy => {
+            if root.busy {
+                totp-delete-start-sentinel.focus();
+            } else {
+                totp-delete-confirm-button.focus();
+            }
+        }
+        init => {
+            totp-delete-cancel-button.focus();
+        }
+        accessible-name: @tr("Delete TOTP account");
+        width: min(400px, parent.width - 28px);
+        height: 196px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        totp-delete-start-sentinel := ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    totp-delete-confirm-button.focus();
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+
+            Text {
+                text: @tr("Delete “{}”?", root.pending-delete-title);
+                color: OksydTheme.on-surface;
+                font-size: 18px;
+                font-weight: 600;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.error != "" ? root.error
+                    : @tr("The account and secret will be permanently deleted.");
+                color: root.error != "" ? OksydTheme.error
+                    : OksydTheme.on-surface-variant;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                totp-delete-cancel-button := OksydButton {
+                    text: @tr("Cancel");
+                    enabled: !root.busy;
+                    clicked => {
+                        root.dismiss();
+                    }
+                }
+
+                totp-delete-confirm-button := OksydButton {
+                    text: root.busy ? @tr("Deleting…") : @tr("Delete");
+                    destructive: true;
+                    enabled: !root.busy;
+                    clicked => {
+                        root.delete-totp(root.pending-delete-id);
+                    }
+                }
+            }
+        }
+
+        ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    totp-delete-cancel-button.focus();
+                }
+            }
+        }
+    }
+}
+
+export component TotpBulkDeleteDialog inherits Rectangle {
+    in property <int> selected-count;
+    in property <bool> busy: false;
+    in property <string> error;
+    callback confirmed();
+    callback dismiss();
+
+    changed busy => {
+        if root.busy {
+            totp-bulk-start-sentinel.focus();
+        } else {
+            totp-bulk-confirm-button.focus();
+        }
+    }
+
+    background: OksydTheme.scrim;
+
+    TouchArea {
+        enabled: !root.busy;
+        clicked => { root.dismiss(); }
+    }
+
+    OksydDialog {
+        init => {
+            totp-bulk-cancel-button.focus();
+        }
+        accessible-name: @tr("Delete selected TOTP accounts");
+        width: min(410px, parent.width - 28px);
+        height: 196px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        totp-bulk-start-sentinel := ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    totp-bulk-confirm-button.focus();
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+
+            Text {
+                text: @tr("Delete {n} selected account?" | "Delete {n} selected accounts?" % root.selected-count);
+                color: OksydTheme.on-surface;
+                font-size: 18px;
+                font-weight: 600;
+            }
+
+            Text {
+                text: root.error != "" ? root.error
+                    : @tr("Their local secrets will also be deleted.");
+                color: root.error != "" ? OksydTheme.error
+                    : OksydTheme.on-surface-variant;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                totp-bulk-cancel-button := OksydButton {
+                    text: @tr("Cancel");
+                    enabled: !root.busy;
+                    clicked => { root.dismiss(); }
+                }
+                totp-bulk-confirm-button := OksydButton {
+                    text: root.busy ? @tr("Deleting…") : @tr("Delete");
+                    destructive: true;
+                    enabled: !root.busy;
+                    clicked => { root.confirmed(); }
+                }
+            }
+        }
+
+        ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    totp-bulk-cancel-button.focus();
+                }
+            }
+        }
+    }
+}
+
+export component TotpBackupDialog inherits Rectangle {
+    in property <int> mode: 0;
+    in-out property <string> password;
+    in-out property <string> confirmation;
+    in-out property <bool> password-visible: false;
+    in-out property <bool> busy: false;
+    in-out property <string> error;
+    in property <string> preview;
+    in property <int> preview-total: 0;
+    in property <int> preview-duplicates: 0;
+
+    callback perform(int, string);
+    callback dismiss();
+
+    background: OksydTheme.scrim;
+
+    TouchArea {
+        enabled: !root.busy;
+        clicked => { root.dismiss(); }
+    }
+
+    OksydDialog {
+        private property <bool> observed-busy: root.busy;
+        private property <int> observed-mode: root.mode;
+        changed observed-busy => {
+            if root.busy {
+                totp-backup-start-sentinel.focus();
+            } else if root.mode == 2 {
+                totp-backup-cancel-button.focus();
+            } else {
+                backup-password.focus();
+            }
+        }
+        changed observed-mode => {
+            if !root.busy {
+                if root.mode == 2 {
+                    totp-backup-cancel-button.focus();
+                } else {
+                    backup-password.focus();
+                }
+            }
+        }
+        init => {
+            if root.mode == 2 {
+                totp-backup-cancel-button.focus();
+            } else {
+                backup-password.focus();
+            }
+        }
+        accessible-name: root.mode == 0 ? @tr("Export encrypted backup")
+            : root.mode == 1 ? @tr("Import encrypted backup")
+            : @tr("Review TOTP import");
+        width: min(440px, parent.width - 28px);
+        height: root.mode == 0 ? 336px : root.mode == 1 ? 270px : 378px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        totp-backup-start-sentinel := ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    if root.mode == 2 || (
+                            root.password != ""
+                            && (root.mode == 1 || root.password == root.confirmation)
+                        ) {
+                        totp-backup-perform-button.focus();
+                    } else {
+                        totp-backup-cancel-button.focus();
+                    }
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 10px;
+
+            Text {
+                text: root.mode == 0 ? @tr("Export encrypted backup")
+                    : root.mode == 1 ? @tr("Import encrypted backup")
+                    : @tr("Review TOTP import");
+                color: OksydTheme.on-surface;
+                font-size: 19px;
+                font-weight: 650;
+            }
+
+            if root.mode != 2: Text {
+                text: @tr("Backup password");
+                color: OksydTheme.on-surface;
+                font-size: 12px;
+            }
+
+            HorizontalLayout {
+                visible: root.mode != 2;
+                height: self.visible ? 48px : 0px;
+                spacing: 8px;
+
+                backup-password := OksydTextField {
+                    horizontal-stretch: 1;
+                    text <=> root.password;
+                    enabled: !root.busy;
+                    input-type: root.password-visible ? InputType.text : InputType.password;
+                    placeholder-text: @tr("At least 12 characters");
+                    accessible-name: @tr("Backup password");
+                }
+
+                OksydButton {
+                    height: 48px;
+                    text: root.password-visible ? @tr("Hide") : @tr("Show");
+                    textual: true;
+                    enabled: !root.busy;
+                    clicked => {
+                        root.password-visible = !root.password-visible;
+                        backup-password.focus();
+                    }
+                }
+            }
+
+            if root.mode == 0: Text {
+                text: @tr("Confirm password");
+                color: OksydTheme.on-surface;
+                font-size: 12px;
+            }
+
+            if root.mode == 0: OksydTextField {
+                text <=> root.confirmation;
+                enabled: !root.busy;
+                input-type: root.password-visible ? InputType.text : InputType.password;
+                placeholder-text: @tr("Enter the backup password again");
+                accessible-name: @tr("Confirm backup password");
+            }
+
+            if root.mode == 2: Rectangle {
+                height: 174px;
+                border-radius: 12px;
+                background: OksydTheme.surface-container-low;
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 7px;
+
+                    Text {
+                        text: @tr("{n} account in backup" | "{n} accounts in backup" % root.preview-total);
+                        color: OksydTheme.on-surface;
+                        font-size: 13px;
+                        font-weight: 600;
+                    }
+
+                    if root.preview-duplicates > 0: Text {
+                        text: @tr("{n} duplicate will be skipped" | "{n} duplicates will be skipped" % root.preview-duplicates);
+                        color: OksydTheme.on-surface-variant;
+                        font-size: 11px;
+                    }
+
+                    Text {
+                        vertical-stretch: 1;
+                        text: root.preview;
+                        color: OksydTheme.on-surface-variant;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        overflow: elide;
+                    }
+                }
+            }
+
+            Text {
+                height: 28px;
+                text: root.busy ? @tr("Working…")
+                    : root.mode == 0 && root.confirmation != "" && root.password != root.confirmation ? @tr("Passwords don't match.")
+                    : root.error;
+                color: OksydTheme.error;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+
+                Rectangle { horizontal-stretch: 1; }
+
+                totp-backup-cancel-button := OksydButton {
+                    text: @tr("Cancel");
+                    enabled: !root.busy;
+                    clicked => { root.dismiss(); }
+                }
+
+                totp-backup-perform-button := OksydButton {
+                    text: root.mode == 0 ? @tr("Export") : @tr("Import");
+                    primary: true;
+                    enabled: !root.busy && (root.mode == 2 || (
+                        root.password != "" && (root.mode == 1 || root.password == root.confirmation)
+                    ));
+                    clicked => { root.perform(root.mode, root.password); }
+                }
+            }
+        }
+
+        ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    if root.mode == 2 {
+                        totp-backup-cancel-button.focus();
+                    } else {
+                        backup-password.focus();
+                    }
+                }
+            }
+        }
+    }
+}

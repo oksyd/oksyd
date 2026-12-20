@@ -1,0 +1,347 @@
+import { OksydTheme } from "../theme.slint";
+import { PasskeyChoice, PasskeyItem, ResultItem, ResultKind } from "../models.slint";
+import { OksydButton } from "controls.slint";
+
+// Native previews can also supply vector fixtures without a Rust callback.
+export global IconSampler {
+    pure callback fit(image, int) -> image;
+    fit(source, edge) => { return source; }
+}
+
+export component AppIcon inherits Rectangle {
+    in property <bool> bitmap;
+    private property <physical-length> pixel-size: root.size;
+    in property <image> icon;
+    in property <string> glyph;
+    in property <length> size: 34px;
+    width: root.size;
+    height: root.size;
+    vertical-stretch: 0;
+    horizontal-stretch: 0;
+    border-radius: root.size / 4;
+    background: root.icon.width > 0 ? transparent : OksydTheme.primary-container;
+
+    if root.icon.width > 0: Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.bitmap ? IconSampler.fit(root.icon, round(root.pixel-size / 1phx)) : root.icon;
+        image-fit: contain;
+    }
+    if root.icon.width <= 0: Text {
+        text: root.glyph;
+        color: OksydTheme.on-primary-container;
+        font-size: root.size * 0.46;
+        font-weight: 650;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component FavoriteButton inherits OksydButton {
+    in property <bool> favorite;
+    icon: root.favorite ? @image-url("../../assets/icons/star-filled.svg")
+        : @image-url("../../assets/icons/star.svg");
+    accessible-name: root.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+    compact: true;
+    accented: root.favorite;
+}
+
+export component ResultRow inherits Rectangle {
+    in property <ResultItem> item;
+    in property <bool> selected;
+    in property <bool> has-more-actions;
+    callback activated();
+    callback secondary-activated();
+    callback actions-requested();
+    callback pin-toggled();
+
+    height: OksydTheme.row-height;
+    border-radius: OksydTheme.corner + 2px;
+    background: root.selected ? OksydTheme.primary-container
+        : result-touch.has-hover ? OksydTheme.surface-container : transparent;
+    forward-focus: result-focus;
+    accessible-role: list-item;
+    accessible-label: root.item.title;
+    accessible-action-default => { root.activated(); }
+
+    // This target sits below the buttons so pinning cannot launch a result.
+    result-touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activated(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 16px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+
+        if root.item.icon.width > 0 || root.item.kind == ResultKind.application: AppIcon {
+            icon: root.item.icon;
+            glyph: root.item.glyph;
+            size: 34px;
+        }
+        if root.item.icon.width == 0 && root.item.kind != ResultKind.application: Rectangle {
+            width: 34px;
+            height: 34px;
+            border-radius: OksydTheme.corner + 1px;
+            background: root.selected ? OksydTheme.surface : OksydTheme.surface-container-high;
+            Image {
+                width: 20px;
+                height: 20px;
+                colorize: root.selected ? OksydTheme.primary : OksydTheme.on-surface-variant;
+                source: root.item.kind == ResultKind.shell ? @image-url("../../assets/icons/terminal.svg")
+                    : root.item.kind == ResultKind.code ? @image-url("../../assets/icons/token.svg")
+                    : root.item.kind == ResultKind.add-account ? @image-url("../../assets/icons/plus.svg")
+                    : root.item.kind == ResultKind.clipboard ? @image-url("../../assets/icons/clipboard.svg")
+                    : root.item.kind == ResultKind.capture ? @image-url("../../assets/icons/screenshot.svg")
+                    : root.item.kind == ResultKind.edit-image ? @image-url("../../assets/icons/edit.svg")
+                    : root.item.kind == ResultKind.refresh ? @image-url("../../assets/icons/refresh.svg")
+                    : root.item.kind == ResultKind.quit ? @image-url("../../assets/icons/close.svg")
+                    : root.item.kind == ResultKind.workspace ? @image-url("../../assets/icons/panel.svg")
+                    : root.item.kind == ResultKind.copy-text ? @image-url("../../assets/icons/copy.svg")
+                    : @image-url("../../assets/icons/open.svg");
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.item.title;
+                color: root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.item.subtitle != "": Text {
+                text: root.item.subtitle;
+                color: OksydTheme.on-surface-variant;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+
+        tools := TouchArea {
+            width: (root.selected && root.item.secondary-action != "" ? 38px : 0px)
+                + (root.selected && root.has-more-actions ? 38px : 0px)
+                + (root.item.pinnable && (root.selected || root.item.pinned) ? 38px : 0px);
+            height: 36px;
+            HorizontalLayout {
+                spacing: 4px;
+                cross-axis-alignment: center;
+                if root.selected && root.item.secondary-action != "": OksydButton {
+                    text: root.item.secondary-glyph;
+                    accessible-id: "result-secondary-" + root.item.id;
+                    accessible-name: root.item.secondary-action;
+                    compact: true;
+                    textual: true;
+                    opacity: tools.has-hover || result-touch.has-hover || self.engaged ? 1 : 0;
+                    clicked => { root.secondary-activated(); }
+                }
+                if root.selected && root.has-more-actions: OksydButton {
+                    icon: @image-url("../../assets/icons/more.svg");
+                    accessible-id: "result-more-" + root.item.id;
+                    accessible-name: @tr("More actions for {}", root.item.title);
+                    compact: true;
+                    textual: true;
+                    opacity: tools.has-hover || result-touch.has-hover || self.engaged ? 1 : 0;
+                    clicked => { root.actions-requested(); }
+                }
+                if root.item.pinnable && (root.selected || root.item.pinned): FavoriteButton {
+                    favorite: root.item.pinned;
+                    textual: true;
+                    accessible-name: root.item.pinned ? @tr("Unpin {}", root.item.title)
+                        : @tr("Pin {}", root.item.title);
+                    opacity: self.favorite || tools.has-hover || result-touch.has-hover || self.engaged ? 1 : 0;
+                    clicked => { root.pin-toggled(); }
+                }
+            }
+        }
+
+        Text {
+            text: root.item.badge;
+            max-width: 104px;
+            color: root.selected ? OksydTheme.on-primary-container : OksydTheme.muted;
+            font-size: 12px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+
+    result-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.activated();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if result-focus.has-focus: Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-radius: 11px;
+        border-width: 2px;
+        border-color: OksydTheme.primary;
+    }
+
+}
+
+export component PasskeyChoiceRow inherits Rectangle {
+    in property <PasskeyChoice> choice;
+    in property <bool> selected;
+    callback chosen();
+
+    height: 58px;
+    border-radius: OksydTheme.corner + 2px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? OksydTheme.primary : OksydTheme.outline-variant;
+    background: choice-touch.pressed ? OksydTheme.surface-container-highest
+        : choice-touch.has-hover ? OksydTheme.surface-container-high
+        : OksydTheme.surface-container-low;
+
+    accessible-role: radio-button;
+    accessible-label: root.choice.title;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        root.chosen();
+    }
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 12px;
+
+        VerticalLayout {
+            width: 20px;
+            alignment: center;
+
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 9px;
+                border-width: 2px;
+                border-color: root.selected ? OksydTheme.primary : OksydTheme.outline;
+                background: transparent;
+
+                if root.selected: Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: OksydTheme.primary;
+                }
+            }
+        }
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+
+            Text {
+                text: root.choice.title;
+                color: OksydTheme.on-surface;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+
+            Text {
+                text: root.choice.subtitle;
+                color: OksydTheme.on-surface-variant;
+                font-size: 11px;
+                overflow: elide;
+            }
+        }
+    }
+
+    choice-touch := TouchArea {
+        clicked => {
+            root.chosen();
+        }
+    }
+}
+
+export component PasskeyManagementRow inherits Rectangle {
+    in property <PasskeyItem> item;
+    in property <length> column-width;
+    in property <bool> enabled;
+    callback remove-requested();
+    height: OksydTheme.row-height + 6px;
+    border-radius: OksydTheme.corner;
+    background: hover.has-hover ? OksydTheme.surface-container : transparent;
+    accessible-role: list-item;
+    accessible-label: root.item.title + " · " + root.item.subtitle;
+    hover := TouchArea {}
+
+    HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Rectangle {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            background: OksydTheme.surface-container;
+            Image {
+                width: 21px;
+                height: 21px;
+                source: @image-url("../../assets/icons/passkey.svg");
+                colorize: OksydTheme.on-surface-variant;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.item.title;
+                color: OksydTheme.on-surface;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.subtitle;
+                color: OksydTheme.on-surface-variant;
+                font-size: 12px;
+                overflow: elide;
+            }
+        }
+        Text {
+            width: root.column-width;
+            text: root.item.activity;
+            color: OksydTheme.on-surface-variant;
+            font-size: 12px;
+            overflow: elide;
+        }
+        Text {
+            width: 112px;
+            text: root.item.created;
+            color: OksydTheme.on-surface-variant;
+            font-size: 12px;
+            overflow: elide;
+        }
+        OksydButton {
+            icon: @image-url("../../assets/icons/delete.svg");
+            compact: true;
+            textual: true;
+            enabled: root.enabled;
+            accessible-name: @tr("Delete {}", root.item.title);
+            clicked => { root.remove-requested(); }
+        }
+    }
+    Tooltip { text: @markdown("\{root.item.title}\n\n\{root.item.subtitle}"); }
+}

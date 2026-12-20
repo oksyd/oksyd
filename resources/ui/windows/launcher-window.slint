@@ -1,0 +1,1299 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { OksydWindow } from "../components/window.slint";
+import { LauncherActionItem, ResultItem, ResultKind } from "../models.slint";
+import { BrandMark, EmptyState, KeyHint, LanguageOption, ModalFocusSentinel, OksydButton, OksydDialog, OksydTextField, ResultRow } from "../components/core.slint";
+import { ShortcutPanel, ShortcutContext } from "../dialogs/shortcuts.slint";
+
+component FooterAction inherits Rectangle {
+    in property <string> label;
+    in property <string> hint;
+    in property <bool> subtle;
+    callback clicked();
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    height: 34px;
+    horizontal-stretch: 0;
+    border-radius: OksydTheme.corner;
+    background: hit.has-hover ? OksydTheme.surface-container-high : transparent;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 9px;
+        cross-axis-alignment: center;
+        Text {
+            text: root.label;
+            font-size: 13px;
+            color: root.subtle ? OksydTheme.muted : OksydTheme.on-surface;
+        }
+        KeyHint { text: root.hint; }
+    }
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component LauncherWindow inherits OksydWindow {
+    title: @tr("oksyd quick launcher");
+    preferred-width: 680px;
+    preferred-height: 436px;
+    min-width: 520px;
+    max-width: 820px;
+    min-height: 320px;
+    max-height: 640px;
+    in property <bool> opaque-surface <=> root.opaque;
+    always-on-top: true;
+
+    in-out property <string> query;
+    in property <[ResultItem]> results;
+    in property <bool> search-pending: false;
+    in property <[LauncherActionItem]> result-actions;
+    in-out property <int> selected-index: 0;
+    in-out property <int> selected-action-index: 0;
+    in-out property <bool> action-mode: false;
+    in-out property <bool> busy: false;
+    out property <bool> close-blocked: root.busy && root.show-totp-form;
+    in-out property <bool> indexing: false;
+    in-out property <bool> status-error: false;
+    in-out property <string> status-text: @tr("Building application index…");
+    in-out property <bool> status-visible: false;
+    in-out property <bool> show-shell-output: false;
+    in-out property <string> shell-output;
+    in-out property <bool> shell-follow-output: true;
+    in-out property <length> shell-output-viewport-y: 0px;
+    in-out property <bool> show-totp-form: false;
+    in-out property <string> totp-name;
+    in-out property <string> totp-issuer;
+    in-out property <string> totp-secret;
+    in-out property <string> totp-form-error;
+    in-out property <int> totp-algorithm: 0;
+    in-out property <int> totp-digits: 6;
+    in-out property <int> totp-period: 30;
+    in-out property <bool> totp-secret-visible: false;
+    in-out property <bool> show-totp-parameters: false;
+    in-out property <float> entrance-progress: 1;
+    in-out property <bool> show-shortcuts: false;
+    private property <bool> compact-height: root.height < 360px;
+    private property <bool> selected-result-valid: root.selected-index >= 0
+        && root.selected-index < root.results.length;
+    private property <length> results-viewport-y: 0px;
+    private property <length> results-visible-height: 0px;
+    private property <length> shell-output-visible-height: 0px;
+    private property <length> shell-output-content-height: 0px;
+
+    private property <bool> can-activate: root.selected-result-valid && !root.busy && !root.show-shell-output;
+    private property <bool> feedback-visible: (!root.show-shell-output && (root.busy || root.indexing))
+        || (!root.busy && !root.indexing && root.status-visible
+            && (!root.status-error || root.results.length > 0 || root.show-shell-output));
+    private property <length> list-inset: 10px;
+    private property <length> step: OksydTheme.row-height + OksydTheme.row-gap;
+
+    pure function action-label(kind: ResultKind) -> string {
+        if kind == ResultKind.code || kind == ResultKind.clipboard || kind == ResultKind.copy-text { return @tr("Copy"); }
+        if kind == ResultKind.shell { return @tr("Run"); }
+        if kind == ResultKind.add-account { return @tr("Add"); }
+        if kind == ResultKind.refresh { return @tr("Refresh"); }
+        if kind == ResultKind.capture { return @tr("Screenshot"); }
+        if kind == ResultKind.edit-image { return @tr("Edit"); }
+        if kind == ResultKind.quit { return @tr("Quit"); }
+        return @tr("Open");
+    }
+
+    callback query-edited(string);
+    callback cancel-search();
+    callback accept-search();
+    callback activate-result(int);
+    callback activate-secondary(int, int);
+    callback selected-result-changed(int);
+    callback toggle-pin(int);
+    callback dismiss();
+    callback open-main();
+    callback quit();
+    callback save-totp(string, string, string, string, int, int, int, bool);
+    callback import-totp-uri(string);
+    callback scan-totp-qr-clipboard();
+    callback scan-totp-qr-file();
+    callback cancel-shell();
+
+    callback copy-shell-output(string);
+    callback cancel-sensitive-action();
+
+    public function focus-search() {
+        search-input.focus();
+        search-input.select-all();
+    }
+
+    function restore-search-focus() {
+        search-input.focus();
+    }
+
+    function close-shortcuts() {
+        root.show-shortcuts = false;
+        root.restore-search-focus();
+    }
+
+    function reset-totp-draft() {
+        root.totp-name = "";
+        root.totp-issuer = "";
+        root.totp-secret = "";
+        root.totp-form-error = "";
+        root.totp-algorithm = 0;
+        root.totp-digits = 6;
+        root.totp-period = 30;
+        root.totp-secret-visible = false;
+        root.show-totp-parameters = false;
+    }
+
+    public function close-totp-form() {
+        root.reset-totp-draft();
+        root.show-totp-form = false;
+        root.restore-search-focus();
+    }
+
+    public function open-totp-form(secret: string) {
+        root.reset-totp-draft();
+        root.totp-secret = secret;
+        if secret != "" {
+            root.import-totp-uri(secret);
+        }
+        root.show-totp-form = true;
+    }
+
+    public function prepare-for-hide() {
+        root.cancel-search();
+        root.show-shortcuts = false;
+        root.show-totp-form = false;
+        root.reset-totp-draft();
+        root.action-mode = false;
+        root.selected-action-index = 0;
+    }
+
+    public function reset-for-show() {
+        root.show-shell-output = false;
+        root.shell-output = "";
+        root.reset-shell-output-scroll();
+        root.show-shortcuts = false;
+        root.show-totp-form = false;
+        root.reset-totp-draft();
+        root.query = "";
+        root.selected-index = 0;
+        root.selected-action-index = 0;
+        root.action-mode = false;
+        root.reset-result-scroll();
+        root.query-edited("");
+        search-input.focus();
+    }
+
+    public function reset-result-scroll() {
+        root.results-viewport-y = 0px;
+    }
+
+    public function present-status(text: string, error: bool) {
+        root.status-text = text;
+        root.status-error = error;
+        root.status-visible = text != "";
+        if root.status-visible && !root.busy && !root.indexing && !error {
+            status-timeout.restart();
+        }
+    }
+
+    public function reset-shell-output-scroll() {
+        root.shell-follow-output = true;
+        root.shell-output-viewport-y = 0px;
+    }
+
+    public function jump-shell-output-latest() {
+        root.shell-follow-output = true;
+        root.shell-output-viewport-y = min(
+            0px,
+            root.shell-output-visible-height - root.shell-output-content-height,
+        );
+    }
+
+    changed show-shell-output => {
+        if !root.show-shell-output {
+            root.reset-shell-output-scroll();
+        }
+    }
+
+    public function reveal-selected-result() {
+        if !root.selected-result-valid {
+            return;
+        }
+        let row-y = root.results-viewport-y + root.list-inset + root.selected-index * root.step;
+        if row-y < root.list-inset {
+            root.results-viewport-y += root.list-inset - row-y;
+        } else if row-y + OksydTheme.row-height > root.results-visible-height - root.list-inset {
+            root.results-viewport-y -= row-y + OksydTheme.row-height
+                - root.results-visible-height + root.list-inset;
+        }
+    }
+
+    public function prepare-entrance() {
+        root.entrance-progress = 0;
+    }
+
+    public function play-entrance() {
+        root.entrance-progress = 1;
+    }
+
+    forward-focus: launcher-key-handler;
+
+    launcher-key-handler := FocusScope {
+        y: (1 - root.entrance-progress) * 8px;
+        height: parent.height;
+        opacity: root.entrance-progress;
+
+        capture-key-pressed(event) => {
+            if event.modifiers.control && event.text == "/" {
+                if root.show-shortcuts {
+                    root.close-shortcuts();
+                } else if !root.show-totp-form {
+                    root.show-shortcuts = true;
+                }
+                return accept;
+            }
+            if root.show-shortcuts {
+                if event.text == Key.Escape {
+                    root.close-shortcuts();
+                }
+                return accept;
+            }
+            if root.show-totp-form {
+                if event.text == Key.Escape {
+                    if root.busy {
+                        return accept;
+                    }
+                    root.close-totp-form();
+                    return accept;
+                }
+                return reject;
+            }
+            if root.show-shell-output {
+                if event.modifiers.control && (event.text == "c" || event.text == "C")
+                        && root.busy {
+                    root.cancel-shell();
+                    return accept;
+                }
+                if event.modifiers.control && (event.text == "l" || event.text == "L") {
+                    if !root.busy {
+                        root.shell-output = "";
+                        root.reset-shell-output-scroll();
+                    }
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    if root.busy {
+                        root.cancel-shell();
+                    } else {
+                        root.show-shell-output = false;
+                        search-input.focus();
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+            if event.text == Key.Tab && !event.modifiers.shift && search-input.has-focus
+                    && !root.busy && root.result-actions.length == 0 && help-button.visible {
+                help-button.focus();
+                return accept;
+            }
+            if event.text == Key.Tab && root.selected-result-valid {
+                if event.modifiers.shift && root.action-mode {
+                    root.action-mode = false;
+                    root.selected-action-index = 0;
+                    return accept;
+                } else if !event.modifiers.shift && !root.action-mode
+                        && root.result-actions.length > 0 {
+                    root.action-mode = true;
+                    root.selected-action-index = 0;
+                    return accept;
+                }
+            }
+            if root.selected-result-valid && root.action-mode
+                && root.result-actions.length > 0 {
+                if event.text == Key.Escape {
+                    root.action-mode = false;
+                    root.selected-action-index = 0;
+                    return accept;
+                }
+                if event.text == Key.LeftArrow && root.selected-action-index > 0 {
+                    root.selected-action-index -= 1;
+                    return accept;
+                }
+                if event.text == Key.RightArrow
+                    && root.selected-action-index + 1 < root.result-actions.length {
+                    root.selected-action-index += 1;
+                    return accept;
+                }
+                if event.text == "\n" {
+                    root.activate-secondary(root.selected-index, root.selected-action-index);
+                    return accept;
+                }
+            }
+            if event.modifiers.control && event.text == "\n"
+                && root.selected-result-valid && root.result-actions.length > 0 {
+                root.activate-secondary(root.selected-index, 0);
+                return accept;
+            }
+            if event.modifiers.control && event.modifiers.shift
+                && (event.text == "p" || event.text == "P")
+                && root.selected-result-valid
+                && root.results[root.selected-index].pinnable {
+                root.toggle-pin(root.selected-index);
+                return accept;
+            }
+            if event.modifiers.alt && event.text == "\n"
+                && root.selected-result-valid
+                && root.results[root.selected-index].secondary-action != "" {
+                root.activate-secondary(root.selected-index, 0);
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "l" || event.text == "L") {
+                search-input.focus();
+                search-input.select-all();
+                return accept;
+            }
+            if event.text == Key.Escape {
+                root.dismiss();
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            padding: 1px;
+
+            HorizontalLayout {
+                height: root.compact-height ? 58px : 66px;
+                padding-left: 18px;
+                padding-right: 16px;
+                spacing: 14px;
+                cross-axis-alignment: center;
+
+                WindowMoveArea {
+                    width: 34px;
+                    BrandMark { size: 32px; }
+                }
+
+                search-input := OksydTextField {
+                    automation-id: "launcher-search";
+                    horizontal-stretch: 1;
+                    bare: true;
+                    prominent: true;
+                    clearable: !root.show-shell-output;
+                    enabled: !root.busy || root.show-shell-output;
+                    read-only: root.show-shell-output;
+                    text <=> root.query;
+                    placeholder-text: @tr("Search, or type > to run a command");
+                    accessible-name: root.show-shell-output
+                        ? @tr("Shell command") : @tr("Search and run");
+                    font-size: root.query == "" ? 17px : 22px;
+                    edited(text) => {
+                        root.selected-index = 0;
+                        root.selected-action-index = 0;
+                        root.action-mode = false;
+                        root.reset-result-scroll();
+                        root.query-edited(text);
+                        root.selected-result-changed(0);
+                    }
+                    accepted(text) => {
+                        if !root.busy && !root.show-shell-output {
+                            if root.search-pending {
+                                root.accept-search();
+                            } else if root.selected-result-valid {
+                                root.activate-result(root.selected-index);
+                            }
+                        }
+                    }
+                    key-pressed(event) => {
+                        if event.text == Key.DownArrow
+                            || (event.modifiers.control && (event.text == "n" || event.text == "N")) {
+                            if root.selected-index + 1 < root.results.length {
+                                root.selected-index += 1;
+                                root.action-mode = false;
+                                root.selected-result-changed(root.selected-index);
+                                root.reveal-selected-result();
+                            }
+                            return accept;
+                        }
+                        if event.text == Key.UpArrow
+                            || (event.modifiers.control && (event.text == "p" || event.text == "P")) {
+                            if root.selected-index > 0 {
+                                root.selected-index -= 1;
+                                root.action-mode = false;
+                                root.selected-result-changed(root.selected-index);
+                                root.reveal-selected-result();
+                            }
+                            return accept;
+                        }
+                        return reject;
+                    }
+                }
+
+                if root.query == "" || root.show-shell-output: OksydButton {
+                    icon: @image-url("../../assets/icons/close.svg");
+                    accessible-name: @tr("Hide");
+                    compact: true;
+                    textual: true;
+                    enabled: !root.close-blocked;
+                    clicked => { root.dismiss(); }
+                }
+            }
+
+            Rectangle { height: 1px; background: OksydTheme.divider; }
+
+            if root.show-shell-output: Rectangle {
+                vertical-stretch: 1;
+                border-radius: OksydTheme.corner;
+                border-width: 1px;
+                border-color: OksydTheme.outline-variant;
+                background: OksydTheme.terminal-surface;
+
+                shell-metrics-initializer := Timer {
+                    interval: 0ms;
+                    running: true;
+                    triggered => {
+                        self.stop();
+                        root.shell-output-visible-height = shell-output-scroll.visible-height;
+                        root.shell-output-content-height = shell-output-scroll.content-height;
+                        if root.shell-follow-output {
+                            root.jump-shell-output-latest();
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    padding: 12px;
+                    spacing: 8px;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        cross-axis-alignment: center;
+                        Text {
+                            text: root.busy ? @tr("Running…") : @tr("Shell output");
+                            color: OksydTheme.terminal-on-surface;
+                            font-size: 12px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        OksydButton {
+                            visible: root.shell-output-content-height
+                                > root.shell-output-visible-height + 1px
+                                && !root.shell-follow-output;
+                            text: "↓";
+                            accessible-name: @tr("Jump to latest output");
+                            compact: true;
+                            textual: true;
+                            clicked => {
+                                root.jump-shell-output-latest();
+                            }
+                        }
+
+                        OksydButton {
+                            text: @tr("Copy");
+                            enabled: root.shell-output != "";
+                            clicked => {
+                                root.copy-shell-output(root.shell-output);
+                            }
+                        }
+
+                        OksydButton {
+                            text: root.busy ? @tr("Stop") : @tr("Back");
+                            clicked => {
+                                if root.busy {
+                                    root.cancel-shell();
+                                } else {
+                                    root.show-shell-output = false;
+                                    search-input.focus();
+                                }
+                            }
+                        }
+                    }
+
+                    shell-output-scroll := ScrollView {
+                        vertical-stretch: 1;
+                        content-height: max(
+                            self.visible-height,
+                            shell-output-text.preferred-height,
+                        );
+                        content-y <=> root.shell-output-viewport-y;
+                        changed visible-height => {
+                            root.shell-output-visible-height = self.visible-height;
+                            if root.shell-follow-output {
+                                root.jump-shell-output-latest();
+                            }
+                        }
+                        changed content-height => {
+                            root.shell-output-content-height = self.content-height;
+                            if root.shell-follow-output {
+                                root.jump-shell-output-latest();
+                            }
+                        }
+                        scrolled => {
+                            let bottom = min(
+                                0px,
+                                root.shell-output-visible-height
+                                    - root.shell-output-content-height,
+                            );
+                            root.shell-follow-output = abs(
+                                root.shell-output-viewport-y - bottom,
+                            ) <= 8px;
+                        }
+
+                        shell-output-text := Text {
+                            accessible-id: "shell-output";
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: self.preferred-height;
+                            vertical-stretch: 0;
+                            text: root.shell-output;
+                            color: OksydTheme.terminal-on-surface-variant;
+                            font-family: "monospace";
+                            font-size: 13px;
+                            wrap: word-wrap;
+                            vertical-alignment: top;
+                        }
+                    }
+                }
+            }
+
+            if !root.show-shell-output: Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+
+                if root.results.length == 0 && !root.search-pending: EmptyState {
+                    icon: @image-url("../../assets/icons/search.svg");
+                    title: root.status-error && root.status-text != "" ? root.status-text
+                    : root.status-error ? @tr("oksyd couldn't complete this request")
+                    : root.busy || root.indexing ? @tr("Loading")
+                    : @tr("No results");
+                    error: root.status-error;
+                }
+
+                results-scroll := ScrollView {
+                    width: parent.width;
+                    height: parent.height;
+                    content-y <=> root.results-viewport-y;
+                    content-width: self.visible-width;
+                    changed visible-height => {
+                        root.results-visible-height = self.visible-height;
+                        root.reveal-selected-result();
+                    }
+
+                    VerticalLayout {
+                        width: parent.width;
+                        padding: root.list-inset;
+                        spacing: OksydTheme.row-gap;
+
+                        for item[index] in root.results: ResultRow {
+                            accessible-id: "launcher-result-" + item.id;
+                            item: item;
+                            selected: index == root.selected-index;
+                            has-more-actions: index == root.selected-index
+                                && root.result-actions.length > 1;
+                            activated => {
+                                root.selected-index = index;
+                                root.selected-result-changed(index);
+                                root.activate-result(index);
+                            }
+                            secondary-activated => {
+                                root.selected-index = index;
+                                root.selected-result-changed(index);
+                                root.activate-secondary(index, 0);
+                            }
+                            actions-requested => {
+                                root.selected-index = index;
+                                root.selected-action-index = 0;
+                                root.action-mode = true;
+                            }
+                            pin-toggled => {
+                                root.selected-index = index;
+                                root.toggle-pin(index);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if !root.show-shell-output && !root.compact-height
+                    && root.selected-result-valid
+                    && root.results[root.selected-index].preview-kind > 0: Rectangle {
+                height: 92px;
+                vertical-stretch: 0;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: OksydTheme.outline-variant;
+                background: OksydTheme.surface-container-low;
+                clip: true;
+
+                if root.results[root.selected-index].preview-kind == 1: Text {
+                    x: 14px;
+                    y: 10px;
+                    width: parent.width - 28px;
+                    height: parent.height - 20px;
+                    text: root.results[root.selected-index].preview-text;
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    vertical-alignment: top;
+                }
+
+                if root.results[root.selected-index].preview-kind == 2: Image {
+                    x: 8px;
+                    y: 8px;
+                    width: parent.width - 16px;
+                    height: parent.height - 16px;
+                    source: root.results[root.selected-index].preview-image;
+                    image-fit: contain;
+                }
+            }
+
+            Rectangle { height: 1px; background: OksydTheme.divider; }
+            if !root.show-shell-output && root.action-mode && root.result-actions.length > 0: Rectangle {
+                height: 48px;
+                vertical-stretch: 0;
+                background: OksydTheme.surface;
+                clip: true;
+
+                HorizontalLayout {
+                    padding-left: 6px;
+                    padding-right: 6px;
+                    padding-top: 4px;
+                    padding-bottom: 4px;
+                    spacing: 6px;
+                    cross-axis-alignment: center;
+
+                    OksydButton {
+                        text: "‹";
+                        accessible-name: @tr("Previous action");
+                        compact: true;
+                        textual: true;
+                        enabled: root.selected-action-index > 0;
+                        clicked => { root.selected-action-index -= 1; }
+                    }
+
+                    selected-action := Rectangle {
+                        height: 36px;
+                        horizontal-stretch: 1;
+                        border-radius: OksydTheme.corner;
+                        background: selected-action-touch.pressed
+                            || selected-action-touch.has-hover
+                            ? OksydTheme.primary-hover : OksydTheme.primary;
+                        accessible-role: button;
+                        accessible-label: root.result-actions[root.selected-action-index].label;
+                        accessible-action-default => {
+                            root.activate-secondary(
+                                root.selected-index,
+                                root.selected-action-index,
+                            );
+                        }
+
+                        Text {
+                            x: 16px;
+                            width: parent.width - 32px;
+                            text: root.result-actions[root.selected-action-index].glyph
+                                + "  " + root.result-actions[root.selected-action-index].label;
+                            color: OksydTheme.on-primary;
+                            font-size: 13px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        selected-action-touch := TouchArea {
+                            clicked => {
+                                root.activate-secondary(
+                                    root.selected-index,
+                                    root.selected-action-index,
+                                );
+                            }
+                        }
+                    }
+
+                    OksydButton {
+                        text: "›";
+                        accessible-name: @tr("Next action");
+                        compact: true;
+                        textual: true;
+                        enabled: root.selected-action-index + 1 < root.result-actions.length;
+                        clicked => { root.selected-action-index += 1; }
+                    }
+
+                    OksydButton {
+                        icon: @image-url("../../assets/icons/close.svg");
+                        accessible-name: @tr("Close actions");
+                        compact: true;
+                        textual: true;
+                        clicked => {
+                            root.action-mode = false;
+                            root.selected-action-index = 0;
+                        }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                visible: !root.action-mode || root.show-shell-output || root.result-actions.length == 0;
+                height: self.visible ? (root.compact-height ? 42px : 48px) : 0px;
+                padding-left: 10px;
+                padding-right: 12px;
+                spacing: 6px;
+                cross-axis-alignment: center;
+
+                OksydButton {
+                    text: @tr("Workspace");
+                    icon: @image-url("../../assets/icons/panel.svg");
+                    textual: true;
+                    show-icon-and-text: true;
+                    enabled: !root.busy;
+                    clicked => { root.open-main(); }
+                }
+
+                if !root.show-shell-output && !root.feedback-visible: OksydButton {
+                    icon: @image-url("../../assets/icons/plus.svg");
+                    accessible-name: @tr("Add TOTP");
+                    textual: true;
+                    compact: true;
+                    clicked => { root.open-totp-form(""); }
+                }
+
+                help-button := OksydButton {
+                    visible: !root.feedback-visible;
+                    accessible-id: "launcher-help";
+                    icon: @image-url("../../assets/icons/help.svg");
+                    accessible-name: @tr("Keyboard shortcuts");
+                    textual: true;
+                    compact: true;
+                    enabled: !root.busy;
+                    clicked => { root.show-shortcuts = true; }
+                }
+
+                if root.feedback-visible: Text {
+                    horizontal-stretch: 1;
+                    text: root.status-text;
+                    color: root.status-error ? OksydTheme.error : OksydTheme.on-surface-variant;
+                    font-size: 12px;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                if !root.feedback-visible: Rectangle { horizontal-stretch: 1; }
+
+                if root.can-activate && !root.feedback-visible: FooterAction {
+                    label: root.action-label(root.results[root.selected-index].kind);
+                    hint: "↵";
+                    clicked => { root.activate-result(root.selected-index); }
+                }
+
+                if root.can-activate && !root.feedback-visible && root.result-actions.length > 0: Rectangle {
+                    width: 1px;
+                    height: 18px;
+                    background: OksydTheme.outline-variant;
+                }
+                if root.can-activate && !root.feedback-visible && root.result-actions.length > 0: FooterAction {
+                    label: @tr("More actions");
+                    hint: "Tab";
+                    subtle: true;
+                    clicked => {
+                        root.selected-action-index = 0;
+                        root.action-mode = true;
+                    }
+                }
+            }
+        }
+
+        if root.show-totp-form: Rectangle {
+            background: OksydTheme.scrim;
+
+            TouchArea {
+                enabled: !root.busy;
+                clicked => {
+                    root.close-totp-form();
+                }
+            }
+
+            OksydDialog {
+                private property <bool> observed-busy: root.busy;
+                changed observed-busy => {
+                    if root.busy {
+                        launcher-totp-start-sentinel.focus();
+                    } else if root.show-totp-parameters {
+                        launcher-parameters-toggle.focus();
+                    } else {
+                        launcher-issuer-input.focus();
+                    }
+                }
+                accessible-name: @tr("Add TOTP account");
+                width: min(500px, parent.width - 24px);
+                height: parent.height <= 320px ? parent.height - 8px
+                : min(344px, parent.height - 24px);
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+
+                launcher-totp-start-sentinel := ModalFocusSentinel {
+                    entered => {
+                        if !root.busy {
+                            if root.totp-name != "" && root.totp-secret != "" {
+                                launcher-save-copy-button.focus();
+                            } else {
+                                launcher-cancel-button.focus();
+                            }
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    init => {
+                        if root.show-totp-parameters {
+                            launcher-parameters-toggle.focus();
+                        } else {
+                            launcher-issuer-input.focus();
+                        }
+                    }
+                    padding: parent.height <= 320px ? 16px : 20px;
+                    spacing: parent.height <= 320px ? 6px : 8px;
+
+                    Text {
+                        text: @tr("Add TOTP account");
+                        color: OksydTheme.on-surface;
+                        font-size: 18px;
+                        font-weight: 600;
+                    }
+
+                    ScrollView {
+                        vertical-stretch: 1;
+
+                        VerticalLayout {
+                            width: parent.width;
+                            vertical-stretch: 0;
+                            spacing: root.height <= 320px ? 5px : 8px;
+
+                            form-fields := VerticalLayout {
+                                visible: !root.show-totp-parameters;
+                                height: self.visible ? (root.height <= 320px ? 127px : 133px) : 0px;
+                                vertical-stretch: 0;
+                                spacing: root.height <= 320px ? 5px : 8px;
+
+                                HorizontalLayout {
+                                    height: 61px;
+                                    vertical-stretch: 0;
+                                    spacing: 8px;
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 5px;
+
+                                        Text {
+                                            height: 16px;
+                                            vertical-stretch: 0;
+                                            text: @tr("Issuer (optional)");
+                                            color: OksydTheme.on-surface;
+                                            font-size: 12px;
+                                        }
+
+                                        launcher-issuer-input := OksydTextField {
+                                            compact: true;
+                                            enabled: !root.busy;
+                                            text <=> root.totp-issuer;
+                                            placeholder-text: "GitHub";
+                                            accessible-name: @tr("Issuer");
+                                            edited => { root.totp-form-error = ""; }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 5px;
+
+                                        Text {
+                                            height: 16px;
+                                            vertical-stretch: 0;
+                                            text: @tr("Account name");
+                                            color: OksydTheme.on-surface;
+                                            font-size: 12px;
+                                        }
+
+                                        OksydTextField {
+                                            compact: true;
+                                            enabled: !root.busy;
+                                            text <=> root.totp-name;
+                                            placeholder-text: "work@example.com";
+                                            accessible-name: @tr("Account name");
+                                            edited => { root.totp-form-error = ""; }
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    height: 16px;
+                                    vertical-stretch: 0;
+                                    text: @tr("Secret or otpauth URI");
+                                    color: OksydTheme.on-surface;
+                                    font-size: 12px;
+                                }
+
+                                HorizontalLayout {
+                                    height: 40px;
+                                    spacing: 6px;
+
+                                    launcher-secret-input := OksydTextField {
+                                        horizontal-stretch: 1;
+                                        compact: true;
+                                        enabled: !root.busy;
+                                        text <=> root.totp-secret;
+                                        input-type: root.totp-secret-visible ? InputType.text : InputType.password;
+                                        placeholder-text: "JBSWY3DPEHPK3PXP";
+                                        accessible-name: @tr("Secret or otpauth URI");
+                                        automation-id: "launcher-totp-secret";
+                                        edited(text) => {
+                                            root.totp-form-error = "";
+                                            root.import-totp-uri(text);
+                                        }
+                                        accepted(text) => {
+                                            if root.totp-name != "" && text != "" {
+                                                root.save-totp(
+                                                    "",
+                                                    root.totp-name,
+                                                    root.totp-issuer,
+                                                    text,
+                                                    root.totp-algorithm,
+                                                    root.totp-digits,
+                                                    root.totp-period,
+                                                    true,
+                                                );
+                                            }
+                                        }
+                                    }
+
+                                    launcher-qr-clipboard-button := OksydButton {
+                                        height: 40px;
+                                        icon: @image-url("../../assets/icons/copy.svg");
+                                        accessible-name: @tr("Read TOTP QR code from clipboard");
+                                        compact: true;
+                                        enabled: !root.busy;
+                                        clicked => {
+                                            root.totp-form-error = "";
+                                            root.scan-totp-qr-clipboard();
+                                        }
+                                    }
+
+                                    launcher-qr-file-button := OksydButton {
+                                        height: 40px;
+                                        icon: @image-url("../../assets/icons/open.svg");
+                                        accessible-name: @tr("Open TOTP QR code image");
+                                        compact: true;
+                                        enabled: !root.busy;
+                                        clicked => {
+                                            root.totp-form-error = "";
+                                            root.scan-totp-qr-file();
+                                        }
+                                    }
+
+                                    launcher-secret-visibility-button := OksydButton {
+                                        height: 40px;
+                                        text: root.totp-secret-visible ? @tr("Hide") : @tr("Show");
+                                        textual: true;
+                                        enabled: !root.busy;
+                                        clicked => {
+                                            root.totp-secret-visible = !root.totp-secret-visible;
+                                            launcher-secret-input.focus();
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                height: 40px;
+                                vertical-stretch: 0;
+                                border-radius: 10px;
+                                background: OksydTheme.surface-container-low;
+                                accessible-role: groupbox;
+                                accessible-label: @tr("TOTP parameters");
+
+                                HorizontalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 4px;
+                                    spacing: 8px;
+
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: (root.totp-algorithm == 1 ? "SHA-256"
+                                            : root.totp-algorithm == 2 ? "SHA-512"
+                                            : "SHA-1")
+                                            + " · "
+                                            + @tr("{n} digit" | "{n} digits" % root.totp-digits)
+                                            + " · " + root.totp-period + " s";
+                                        color: OksydTheme.on-surface;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+
+                                    launcher-parameters-toggle := OksydButton {
+                                        accessible-id: "launcher-parameters";
+                                        text: root.show-totp-parameters ? @tr("Done") : @tr("Change");
+                                        textual: true;
+                                        enabled: !root.busy;
+                                        accessible-name: root.show-totp-parameters
+                                            ? @tr("Hide TOTP parameters")
+                                            : @tr("Change TOTP parameters");
+                                        clicked => {
+                                            root.totp-form-error = "";
+                                            root.show-totp-parameters = !root.show-totp-parameters;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.show-totp-parameters: VerticalLayout {
+                                vertical-stretch: 0;
+                                spacing: 5px;
+
+                                HorizontalLayout {
+                                    height: 36px;
+                                    vertical-stretch: 0;
+                                    spacing: 6px;
+                                    accessible-role: radio-group;
+                                    accessible-label: @tr("Algorithm");
+
+                                    Text {
+                                        width: 82px;
+                                        text: @tr("Algorithm");
+                                        color: OksydTheme.on-surface-variant;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+
+                                    LanguageOption {
+                                        compact: true;
+                                        enabled: !root.busy;
+                                        text: "SHA-1";
+                                        selected: root.totp-algorithm == 0;
+                                        chosen => {
+                                            root.totp-form-error = "";
+                                            root.totp-algorithm = 0;
+                                        }
+                                    }
+                                    LanguageOption {
+                                        compact: true;
+                                        enabled: !root.busy;
+                                        text: "SHA-256";
+                                        selected: root.totp-algorithm == 1;
+                                        chosen => {
+                                            root.totp-form-error = "";
+                                            root.totp-algorithm = 1;
+                                        }
+                                    }
+                                    LanguageOption {
+                                        compact: true;
+                                        enabled: !root.busy;
+                                        text: "SHA-512";
+                                        selected: root.totp-algorithm == 2;
+                                        chosen => {
+                                            root.totp-form-error = "";
+                                            root.totp-algorithm = 2;
+                                        }
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    height: 36px;
+                                    vertical-stretch: 0;
+                                    spacing: 10px;
+
+                                    HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        accessible-role: radio-group;
+                                        accessible-label: @tr("Code length");
+
+                                        Text {
+                                            width: 64px;
+                                            text: @tr("Code length");
+                                            color: OksydTheme.on-surface-variant;
+                                            font-size: 11px;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                        }
+
+                                        for digits in [6, 7, 8]: LanguageOption {
+                                            compact: true;
+                                            enabled: !root.busy;
+                                            text: digits;
+                                            selected: root.totp-digits == digits;
+                                            chosen => {
+                                                root.totp-form-error = "";
+                                                root.totp-digits = digits;
+                                            }
+                                        }
+                                    }
+
+                                    HorizontalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        accessible-role: radio-group;
+                                        accessible-label: @tr("Interval");
+
+                                        Text {
+                                            width: 48px;
+                                            text: @tr("Interval");
+                                            color: OksydTheme.on-surface-variant;
+                                            font-size: 11px;
+                                            overflow: elide;
+                                            vertical-alignment: center;
+                                        }
+
+                                        LanguageOption {
+                                            compact: true;
+                                            enabled: !root.busy;
+                                            text: "30 s";
+                                            selected: root.totp-period == 30;
+                                            chosen => {
+                                                root.totp-form-error = "";
+                                                root.totp-period = 30;
+                                            }
+                                        }
+                                        LanguageOption {
+                                            compact: true;
+                                            enabled: !root.busy;
+                                            text: "60 s";
+                                            selected: root.totp-period == 60;
+                                            chosen => {
+                                                root.totp-form-error = "";
+                                                root.totp-period = 60;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.totp-form-error != "": Rectangle {
+                        height: root.height <= 320px ? 28px : 32px;
+                        vertical-stretch: 0;
+                        accessible-role: text;
+                        accessible-label: root.totp-form-error;
+
+                        HorizontalLayout {
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+
+                            Rectangle {
+                                width: 6px;
+                                height: 6px;
+                                border-radius: 3px;
+                                background: OksydTheme.error;
+                                vertical-stretch: 0;
+                            }
+
+                            Text {
+                                horizontal-stretch: 1;
+                                text: root.totp-form-error;
+                                color: OksydTheme.error;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                                overflow: elide;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        height: 40px;
+                        vertical-stretch: 0;
+                        spacing: 8px;
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        launcher-cancel-button := OksydButton {
+                            text: @tr("Cancel");
+                            enabled: !root.busy;
+                            clicked => {
+                                root.close-totp-form();
+                            }
+                        }
+
+                        OksydButton {
+                            text: @tr("Save");
+                            textual: true;
+                            enabled: !root.busy && root.totp-name != "" && root.totp-secret != "";
+                            clicked => {
+                                root.save-totp(
+                                    "",
+                                    root.totp-name,
+                                    root.totp-issuer,
+                                    root.totp-secret,
+                                    root.totp-algorithm,
+                                    root.totp-digits,
+                                    root.totp-period,
+                                    false,
+                                );
+                            }
+                        }
+
+                        launcher-save-copy-button := OksydButton {
+                            accessible-id: "launcher-save-copy";
+                            text: root.busy ? @tr("Saving…") : @tr("Save & copy");
+                            primary: true;
+                            enabled: !root.busy && root.totp-name != "" && root.totp-secret != "";
+                            clicked => {
+                                root.save-totp(
+                                    "",
+                                    root.totp-name,
+                                    root.totp-issuer,
+                                    root.totp-secret,
+                                    root.totp-algorithm,
+                                    root.totp-digits,
+                                    root.totp-period,
+                                    true,
+                                );
+                            }
+                        }
+                    }
+                }
+
+                ModalFocusSentinel {
+                    entered => {
+                        if !root.busy {
+                            if root.show-totp-parameters {
+                                launcher-parameters-toggle.focus();
+                            } else {
+                                launcher-issuer-input.focus();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.show-shortcuts: ShortcutPanel {
+            context: ShortcutContext.launcher;
+            dismiss => {
+                root.close-shortcuts();
+            }
+        }
+    }
+
+    status-timeout := Timer {
+        interval: 3s;
+        running: root.status-visible && !root.busy && !root.indexing
+            && !root.status-error;
+        triggered => {
+            root.status-visible = false;
+        }
+    }
+
+    animate entrance-progress {
+        duration: OksydTheme.entrance;
+        easing: ease-out;
+    }
+}

@@ -1,0 +1,236 @@
+import { OksydTheme } from "../theme.slint";
+import { TotpItem } from "../models.slint";
+import { AppIcon, CollectionRow, FavoriteButton, OksydButton } from "../components/core.slint";
+
+component AccountIcon inherits Rectangle {
+    in property <TotpItem> item;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.31;
+    background: root.item.icon.width > 0 ? transparent : root.item.tone == 0 ? #302f38
+        : root.item.tone == 1 ? #aa410f : root.item.tone == 2 ? #3963a1
+        : root.item.tone == 3 ? #327369 : root.item.tone == 4 ? #77559b : #984265;
+    if root.item.icon.width > 0: AppIcon { size: root.size; icon: root.item.icon; }
+    if root.item.icon.width == 0: Text {
+        text: root.item.glyph;
+        color: white;
+        font-size: root.size * 0.48;
+        font-weight: 650;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component AccountRow inherits CollectionRow {
+    in property <TotpItem> item;
+    in property <bool> arranging;
+    in property <bool> copied;
+    callback copy();
+    callback favorite();
+    callback move(int);
+
+    accessible-id: "totp-account-" + root.item.id;
+    accessible-label: root.item.title;
+    accessible-checkable: root.arranging;
+    accessible-checked: root.arranging && root.item.selected;
+
+    HorizontalLayout {
+        padding-left: 13px;
+        padding-right: 8px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        AccountIcon { size: 39px; item: root.item; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: root.item.issuer != "" ? root.item.issuer : root.item.title;
+                color: root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+                font-size: 16px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            Text {
+                text: root.item.issuer != "" ? root.item.account-name : root.item.subtitle;
+                color: root.selected ? OksydTheme.on-primary-container : OksydTheme.muted;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+        if root.item.favorite && !root.arranging && !root.selected: Image {
+            width: 16px;
+            height: 16px;
+            source: @image-url("../../assets/icons/star-filled.svg");
+            colorize: OksydTheme.primary;
+        }
+        if !root.arranging && (root.selected || root.hovered || root.copied): OksydButton {
+            icon: root.copied ? @image-url("../../assets/icons/check.svg") : @image-url("../../assets/icons/copy.svg");
+            accessible-id: "totp-quick-copy-" + root.item.id;
+            accessible-name: @tr("Copy the verification code for {}", root.item.title);
+            textual: true;
+            compact: true;
+            accented: root.selected || root.copied;
+            tab-focusable: false;
+            enabled: root.enabled;
+            clicked => { root.copy(); }
+        }
+        if root.arranging: FavoriteButton {
+            favorite: root.item.favorite;
+            textual: true;
+            enabled: root.enabled;
+            clicked => { root.favorite(); }
+        }
+        if root.arranging: OksydButton {
+            text: "↑";
+            accessible-name: @tr("Move {} up", root.item.title);
+            textual: true;
+            compact: true;
+            enabled: root.enabled && root.item.can-move-up;
+            clicked => { root.move(-1); }
+        }
+        if root.arranging: OksydButton {
+            text: "↓";
+            accessible-name: @tr("Move {} down", root.item.title);
+            textual: true;
+            compact: true;
+            enabled: root.enabled && root.item.can-move-down;
+            clicked => { root.move(1); }
+        }
+        if root.arranging: OksydButton {
+            text: root.item.selected ? "✓" : "○";
+            accessible-name: root.item.selected ? @tr("Deselect {}", root.item.title)
+                : @tr("Select {}", root.item.title);
+            primary: root.item.selected;
+            compact: true;
+            enabled: root.enabled;
+            clicked => { root.picked(); }
+        }
+    }
+}
+
+export component CodeDetail inherits Rectangle {
+    in property <TotpItem> item;
+    in property <bool> compact;
+    in property <bool> enabled;
+    in property <bool> revealed;
+    in property <string> code;
+    in property <bool> copied;
+    in property <int> seconds;
+    callback copy();
+    callback reveal();
+    callback conceal();
+    private property <float> scale: root.compact ? 0.86 : 1;
+    private property <length> center-y: self.height / 2;
+    private property <length> code-width: root.item.digits == 8 ? 236px : root.item.digits == 7 ? 210px : 184px;
+
+    AccountIcon {
+        y: root.center-y - 143px * root.scale - self.height / 2;
+        size: root.compact ? 56px : 66px;
+        item: root.item;
+    }
+    Text {
+        width: parent.width - 64px;
+        height: 32px;
+        y: root.center-y - 74px * root.scale - self.height / 2;
+        text: root.item.issuer != "" ? root.item.issuer : root.item.title;
+        font-size: 21px;
+        font-weight: 650;
+        color: OksydTheme.on-surface;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        if self.preferred-width > self.width: Tooltip { text: @markdown("\{parent.text}"); }
+    }
+    Text {
+        width: parent.width - 50px;
+        height: 24px;
+        y: root.center-y - 43px * root.scale - self.height / 2;
+        text: root.item.issuer != "" ? root.item.account-name : root.item.subtitle;
+        font-size: 14px;
+        color: OksydTheme.muted;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+        if self.preferred-width > self.width: Tooltip { text: @markdown("\{parent.text}"); }
+    }
+    Rectangle {
+        y: root.center-y + 30px * root.scale - self.height / 2;
+        height: 60px;
+        if !root.revealed: Rectangle {
+            width: root.code-width;
+            for i in root.item.digits: Rectangle {
+                width: 15px;
+                height: 15px;
+                border-radius: 8px;
+                background: OksydTheme.on-surface;
+                x: 4px + i * (parent.width - 39px) / max(1, root.item.digits - 1)
+                    + (i >= floor(root.item.digits / 2) ? 16px : 0px);
+            }
+        }
+        if root.revealed: Text {
+            width: root.code-width + 20px;
+            text: root.code == "" ? "…" : root.code;
+            font-size: 40px;
+            font-weight: 600;
+            letter-spacing: 2px;
+            color: OksydTheme.on-surface;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        OksydButton {
+            x: (parent.width + root.code-width) / 2 + 18px;
+            width: 36px;
+            icon: root.revealed ? @image-url("../../assets/icons/hide.svg") : @image-url("../../assets/icons/eye.svg");
+            icon-size: 20px;
+            accessible-id: "totp-reveal-" + root.item.id;
+            accessible-name: root.revealed ? @tr("Hide code") : @tr("Show code");
+            textual: true;
+            compact: true;
+            focus-on-activation: true;
+            enabled: root.enabled;
+            clicked => { root.reveal(); }
+            changed focused => { if !self.focused && root.revealed { root.conceal(); } }
+        }
+    }
+    Rectangle {
+        y: root.center-y + 86px * root.scale - self.height / 2;
+        height: 24px;
+        width: 174px;
+        Rectangle {
+            x: 0px;
+            width: 126px;
+            height: 4px;
+            border-radius: 2px;
+            background: OksydTheme.surface-container-highest;
+            Rectangle {
+                x: 0px;
+                width: parent.width * root.seconds / max(1, root.item.period);
+                border-radius: 2px;
+                background: root.seconds <= 5 ? OksydTheme.error : OksydTheme.accent;
+            }
+        }
+        Text {
+            x: 138px;
+            text: @tr("{} s", root.seconds);
+            color: root.seconds <= 5 ? OksydTheme.error : OksydTheme.on-surface-variant;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    OksydButton {
+        width: 170px;
+        height: 40px;
+        y: root.center-y + 158px * root.scale - self.height / 2;
+        label-size: 14px;
+        accessible-id: "totp-copy";
+        icon: root.copied ? @image-url("../../assets/icons/check.svg") : @image-url("../../assets/icons/copy.svg");
+        text: root.copied ? @tr("Copied") : @tr("Copy code");
+        primary: true;
+        show-icon-and-text: true;
+        enabled: root.enabled;
+        clicked => { root.copy(); }
+    }
+}

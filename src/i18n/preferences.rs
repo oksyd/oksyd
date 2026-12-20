@@ -1,0 +1,805 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use anyhow::{Context, Result, bail};
+use directories::ProjectDirs;
+use serde::{Deserialize, Serialize};
+
+use super::LanguagePreference;
+
+const PREFERENCES_VERSION: u32 = 6;
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemePreference {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl ThemePreference {
+    #[must_use]
+    pub const fn from_ui_index(index: i32) -> Option<Self> {
+        match index {
+            0 => Some(Self::System),
+            1 => Some(Self::Light),
+            2 => Some(Self::Dark),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn ui_index(self) -> i32 {
+        match self {
+            Self::System => 0,
+            Self::Light => 1,
+            Self::Dark => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HotkeyPreference {
+    #[default]
+    AltSpace,
+    ControlSpace,
+    SuperSpace,
+    Custom(HotkeyBinding),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ShortcutPreferences {
+    pub launcher: HotkeyPreference,
+    pub clipboard: HotkeyPreference,
+}
+
+impl Default for ShortcutPreferences {
+    fn default() -> Self {
+        Self {
+            launcher: HotkeyPreference::default(),
+            clipboard: HotkeyPreference::CLIPBOARD,
+        }
+    }
+}
+
+impl ShortcutPreferences {
+    pub(crate) fn validate(self) -> Result<()> {
+        if !self.launcher.is_valid() || !self.clipboard.is_valid() {
+            bail!("invalid global shortcut");
+        }
+        if self.launcher.binding() == self.clipboard.binding() {
+            bail!("global shortcuts must be distinct");
+        }
+        Ok(())
+    }
+}
+
+const fn default_clipboard_hotkey() -> HotkeyPreference {
+    HotkeyPreference::CLIPBOARD
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct HotkeyBinding {
+    modifiers: HotkeyModifiers,
+    key: char,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(transparent)]
+struct HotkeyModifiers(u8);
+
+impl HotkeyModifiers {
+    const CONTROL: u8 = 1 << 0;
+    const ALT: u8 = 1 << 1;
+    const SHIFT: u8 = 1 << 2;
+    const SUPER: u8 = 1 << 3;
+    const KNOWN: u8 = Self::CONTROL | Self::ALT | Self::SHIFT | Self::SUPER;
+
+    const fn from_ui_flags([control, alt, shift, super_key]: [bool; 4]) -> Self {
+        Self(
+            if control { Self::CONTROL } else { 0 }
+                | if alt { Self::ALT } else { 0 }
+                | if shift { Self::SHIFT } else { 0 }
+                | if super_key { Self::SUPER } else { 0 },
+        )
+    }
+
+    const fn contains(self, modifier: u8) -> bool {
+        self.0 & modifier != 0
+    }
+
+    const fn is_valid(self) -> bool {
+        self.0 & !Self::KNOWN == 0 && self.0 & (Self::CONTROL | Self::ALT | Self::SUPER) != 0
+    }
+}
+
+impl HotkeyPreference {
+    /// GNOME reserves Super+V for notifications.
+    pub const CLIPBOARD: Self = Self::Custom(HotkeyBinding {
+        modifiers: HotkeyModifiers(HotkeyModifiers::SUPER | HotkeyModifiers::SHIFT),
+        key: 'V',
+    });
+
+    #[must_use]
+    pub fn from_ui_event(text: &str, modifiers: [bool; 4]) -> Option<Self> {
+        let key = if text == " " || text.eq_ignore_ascii_case("space") {
+            ' '
+        } else {
+            let mut characters = text.chars();
+            let key = characters.next()?;
+            if characters.next().is_some() || !key.is_ascii_alphanumeric() {
+                return None;
+            }
+            key.to_ascii_uppercase()
+        };
+        let binding = HotkeyBinding {
+            modifiers: HotkeyModifiers::from_ui_flags(modifiers),
+            key,
+        };
+        if !binding.is_valid() {
+            return None;
+        }
+        if binding == Self::AltSpace.binding() {
+            Some(Self::AltSpace)
+        } else if binding == Self::ControlSpace.binding() {
+            Some(Self::ControlSpace)
+        } else if binding == Self::SuperSpace.binding() {
+            Some(Self::SuperSpace)
+        } else {
+            Some(Self::Custom(binding))
+        }
+    }
+
+    #[must_use]
+    const fn binding(self) -> HotkeyBinding {
+        match self {
+            Self::AltSpace => HotkeyBinding {
+                modifiers: HotkeyModifiers(HotkeyModifiers::ALT),
+                key: ' ',
+            },
+            Self::ControlSpace => HotkeyBinding {
+                modifiers: HotkeyModifiers(HotkeyModifiers::CONTROL),
+                key: ' ',
+            },
+            Self::SuperSpace => HotkeyBinding {
+                modifiers: HotkeyModifiers(HotkeyModifiers::SUPER),
+                key: ' ',
+            },
+            Self::Custom(binding) => HotkeyBinding {
+                key: binding.key.to_ascii_uppercase(),
+                ..binding
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn display_name(self) -> String {
+        let binding = self.binding();
+        let mut parts = Vec::with_capacity(5);
+        if binding.modifiers.contains(HotkeyModifiers::CONTROL) {
+            parts.push("Ctrl".to_owned());
+        }
+        if binding.modifiers.contains(HotkeyModifiers::ALT) {
+            parts.push("Alt".to_owned());
+        }
+        if binding.modifiers.contains(HotkeyModifiers::SUPER) {
+            parts.push("Super".to_owned());
+        }
+        if binding.modifiers.contains(HotkeyModifiers::SHIFT) {
+            parts.push("Shift".to_owned());
+        }
+        parts.push(if binding.key == ' ' {
+            "Space".to_owned()
+        } else {
+            binding.key.to_string()
+        });
+        parts.join(" + ")
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[must_use]
+    pub fn portal_trigger(self) -> String {
+        let binding = self.binding();
+        // Portal preferred_trigger uses XDG Shortcuts, not GTK accelerators.
+        let mut trigger = String::new();
+        if binding.modifiers.contains(HotkeyModifiers::CONTROL) {
+            trigger.push_str("CTRL+");
+        }
+        if binding.modifiers.contains(HotkeyModifiers::ALT) {
+            trigger.push_str("ALT+");
+        }
+        if binding.modifiers.contains(HotkeyModifiers::SHIFT) {
+            trigger.push_str("SHIFT+");
+        }
+        if binding.modifiers.contains(HotkeyModifiers::SUPER) {
+            trigger.push_str("LOGO+");
+        }
+        if binding.key == ' ' {
+            trigger.push_str("space");
+        } else {
+            trigger.push(binding.key.to_ascii_lowercase());
+        }
+        trigger
+    }
+
+    #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
+    #[must_use]
+    pub fn native_accelerator(self) -> String {
+        let binding = self.binding();
+        let mut parts = Vec::with_capacity(5);
+        if binding.modifiers.contains(HotkeyModifiers::CONTROL) {
+            parts.push("control".to_owned());
+        }
+        if binding.modifiers.contains(HotkeyModifiers::ALT) {
+            parts.push("alt".to_owned());
+        }
+        if binding.modifiers.contains(HotkeyModifiers::SHIFT) {
+            parts.push("shift".to_owned());
+        }
+        if binding.modifiers.contains(HotkeyModifiers::SUPER) {
+            parts.push("super".to_owned());
+        }
+        parts.push(if binding.key == ' ' {
+            "Space".to_owned()
+        } else if binding.key.is_ascii_digit() {
+            format!("Digit{}", binding.key)
+        } else {
+            format!("Key{}", binding.key)
+        });
+        parts.join("+")
+    }
+
+    fn is_valid(self) -> bool {
+        self.binding().is_valid()
+    }
+}
+
+impl HotkeyBinding {
+    const fn is_valid(self) -> bool {
+        self.modifiers.is_valid() && (self.key == ' ' || self.key.is_ascii_alphanumeric())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ClipboardClearPreference {
+    After15Seconds,
+    #[default]
+    After30Seconds,
+    After60Seconds,
+    Never,
+}
+
+impl ClipboardClearPreference {
+    #[must_use]
+    pub const fn from_ui_index(index: i32) -> Option<Self> {
+        match index {
+            0 => Some(Self::After15Seconds),
+            1 => Some(Self::After30Seconds),
+            2 => Some(Self::After60Seconds),
+            3 => Some(Self::Never),
+            _ => None,
+        }
+    }
+
+    #[must_use]
+    pub const fn ui_index(self) -> i32 {
+        match self {
+            Self::After15Seconds => 0,
+            Self::After30Seconds => 1,
+            Self::After60Seconds => 2,
+            Self::Never => 3,
+        }
+    }
+
+    #[must_use]
+    pub const fn seconds(self) -> Option<u64> {
+        match self {
+            Self::After15Seconds => Some(15),
+            Self::After30Seconds => Some(30),
+            Self::After60Seconds => Some(60),
+            Self::Never => None,
+        }
+    }
+}
+
+const fn default_shell_timeout_seconds() -> u32 {
+    30
+}
+
+const fn default_usage_ranking() -> bool {
+    true
+}
+
+const fn default_clipboard_history() -> bool {
+    false
+}
+
+const fn default_file_search() -> bool {
+    false
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum UpdatePolicy {
+    #[default]
+    Automatic,
+    Manual,
+}
+
+/// Versioned, atomically persisted application preferences.
+#[derive(Clone, Debug)]
+pub struct Preferences {
+    pub(super) path: PathBuf,
+    pub(super) language: LanguagePreference,
+    theme: ThemePreference,
+    shortcuts: ShortcutPreferences,
+    shell_executable: Option<PathBuf>,
+    shell_timeout_seconds: u32,
+    clipboard_clear: ClipboardClearPreference,
+    clipboard_history: bool,
+    file_search_enabled: bool,
+    file_search_roots: Vec<PathBuf>,
+    usage_ranking: bool,
+    update_checks: UpdatePolicy,
+    update_proxy: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct PortablePreferences {
+    pub language: LanguagePreference,
+    pub theme: ThemePreference,
+    pub hotkey: HotkeyPreference,
+    #[serde(default = "default_clipboard_hotkey")]
+    pub clipboard_hotkey: HotkeyPreference,
+    pub shell_executable: Option<PathBuf>,
+    pub shell_timeout_seconds: u32,
+    pub clipboard_clear: ClipboardClearPreference,
+    pub clipboard_history: bool,
+    pub file_search_enabled: bool,
+    pub file_search_roots: Vec<PathBuf>,
+    pub usage_ranking: bool,
+}
+
+impl PortablePreferences {
+    pub(crate) fn shortcuts(&self) -> ShortcutPreferences {
+        ShortcutPreferences {
+            launcher: self.hotkey,
+            clipboard: self.clipboard_hotkey,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct PreferencesFile {
+    version: u32,
+    pub(super) language: LanguagePreference,
+    #[serde(default)]
+    theme: ThemePreference,
+    #[serde(default)]
+    hotkey: HotkeyPreference,
+    #[serde(default = "default_clipboard_hotkey")]
+    clipboard_hotkey: HotkeyPreference,
+    #[serde(default)]
+    shell_executable: Option<PathBuf>,
+    #[serde(default = "default_shell_timeout_seconds")]
+    shell_timeout_seconds: u32,
+    #[serde(default)]
+    clipboard_clear: ClipboardClearPreference,
+    #[serde(default = "default_clipboard_history")]
+    clipboard_history: bool,
+    #[serde(default = "default_file_search")]
+    file_search_enabled: bool,
+    #[serde(default)]
+    file_search_roots: Vec<PathBuf>,
+    #[serde(default = "default_usage_ranking")]
+    usage_ranking: bool,
+    #[serde(default)]
+    update_checks: UpdatePolicy,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    update_proxy: String,
+}
+
+impl Preferences {
+    /// Loads the preferences file, treating a missing file as first use.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences directory cannot be determined or
+    /// an existing file cannot be read or decoded.
+    pub fn load() -> Result<Self> {
+        Self::load_from(default_preferences_path()?)
+    }
+
+    /// Loads preferences while recovering from a malformed existing file.
+    ///
+    /// The warning is returned for diagnostics and user notification. Invalid
+    /// data is moved to a uniquely named recovery copy before defaults become
+    /// writable at the original path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for unsupported state, I/O failures, or when malformed
+    /// data cannot be preserved before recovery.
+    pub fn load_resilient() -> Result<(Self, Option<anyhow::Error>)> {
+        let path = default_preferences_path()?;
+        crate::persistence::load_resilient(path, Self::load_from)
+    }
+
+    pub(super) fn load_from(path: PathBuf) -> Result<Self> {
+        let Some(file) = crate::persistence::read_state::<PreferencesFile>(
+            &path,
+            &[1, 2, 3, 4, 5, PREFERENCES_VERSION],
+        )?
+        else {
+            return Ok(Self::defaults(path));
+        };
+        validate_shell(file.shell_executable.as_deref(), file.shell_timeout_seconds)?;
+        validate_file_roots(&file.file_search_roots)?;
+        let shortcuts = ShortcutPreferences {
+            launcher: file.hotkey,
+            clipboard: file.clipboard_hotkey,
+        };
+        shortcuts.validate()?;
+        let (update_proxy, update_checks) = if let Ok(address) =
+            crate::updates::proxy_address(&file.update_proxy)
+        {
+            (address, file.update_checks)
+        } else {
+            crate::diagnostics::warn("update proxy", "invalid address; automatic checks disabled");
+            (String::new(), UpdatePolicy::Manual)
+        };
+        Ok(Self {
+            path,
+            language: file.language,
+            theme: file.theme,
+            shortcuts,
+            shell_executable: file.shell_executable,
+            shell_timeout_seconds: file.shell_timeout_seconds,
+            clipboard_clear: file.clipboard_clear,
+            clipboard_history: file.clipboard_history,
+            file_search_enabled: file.file_search_enabled,
+            file_search_roots: file.file_search_roots,
+            usage_ranking: file.usage_ranking,
+            update_checks,
+            update_proxy,
+        })
+    }
+
+    fn defaults(path: PathBuf) -> Self {
+        Self {
+            path,
+            language: LanguagePreference::System,
+            theme: ThemePreference::System,
+            shortcuts: ShortcutPreferences::default(),
+            shell_executable: None,
+            shell_timeout_seconds: default_shell_timeout_seconds(),
+            clipboard_clear: ClipboardClearPreference::After30Seconds,
+            clipboard_history: false,
+            file_search_enabled: false,
+            file_search_roots: Vec::new(),
+            usage_ranking: true,
+            update_checks: UpdatePolicy::default(),
+            update_proxy: String::new(),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_defaults(path: PathBuf) -> Self {
+        Self::defaults(path)
+    }
+
+    #[must_use]
+    pub const fn language(&self) -> LanguagePreference {
+        self.language
+    }
+
+    #[must_use]
+    pub const fn theme(&self) -> ThemePreference {
+        self.theme
+    }
+
+    #[must_use]
+    pub const fn hotkey(&self) -> HotkeyPreference {
+        self.shortcuts.launcher
+    }
+
+    #[must_use]
+    pub const fn shortcuts(&self) -> ShortcutPreferences {
+        self.shortcuts
+    }
+
+    #[must_use]
+    pub fn shell_executable(&self) -> Option<&Path> {
+        self.shell_executable.as_deref()
+    }
+
+    #[must_use]
+    pub const fn shell_timeout_seconds(&self) -> u32 {
+        self.shell_timeout_seconds
+    }
+
+    #[must_use]
+    pub const fn clipboard_clear(&self) -> ClipboardClearPreference {
+        self.clipboard_clear
+    }
+
+    #[must_use]
+    pub const fn clipboard_history(&self) -> bool {
+        self.clipboard_history
+    }
+
+    #[must_use]
+    pub const fn file_search_enabled(&self) -> bool {
+        self.file_search_enabled
+    }
+
+    #[must_use]
+    pub fn file_search_roots(&self) -> &[PathBuf] {
+        &self.file_search_roots
+    }
+
+    #[must_use]
+    pub const fn usage_ranking(&self) -> bool {
+        self.usage_ranking
+    }
+
+    pub(crate) const fn update_checks(&self) -> bool {
+        matches!(self.update_checks, UpdatePolicy::Automatic)
+    }
+
+    pub(crate) fn update_proxy(&self) -> &str {
+        &self.update_proxy
+    }
+
+    #[must_use]
+    pub(crate) fn portable(&self) -> PortablePreferences {
+        PortablePreferences {
+            language: self.language,
+            theme: self.theme,
+            hotkey: self.shortcuts.launcher,
+            clipboard_hotkey: self.shortcuts.clipboard,
+            shell_executable: self.shell_executable.clone(),
+            shell_timeout_seconds: self.shell_timeout_seconds,
+            clipboard_clear: self.clipboard_clear,
+            clipboard_history: self.clipboard_history,
+            file_search_enabled: self.file_search_enabled,
+            file_search_roots: self.file_search_roots.clone(),
+            usage_ranking: self.usage_ranking,
+        }
+    }
+
+    pub(crate) fn replace_portable(&mut self, portable: PortablePreferences) -> Result<()> {
+        Self::validate_portable(&portable)?;
+        let candidate = Self {
+            path: self.path.clone(),
+            language: portable.language,
+            theme: portable.theme,
+            shortcuts: portable.shortcuts(),
+            shell_executable: portable.shell_executable,
+            shell_timeout_seconds: portable.shell_timeout_seconds,
+            clipboard_clear: portable.clipboard_clear,
+            clipboard_history: portable.clipboard_history,
+            file_search_enabled: portable.file_search_enabled,
+            file_search_roots: portable.file_search_roots,
+            usage_ranking: portable.usage_ranking,
+            // Importing another device's settings must not re-enable network access.
+            update_checks: self.update_checks,
+            update_proxy: self.update_proxy.clone(),
+        };
+        candidate.persist()?;
+        *self = candidate;
+        Ok(())
+    }
+
+    pub(crate) fn validate_portable(portable: &PortablePreferences) -> Result<()> {
+        portable.shortcuts().validate()?;
+        validate_shell(
+            portable.shell_executable.as_deref(),
+            portable.shell_timeout_seconds,
+        )?;
+        validate_file_roots(&portable.file_search_roots)?;
+        Ok(())
+    }
+
+    /// Atomically persists the language preference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences file cannot be written.
+    pub fn save_language(&mut self, language: LanguagePreference) -> Result<()> {
+        self.save_candidate(|candidate| candidate.language = language)
+    }
+
+    /// Atomically persists the theme preference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences file cannot be written.
+    pub fn save_theme(&mut self, theme: ThemePreference) -> Result<()> {
+        self.save_candidate(|candidate| candidate.theme = theme)
+    }
+
+    /// Atomically persists the global shortcut preference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences file cannot be written.
+    pub fn save_hotkey(&mut self, hotkey: HotkeyPreference) -> Result<()> {
+        self.save_shortcuts(ShortcutPreferences {
+            launcher: hotkey,
+            ..self.shortcuts
+        })
+    }
+
+    pub(crate) fn save_shortcuts(&mut self, shortcuts: ShortcutPreferences) -> Result<()> {
+        shortcuts.validate()?;
+        self.save_candidate(|candidate| candidate.shortcuts = shortcuts)
+    }
+
+    /// Validates and atomically persists the shell configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for an invalid shell or timeout, or when persistence
+    /// fails.
+    pub fn save_shell(&mut self, executable: Option<PathBuf>, timeout_seconds: u32) -> Result<()> {
+        validate_shell(executable.as_deref(), timeout_seconds)?;
+        validate_shell_executable(executable.as_deref())?;
+        self.save_candidate(|candidate| {
+            candidate.shell_executable = executable;
+            candidate.shell_timeout_seconds = timeout_seconds;
+        })
+    }
+
+    /// Atomically persists the clipboard cleanup preference.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences file cannot be written.
+    pub fn save_clipboard_clear(&mut self, preference: ClipboardClearPreference) -> Result<()> {
+        self.save_candidate(|candidate| candidate.clipboard_clear = preference)
+    }
+
+    /// Atomically persists whether process-local clipboard history is enabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences file cannot be written.
+    pub fn save_clipboard_history(&mut self, enabled: bool) -> Result<()> {
+        self.save_candidate(|candidate| candidate.clipboard_history = enabled)
+    }
+
+    /// Atomically persists the opt-in file search configuration.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for invalid roots or when the file cannot be written.
+    pub fn save_file_search(&mut self, enabled: bool, roots: Vec<PathBuf>) -> Result<()> {
+        validate_file_roots(&roots)?;
+        self.save_candidate(|candidate| {
+            candidate.file_search_enabled = enabled;
+            candidate.file_search_roots = roots;
+        })
+    }
+
+    /// Atomically persists whether local usage affects ranking.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the preferences file cannot be written.
+    pub fn save_usage_ranking(&mut self, enabled: bool) -> Result<()> {
+        self.save_candidate(|candidate| candidate.usage_ranking = enabled)
+    }
+
+    pub(crate) fn save_update_checks(&mut self, enabled: bool) -> Result<()> {
+        self.save_candidate(|candidate| {
+            candidate.update_checks = if enabled {
+                UpdatePolicy::Automatic
+            } else {
+                UpdatePolicy::Manual
+            };
+        })
+    }
+
+    pub(crate) fn save_update_proxy(&mut self, address: &str) -> Result<()> {
+        let proxy = crate::updates::proxy_address(address)?;
+        self.save_candidate(|candidate| candidate.update_proxy = proxy)
+    }
+
+    fn save_candidate(&mut self, update: impl FnOnce(&mut Self)) -> Result<()> {
+        let mut candidate = self.clone();
+        update(&mut candidate);
+        candidate.persist()?;
+        *self = candidate;
+        Ok(())
+    }
+
+    fn persist(&self) -> Result<()> {
+        let file = PreferencesFile {
+            version: PREFERENCES_VERSION,
+            language: self.language,
+            theme: self.theme,
+            hotkey: self.shortcuts.launcher,
+            clipboard_hotkey: self.shortcuts.clipboard,
+            shell_executable: self.shell_executable.clone(),
+            shell_timeout_seconds: self.shell_timeout_seconds,
+            clipboard_clear: self.clipboard_clear,
+            clipboard_history: self.clipboard_history,
+            file_search_enabled: self.file_search_enabled,
+            file_search_roots: self.file_search_roots.clone(),
+            usage_ranking: self.usage_ranking,
+            update_checks: self.update_checks,
+            update_proxy: self.update_proxy.clone(),
+        };
+        crate::persistence::write_state(&self.path, &file)
+    }
+}
+
+fn validate_shell_executable(executable: Option<&Path>) -> Result<()> {
+    let Some(executable) = executable else {
+        return Ok(());
+    };
+    let metadata = fs::metadata(executable).with_context(|| {
+        format!(
+            "the shell executable {} is unavailable",
+            executable.display()
+        )
+    })?;
+    if !metadata.is_file() {
+        bail!("the configured shell path is not a file");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+
+        if metadata.permissions().mode() & 0o111 == 0 {
+            bail!("the configured shell file is not executable");
+        }
+    }
+    Ok(())
+}
+
+fn validate_shell(executable: Option<&Path>, timeout_seconds: u32) -> Result<()> {
+    if let Some(executable) = executable
+        && !executable.is_absolute()
+    {
+        bail!("the shell executable must use an absolute path");
+    }
+    if !(5..=600).contains(&timeout_seconds) {
+        bail!("the shell timeout must be between 5 and 600 seconds");
+    }
+    Ok(())
+}
+
+fn validate_file_roots(roots: &[PathBuf]) -> Result<()> {
+    if roots.len() > 8 {
+        bail!("at most eight file search roots can be configured");
+    }
+    for root in roots {
+        if !root.is_absolute() || root.parent().is_none() {
+            bail!("file search roots must be absolute non-root paths");
+        }
+        if root
+            .as_os_str()
+            .to_string_lossy()
+            .contains(['\n', '\r', '\0'])
+        {
+            bail!("a file search root contains invalid characters");
+        }
+    }
+    Ok(())
+}
+
+fn default_preferences_path() -> Result<PathBuf> {
+    let project = ProjectDirs::from("io", "oksyd", "oksyd")
+        .context("failed to determine the user configuration directory")?;
+    Ok(project.config_dir().join("preferences.json"))
+}

@@ -1,0 +1,153 @@
+import { OksydTheme } from "../theme.slint";
+import { ModalFocusSentinel, OksydButton, OksydDialog } from "../components/core.slint";
+
+component PreviewMetric inherits Rectangle {
+    in property <int> value;
+    in property <string> label;
+
+    VerticalLayout {
+        spacing: 2px;
+        Text {
+            text: root.value;
+            color: OksydTheme.on-primary-container;
+            font-size: 18px;
+            font-weight: 700;
+            horizontal-alignment: center;
+        }
+        Text {
+            text: root.label;
+            color: OksydTheme.on-primary-container;
+            font-size: 10px;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component ConfigImportDialog inherits Rectangle {
+    in property <int> favorites;
+    in property <int> application-preferences;
+    in property <int> local-paths;
+    in property <int> unavailable-paths;
+    in property <bool> busy;
+    in property <string> error;
+    callback confirm();
+    callback dismiss();
+
+    changed busy => {
+        if root.busy {
+            config-start-sentinel.focus();
+        } else {
+            config-cancel-button.focus();
+        }
+    }
+
+    background: OksydTheme.scrim;
+    TouchArea {
+        enabled: !root.busy;
+        clicked => { root.dismiss(); }
+    }
+
+    OksydDialog {
+        init => {
+            config-cancel-button.focus();
+        }
+        accessible-name: @tr("Import configuration");
+        width: min(480px, parent.width - 28px);
+        height: root.error == "" ? 286px : 320px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        config-start-sentinel := ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    config-import-button.focus();
+                }
+            }
+        }
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+
+            Text {
+                text: @tr("Import configuration");
+                color: OksydTheme.on-surface;
+                font-size: 19px;
+                font-weight: 650;
+            }
+
+            Rectangle {
+                height: 70px;
+                border-radius: 12px;
+                background: OksydTheme.primary-container;
+
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 16px;
+                    PreviewMetric {
+                        horizontal-stretch: 1;
+                        value: root.favorites;
+                        label: @tr("Favorites");
+                    }
+                    PreviewMetric {
+                        horizontal-stretch: 1;
+                        value: root.application-preferences;
+                        label: @tr("Customized apps");
+                    }
+                    PreviewMetric {
+                        horizontal-stretch: 1;
+                        value: root.local-paths;
+                        label: @tr("Local paths");
+                    }
+                }
+            }
+
+            Text {
+                text: root.unavailable-paths > 0
+                    ? @tr("{n} local path isn't available on this device" | "{n} local paths aren't available on this device" % root.unavailable-paths)
+                    : @tr("All referenced local paths are available");
+                color: root.unavailable-paths > 0
+                    ? OksydTheme.error
+                    : OksydTheme.on-surface-variant;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+
+            Text {
+                height: root.error == "" ? 0px : 28px;
+                visible: root.error != "";
+                text: root.error;
+                color: OksydTheme.error;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            HorizontalLayout {
+                height: 44px;
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                config-cancel-button := OksydButton {
+                    text: @tr("Cancel");
+                    enabled: !root.busy;
+                    clicked => { root.dismiss(); }
+                }
+                config-import-button := OksydButton {
+                    text: root.busy ? @tr("Importing…") : @tr("Import");
+                    primary: true;
+                    enabled: !root.busy;
+                    clicked => { root.confirm(); }
+                }
+            }
+        }
+
+        ModalFocusSentinel {
+            entered => {
+                if !root.busy {
+                    config-cancel-button.focus();
+                }
+            }
+        }
+    }
+}

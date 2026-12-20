@@ -1,0 +1,65 @@
+import { OksydTheme } from "../theme.slint";
+
+export component SplitWorkspace inherits Rectangle {
+    out property <bool> compact: root.height < 520px;
+    out property <length> pane: root.width < 865px ? 314px : min(410px, max(354px, root.width * 0.36));
+    out property <length> inset: root.width < 865px ? 16px : 20px;
+    out property <length> toolbar-center: root.compact ? 34px : 40px;
+    out property <length> search-height: root.compact ? 38px : 40px;
+
+    Rectangle {
+        x: root.pane;
+        width: parent.width - self.x;
+        background: OksydTheme.surface-container-low;
+        Rectangle { x: 0px; width: 1px; background: OksydTheme.divider; }
+    }
+    Rectangle { y: 0px; height: 1px; background: OksydTheme.divider; }
+}
+
+// Selection is independent of activation. The owning list provides one
+// keyboard stop and keeps the current row in view.
+export component CollectionRow inherits Rectangle {
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    out property <bool> hovered: touch.has-hover;
+    callback picked();
+    callback activated();
+    callback context-menu();
+
+    accessible-role: list-item;
+    accessible-enabled: root.enabled;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { if root.enabled { root.picked(); } }
+    border-radius: 11px;
+    background: root.selected ? OksydTheme.primary-container
+        : touch.pressed ? OksydTheme.surface-container-high
+        : touch.has-hover ? OksydTheme.surface-container : transparent;
+
+    if root.selected: Rectangle {
+        x: 0px;
+        width: 3px;
+        height: 24px;
+        border-radius: 2px;
+        background: OksydTheme.accent;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.picked(); }
+        double-clicked => { root.activated(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                root.context-menu();
+            }
+        }
+        @children
+    }
+}
+
+export component SectionLabel inherits Text {
+    font-size: 14px;
+    font-weight: 600;
+    color: OksydTheme.on-surface-variant;
+    vertical-alignment: center;
+    overflow: elide;
+}

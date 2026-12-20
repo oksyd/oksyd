@@ -1,0 +1,21 @@
+import { OksydTheme } from "../theme.slint";
+
+export component OksydWindow inherits Window {
+    in property <bool> opaque;
+    private property <bool> floating: !root.maximized && !root.full-screen;
+    private property <bool> rounded: root.floating && !root.opaque;
+
+    icon: OksydTheme.window-icon;
+    no-frame: true;
+    background: root.rounded ? transparent : OksydTheme.surface;
+
+    // Keep the frame stationary while content animates, including modal scrims.
+    Rectangle {
+        background: OksydTheme.surface;
+        border-radius: root.rounded ? 16px : 0px;
+        border-width: root.floating ? 1px : 0px;
+        border-color: OksydTheme.window-outline;
+        clip: true;
+        @children
+    }
+}

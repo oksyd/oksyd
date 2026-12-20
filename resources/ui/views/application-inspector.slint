@@ -1,0 +1,305 @@
+import { OksydTheme } from "../theme.slint";
+import { ApplicationActionItem, ApplicationItem } from "../models.slint";
+import { ScrollView } from "std-widgets.slint";
+import { AppIcon, FavoriteButton, ModalFocusSentinel, OksydButton, OksydSwitch, OksydTextField } from "../components/core.slint";
+
+component FieldLabel inherits Text {
+    height: 19px;
+    color: OksydTheme.on-surface;
+    font-size: 13px;
+    font-weight: 500;
+    vertical-alignment: center;
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: OksydTheme.divider;
+}
+
+export component ApplicationInspector inherits Rectangle {
+    in property <ApplicationItem> application;
+    in property <[ApplicationActionItem]> actions;
+    in-out property <string> alias;
+    in-out property <string> keywords;
+    in-out property <bool> hidden;
+    in-out property <string> error;
+    in property <bool> busy;
+    in property <bool> dirty;
+    in property <bool> modal;
+
+    callback launch();
+    callback favorite-toggled();
+    callback save(string, string, string, bool);
+    callback reveal(string);
+    callback action-visibility-changed(string, bool);
+    callback preferred-action-changed(string);
+    callback dismiss();
+
+    function submit() {
+        if !root.busy && root.dirty {
+            root.error = "";
+            root.save(root.application.id, root.alias, root.keywords, root.hidden);
+        }
+    }
+
+    background: OksydTheme.surface;
+    accessible-role: groupbox;
+    accessible-label: @tr("Application details");
+    // On narrow layouts, the inspector floats over a dismissible scrim.
+    TouchArea { }
+    init => { alias-input.focus(); }
+    changed application => {
+        if !root.busy && !root.dirty {
+            content.content-y = 0px;
+        }
+    }
+
+    Rectangle {
+        x: 0px;
+        width: 1px;
+        background: OksydTheme.divider;
+    }
+
+    ModalFocusSentinel {
+        enabled: root.modal;
+        entered => {
+            if !root.busy {
+                if root.dirty { save-button.focus(); }
+                else { alias-input.focus(); }
+            }
+        }
+    }
+
+    VerticalLayout {
+        content := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: fields.preferred-height;
+
+            fields := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: self.preferred-height;
+                padding: OksydTheme.gutter;
+                spacing: 16px;
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 12px;
+                    AppIcon { icon: root.application.icon; bitmap: root.application.bitmap-icon; glyph: root.application.glyph; size: 42px; }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.application.title;
+                            color: OksydTheme.on-surface;
+                            font-size: 17px;
+                            font-weight: 650;
+                            overflow: elide;
+                        }
+                        Text {
+                            text: root.application.subtitle != "" ? root.application.subtitle : root.application.source;
+                            color: OksydTheme.on-surface-variant;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+                    OksydButton {
+                        compact: true;
+                        textual: true;
+                        icon: @image-url("../../assets/icons/close.svg");
+                        accessible-name: @tr("Close");
+                        enabled: !root.busy;
+                        clicked => { root.dismiss(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: OksydTheme.control-height;
+                    spacing: 10px;
+                    OksydButton {
+                        min-width: 0px;
+                        max-width: 400px;
+                        horizontal-stretch: 1;
+                        text: @tr("Open application");
+                        primary: true;
+                        icon: @image-url("../../assets/icons/launch.svg");
+                        show-icon-and-text: true;
+                        enabled: !root.busy;
+                        clicked => { root.launch(); }
+                    }
+                    FavoriteButton {
+                        favorite: root.application.favorite;
+                        enabled: !root.busy;
+                        clicked => { root.favorite-toggled(); }
+                    }
+                }
+
+                Divider {}
+                VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Alias"); }
+                    alias-input := OksydTextField {
+                        text <=> root.alias;
+                        placeholder-text: root.application.title;
+                        accessible-name: @tr("Application alias");
+                        enabled: !root.busy;
+                        edited => { root.error = ""; }
+                        accepted => { root.submit(); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Search keywords"); }
+                    OksydTextField {
+                        text <=> root.keywords;
+                        placeholder-text: @tr("Comma-separated keywords");
+                        accessible-name: @tr("Application search keywords");
+                        enabled: !root.busy;
+                        edited => { root.error = ""; }
+                        accepted => { root.submit(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 26px;
+                    spacing: 8px;
+                    Text {
+                        text: @tr("Show in quick launcher");
+                        color: OksydTheme.on-surface;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        OksydSwitch {
+                            checked: !root.hidden;
+                            enabled: !root.busy;
+                            accessible-name: @tr("Show in quick launcher");
+                            toggled => {
+                                root.hidden = !self.checked;
+                                root.error = "";
+                            }
+                        }
+                    }
+                }
+
+                if root.actions.length > 0: Divider {}
+                if root.actions.length > 0: VerticalLayout {
+                    spacing: 6px;
+                    FieldLabel { text: @tr("Quick launcher actions"); font-weight: 600; }
+                    for action in root.actions: HorizontalLayout {
+                        height: 36px;
+                        spacing: 8px;
+                        Text {
+                            text: action.label;
+                            font-size: 13px;
+                            color: action.visible ? OksydTheme.on-surface : OksydTheme.muted;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        OksydButton {
+                            compact: true;
+                            textual: true;
+                            icon: action.preferred ? @image-url("../../assets/icons/star-filled.svg")
+                                : @image-url("../../assets/icons/star.svg");
+                            accented: action.preferred;
+                            enabled: !root.busy && action.visible;
+                            accessible-name: action.preferred
+                                ? @tr("Clear preferred action")
+                                : @tr("Prefer {} first", action.label);
+                            clicked => { root.preferred-action-changed(action.id); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            OksydSwitch {
+                                checked: action.visible;
+                                enabled: !root.busy;
+                                accessible-name: @tr("Show {} in quick launcher", action.label);
+                                toggled => { root.action-visibility-changed(action.id, self.checked); }
+                            }
+                        }
+                    }
+                }
+
+                Divider {}
+                VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        OksydButton {
+                            text: @tr("Show entry");
+                            icon: @image-url("../../assets/icons/open.svg");
+                            show-icon-and-text: true;
+                            textual: true;
+                            enabled: root.application.source-path != "" && !root.busy;
+                            clicked => {
+                                root.error = "";
+                                root.reveal(root.application.source-path);
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    Text {
+                        text: root.application.source + " · " + root.application.icon-status;
+                        color: OksydTheme.muted;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if root.application.source-path != "": Text {
+                        text: root.application.source-path;
+                        font-size: 12px;
+                        color: OksydTheme.muted;
+                        wrap: char-wrap;
+                    }
+                }
+            }
+        }
+
+        if root.error != "": Rectangle {
+            height: failure.preferred-height + 24px;
+            background: OksydTheme.error-container;
+            failure := Text {
+                x: OksydTheme.gutter;
+                width: parent.width - 2 * self.x;
+                text: root.error;
+                color: OksydTheme.on-error-container;
+                font-size: 13px;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+        }
+        if root.dirty && root.error == "": Divider {}
+        HorizontalLayout {
+            height: root.dirty ? 66px : 0px;
+            padding-top: root.dirty ? 16px : 0px;
+            padding-left: OksydTheme.gutter;
+            padding-right: OksydTheme.gutter;
+            spacing: 10px;
+            Rectangle { horizontal-stretch: 1; }
+            if root.dirty: OksydButton {
+                text: @tr("Cancel");
+                enabled: !root.busy;
+                clicked => { root.dismiss(); }
+            }
+            save-button := OksydButton {
+                accessible-id: "application-save";
+                visible: root.dirty;
+                text: root.busy ? @tr("Saving…") : @tr("Save");
+                primary: true;
+                enabled: !root.busy && root.dirty;
+                clicked => { root.submit(); }
+            }
+        }
+    }
+
+    ModalFocusSentinel {
+        enabled: root.modal;
+        entered => { if !root.busy { alias-input.focus(); } }
+    }
+}

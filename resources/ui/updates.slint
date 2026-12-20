@@ -1,0 +1,28 @@
+export enum UpdateStatus {
+    idle, checking, current, unpublished, failed, downloading, download-failed, opening, opened, open-failed
+}
+
+export global Updates {
+    in-out property <UpdateStatus> status: UpdateStatus.idle;
+    in-out property <bool> automatic: true;
+    in-out property <string> proxy;
+    in-out property <string> proxy-draft;
+    in-out property <bool> proxy-invalid;
+    out property <bool> proxy-dirty: self.proxy != self.proxy-draft;
+    in-out property <string> version;
+    in-out property <bool> can-install;
+    in-out property <int> progress;
+    out property <bool> available: self.version != "";
+    out property <bool> busy: self.status == UpdateStatus.checking
+        || self.status == UpdateStatus.downloading || self.status == UpdateStatus.opening;
+    callback set-automatic(bool);
+    callback save-proxy(string);
+    public function reset-proxy() {
+        self.proxy-draft = self.proxy;
+        self.proxy-invalid = false;
+    }
+    callback check();
+    callback view-release();
+    callback download();
+    callback cancel();
+}

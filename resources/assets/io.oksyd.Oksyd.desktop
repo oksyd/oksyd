@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=oksyd
+Name[zh_CN]=oksyd 效率工作台
+Name[de]=oksyd Produktivitätszentrale
+Comment=Desktop productivity workspace and quick launcher
+Comment[zh_CN]=桌面效率工作台与快速启动器
+Comment[de]=Desktop-Produktivitätszentrale und Schnellstarter
+Exec=oksyd
+Icon=io.oksyd.Oksyd
+Terminal=false
+Categories=Utility;
+Keywords=launcher;search;shell;totp;productivity;
+Keywords[zh_CN]=启动器;搜索;命令;动态验证码;效率;
+Keywords[de]=Starter;Suche;Shell;TOTP;Produktivität;
+StartupNotify=true
+StartupWMClass=io.oksyd.Oksyd
+Actions=Launcher;
+
+[Desktop Action Launcher]
+Name=Open Quick Launcher
+Name[zh_CN]=打开快速面板
+Name[de]=Schnellstarter öffnen
+Exec=oksyd --launcher
+Icon=system-search-symbolic

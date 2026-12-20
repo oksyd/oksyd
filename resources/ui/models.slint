@@ -1,0 +1,126 @@
+export enum ResultKind { application, path, code, shell, clipboard, copy-text, add-account, workspace, refresh, capture, edit-image, quit }
+
+export struct ResultItem {
+    kind: ResultKind,
+    id: string,
+    title: string,
+    subtitle: string,
+    badge: string,
+    glyph: string,
+    icon: image,
+    preview-kind: int,
+    preview-text: string,
+    preview-image: image,
+    secondary-action: string,
+    secondary-glyph: string,
+    pinnable: bool,
+    pinned: bool,
+}
+
+export enum ClipboardFilter { all, text, images, links, commands, pinned }
+
+export struct ClipboardItem {
+    id: string,
+    title: string,
+    thumbnail: image,
+    age: string,
+    pinned: bool,
+    is-image: bool,
+    is-link: bool,
+    is-command: bool,
+}
+
+export struct ApplicationActionItem {
+    id: string,
+    label: string,
+    visible: bool,
+    preferred: bool,
+}
+
+export struct ApplicationItem {
+    id: string,
+    title: string,
+    subtitle: string,
+    glyph: string,
+    icon: image,
+    bitmap-icon: bool,
+    source: string,
+    source-path: string,
+    icon-status: string,
+    alias: string,
+    keywords: string,
+    hidden: bool,
+    launch-actions: [ApplicationActionItem],
+    favorite: bool,
+}
+
+export struct LauncherActionItem {
+    label: string,
+    glyph: string,
+}
+
+export struct TotpItem {
+    id: string,
+    title: string,
+    subtitle: string,
+    glyph: string,
+    icon: image,
+    tone: int,
+    issuer: string,
+    account-name: string,
+    algorithm: int,
+    digits: int,
+    period: int,
+    favorite: bool,
+    selected: bool,
+    can-move-up: bool,
+    can-move-down: bool,
+}
+
+export struct PasskeyChoice {
+    id: string,
+    title: string,
+    subtitle: string,
+}
+
+export struct PasskeyItem {
+    id: string,
+    title: string,
+    subtitle: string,
+    activity: string,
+    created: string,
+}
+
+export struct AnnotationSelection {
+    index: int,
+    tool: int,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    color: int,
+    weight: int,
+    supports-color: bool,
+    supports-weight: bool,
+    supports-text: bool,
+    resizable: bool,
+    text: string,
+    drag-ready: bool,
+    drag-layer-visible: bool,
+    drag-base: image,
+    drag-layer: image,
+    drag-overlay: image,
+    drag-layer-x: float,
+    drag-layer-y: float,
+    drag-layer-width: float,
+    drag-layer-height: float,
+}
+
+export struct AnnotationDraftPreview {
+    valid: bool,
+    image: image,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+}

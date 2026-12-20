@@ -1,0 +1,338 @@
+import { OksydTheme } from "../theme.slint";
+import { Updates } from "../updates.slint";
+import { BrandMark, BrandWordmark } from "brand.slint";
+import { MenuButton, OksydButton } from "controls.slint";
+
+component WorkspaceTab inherits OksydButton {
+    in property <bool> tight;
+    accessible-role: tab;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    min-width: max(root.tight ? 55px : 70px, caption.preferred-width + (root.tight ? 23px : 37px));
+    height: 32px;
+    textual: true;
+    background: root.selected ? OksydTheme.surface : root.engaged ? OksydTheme.surface-container-highest : transparent;
+    border-width: root.selected ? 1px : 0px;
+    border-color: OksydTheme.outline-variant;
+    drop-shadow-blur: root.selected ? 3px : 0px;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: root.selected ? #21180b22 : transparent;
+    caption := Text {
+        text: root.accessible-name;
+        color: !root.enabled ? OksydTheme.on-disabled
+            : root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface-variant;
+        font-weight: root.selected ? 700 : 500;
+        font-size: 14.5px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component WindowButton inherits OksydButton {
+    in property <image> symbol;
+    in property <bool> is-close;
+    compact: true;
+    textual: true;
+    background: transparent;
+    width: 34px;
+    height: 34px;
+    border-radius: 17px;
+    Rectangle {
+        background: root.engaged && root.is-close ? OksydTheme.error
+            : root.engaged ? OksydTheme.surface-container-highest : OksydTheme.surface-container-high;
+        width: 24px;
+        height: 24px;
+        border-radius: 12px;
+        Image {
+            width: 16px;
+            height: 16px;
+            source: root.symbol;
+            colorize: !root.enabled ? OksydTheme.on-disabled
+                : root.engaged && root.is-close ? OksydTheme.on-error : OksydTheme.on-surface;
+        }
+    }
+}
+
+export component WorkspaceHeader inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> can-close;
+    in property <bool> is-maximized;
+    in property <int> page;
+    in property <string> shortcut;
+    private property <bool> compact: root.width < 865px;
+    callback navigate(int);
+    callback leave-preferences();
+    callback show-updates();
+    callback launcher();
+    callback capture();
+    callback help();
+    callback quit();
+    callback minimize();
+    callback toggle-maximize();
+    callback request-close();
+
+    WindowMoveArea {
+        TouchArea {
+            double-clicked => { root.toggle-maximize(); }
+        }
+    }
+
+    menu := MenuButton {
+        x: root.compact ? 16px : 22px;
+        width: root.compact ? 58px : 118px;
+        height: 38px;
+        accessible-id: "workspace-menu";
+        accessible-name: @tr("Application menu");
+        textual: true;
+        enabled: root.enabled;
+        align-left: true;
+        menu-width: 282px;
+        entries: Updates.available
+            ? [@tr("Quick launcher"), @tr("Screenshot"), @tr("Preferences"), @tr("Shortcuts"), @tr("Update available"), @tr("Quit oksyd")]
+            : [@tr("Quick launcher"), @tr("Screenshot"), @tr("Preferences"), @tr("Shortcuts"), @tr("Quit oksyd")];
+        icons: [@image-url("../../assets/icons/search.svg"), @image-url("../../assets/icons/screenshot.svg"),
+            @image-url("../../assets/icons/settings.svg"), @image-url("../../assets/icons/help.svg"),
+            Updates.available ? @image-url("../../assets/icons/refresh.svg") : @image-url("../../assets/icons/close.svg"),
+            @image-url("../../assets/icons/close.svg")];
+        hints: [root.shortcut, "", "Ctrl + ,", "Ctrl + /"];
+        divider-before: 2;
+        divider-before-last: self.entries.length - 1;
+        chosen(index) => {
+            if !root.enabled { return; }
+            if index == 0 { root.launcher(); }
+            else if index == 1 { root.capture(); }
+            else if index == 2 { root.navigate(2); }
+            else if index == 3 { root.help(); }
+            else if index == 4 && Updates.available { root.show-updates(); }
+            else if index == self.entries.length - 1 { root.quit(); }
+        }
+        BrandMark { x: 6px; size: 28px; }
+        if Updates.available: Rectangle {
+            x: 27px;
+            y: 2px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            border-width: 2px;
+            border-color: OksydTheme.surface;
+            background: OksydTheme.primary;
+        }
+        if !root.compact: BrandWordmark { x: 42px; size: 20px; }
+        Image {
+            x: parent.width - 21px;
+            width: 15px;
+            height: 15px;
+            source: @image-url("../../assets/icons/chevron.svg");
+            colorize: OksydTheme.muted;
+        }
+        Tooltip { text: @markdown("\{menu.accessible-name}"); }
+    }
+
+    if root.page == 2: Text {
+        width: 210px;
+        color: OksydTheme.on-surface;
+        text: @tr("Preferences");
+        font-size: 17px;
+        font-weight: 650;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.page == 2: OksydButton {
+        x: capture-button.x - self.width - 10px;
+        width: 86px;
+        height: 32px;
+        accessible-id: "settings-done";
+        text: @tr("Done");
+        selected: true;
+        enabled: root.enabled;
+        clicked => { root.leave-preferences(); }
+    }
+
+    if root.page != 2: Rectangle {
+        x: clamp((parent.width - self.width) / 2 - (root.compact ? 42px : 17px),
+            menu.x + menu.width + 4px, capture-button.x - self.width - 4px);
+        height: 38px;
+        width: tabs.preferred-width;
+        border-radius: 12px;
+        background: OksydTheme.surface-container-high;
+        tabs := HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            WorkspaceTab {
+                accessible-id: "navigation-applications";
+                accessible-name: @tr("Applications");
+                tight: root.compact;
+                enabled: root.enabled;
+                selected: root.page == 0;
+                clicked => { root.navigate(0); }
+            }
+            WorkspaceTab {
+                accessible-id: "navigation-clipboard";
+                accessible-name: @tr("Clipboard");
+                tight: root.compact;
+                enabled: root.enabled;
+                selected: root.page == 3;
+                clicked => { root.navigate(3); }
+            }
+            WorkspaceTab {
+                accessible-id: "navigation-totp";
+                accessible-name: @tr("Codes");
+                tight: root.compact;
+                enabled: root.enabled;
+                selected: root.page == 1;
+                clicked => { root.navigate(1); }
+            }
+            WorkspaceTab {
+                accessible-id: "navigation-passkeys";
+                accessible-name: @tr("Passkeys");
+                tight: root.compact;
+                enabled: root.enabled;
+                selected: root.page == 4;
+                clicked => { root.navigate(4); }
+            }
+        }
+    }
+
+    capture-button := OksydButton {
+        x: parent.width - 168px;
+        width: 36px;
+        height: 36px;
+        accessible-id: "navigation-capture";
+        accessible-name: @tr("Screenshot");
+        icon: @image-url("../../assets/icons/screenshot.svg");
+        icon-color: OksydTheme.on-surface;
+        icon-size: 24px;
+        compact: true;
+        textual: true;
+        enabled: root.enabled;
+        clicked => { root.capture(); }
+        Rectangle {
+            width: 6px;
+            height: 6px;
+            border-radius: 3px;
+            background: root.enabled ? OksydTheme.accent : OksydTheme.on-disabled;
+        }
+    }
+    Rectangle {
+        x: parent.width - 126px;
+        width: 1px;
+        height: 18px;
+        background: OksydTheme.outline-variant;
+    }
+    WindowButton {
+        x: parent.width - 117px;
+        accessible-id: "window-minimize";
+        accessible-name: @tr("Minimize");
+        symbol: @image-url("../../assets/icons/minimize.svg");
+        clicked => { root.minimize(); }
+    }
+    WindowButton {
+        x: parent.width - 82px;
+        accessible-id: "window-maximize";
+        accessible-name: root.is-maximized ? @tr("Restore") : @tr("Maximize");
+        symbol: root.is-maximized ? @image-url("../../assets/icons/restore.svg")
+            : @image-url("../../assets/icons/maximize.svg");
+        clicked => { root.toggle-maximize(); }
+    }
+    WindowButton {
+        x: parent.width - 47px;
+        accessible-id: "window-close";
+        accessible-name: @tr("Close");
+        symbol: @image-url("../../assets/icons/close.svg");
+        is-close: true;
+        enabled: root.can-close;
+        clicked => { root.request-close(); }
+    }
+}
+
+export component TableLabel inherits Text {
+    font-size: 12px;
+    color: OksydTheme.on-surface-variant;
+    font-weight: 500;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component EmptyState inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> action-text;
+    in property <bool> show-action: false;
+    in property <bool> enabled: true;
+    in property <bool> error: false;
+    callback action();
+
+    Rectangle {
+        width: min(420px, parent.width - 24px);
+        height: (root.show-action ? 148px : 98px) + (root.detail != "" ? 46px : 0px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        background: transparent;
+
+        VerticalLayout {
+            spacing: 10px;
+
+            HorizontalLayout {
+                height: 52px;
+                vertical-stretch: 0;
+                alignment: center;
+
+                Rectangle {
+                    width: 52px;
+                    height: 52px;
+                    horizontal-stretch: 0;
+                    border-radius: 16px;
+                    background: root.error ? OksydTheme.error-container : OksydTheme.surface-container-low;
+
+                    Image {
+                        x: 14px;
+                        y: 14px;
+                        width: 24px;
+                        height: 24px;
+                        source: root.icon;
+                        image-fit: contain;
+                        colorize: root.error ? OksydTheme.on-error-container : OksydTheme.primary;
+                    }
+                }
+            }
+
+            Text {
+                height: 36px;
+                vertical-stretch: 0;
+                text: root.title;
+                color: OksydTheme.on-surface;
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                wrap: word-wrap;
+                overflow: elide;
+                accessible-role: text;
+                accessible-label: root.title;
+            }
+
+            if root.detail != "": Text {
+                text: root.detail;
+                font-size: 13px;
+                color: OksydTheme.on-surface-variant;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+            }
+            if root.show-action: HorizontalLayout {
+                height: 40px;
+                vertical-stretch: 0;
+                alignment: center;
+
+                OksydButton {
+                    text: root.action-text;
+                    primary: true;
+                    enabled: root.enabled;
+                    clicked => {
+                        root.action();
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,378 @@
+import { ListView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { ApplicationItem } from "../models.slint";
+import { EmptyState, KeyHint, MenuButton, OksydTextField, SectionLabel } from "../components/core.slint";
+import { ApplicationMenu, ApplicationResult, ApplicationTile, LaunchOptions } from "application-items.slint";
+
+export component ApplicationsView inherits Rectangle {
+    in property <[ApplicationItem]> applications;
+    in-out property <string> application-query;
+    in-out property <int> filter;
+    in property <int> favorite-count;
+    in property <length> detail-width;
+    in property <string> inspected-id;
+    in property <bool> busy;
+    in property <bool> indexing;
+    in property <bool> status-error;
+    in property <string> status-text;
+    callback query-edited(string);
+    callback reindex();
+    callback launch(string);
+    callback run-action(string, string);
+    callback inspect(ApplicationItem);
+    callback favorite-toggled(string);
+
+    private property <bool> searching: root.application-query != "";
+    private property <bool> compact: root.height < 520px;
+    private property <length> available: root.width - root.detail-width;
+    private property <length> margin: root.available < 865px ? 24px : 30px;
+    private property <length> grid-width: root.available - root.margin * 2;
+    private property <bool> split: root.searching && root.available >= 700px;
+    private property <length> split-x: round(root.available * 0.535 / 1px) * 1px;
+    private property <int> selected-index;
+    private property <ApplicationItem> selected: root.applications[root.selected-index];
+    private property <bool> keyboard-selection;
+    private property <bool> menu-requested;
+    private property <int> count: root.applications.length;
+    private property <int> favorites: root.filter == 0 && !root.searching
+        ? min(root.count, root.favorite-count) : 0;
+    private property <bool> grouped: root.favorites > 0;
+    private property <int> columns: root.searching ? 1
+        : max(2, floor(root.grid-width / (root.available < 865px ? 118px : 134px)));
+    private property <length> pitch-x: root.grid-width / root.columns;
+    private property <length> pitch-y: root.searching ? (root.compact ? 66px : 74px)
+        : root.compact ? 107px : 131px;
+    private property <length> item-height: root.searching ? 62px : root.compact ? 94px : 110px;
+    private property <length> tile-width: min(root.pitch-x - 6px, root.compact ? 102px : 116px);
+    private property <length> heading: root.grouped ? (root.compact ? 34px : 38px) : 0px;
+    private property <int> favorite-rows: ceil(root.favorites / root.columns);
+    private property <int> rows: root.favorite-rows + ceil((root.count - root.favorites) / root.columns);
+
+    // A short final row in Favorites must never borrow cells from the next
+    // section. Geometry, arrow navigation and scroll anchoring share the split.
+    pure function row-of(index: int) -> int {
+        if index < root.favorites {
+            return floor(index / root.columns);
+        }
+        return root.favorite-rows + floor((index - root.favorites) / root.columns);
+    }
+
+    pure function row-start(row: int) -> int {
+        return row < root.favorite-rows ? row * root.columns
+            : root.favorites + (row - root.favorite-rows) * root.columns;
+    }
+
+    pure function row-end(row: int) -> int {
+        return min(root.count, root.row-start(row + 1));
+    }
+
+    changed applications => {
+        root.selected-index = clamp(root.selected-index, 0, max(0, root.count - 1));
+        if root.count == 0 { list.content-y = 0px; }
+        else if root.keyboard-selection { root.reveal-selection(ScrollBehavior.instant); }
+    }
+    changed columns => { if root.keyboard-selection { root.reveal-selection(ScrollBehavior.instant); } }
+
+    public function focus-search() {
+        if root.busy { return; }
+        root.select(0);
+        application-search.focus();
+        application-search.select-all();
+    }
+
+    public function clear-search() {
+        if root.busy { return; }
+        root.application-query = "";
+        root.search("");
+        application-search.focus();
+    }
+
+    function search(query: string) {
+        root.selected-index = 0;
+        root.keyboard-selection = false;
+        list.content-y = 0px;
+        root.query-edited(query);
+    }
+
+    function select(index: int) {
+        root.selected-index = clamp(index, 0, max(0, root.count - 1));
+        root.keyboard-selection = true;
+        root.reveal-selection(OksydTheme.reduce-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+    }
+
+    // Pointer targets are already under the cursor. Don't snap a partially
+    // visible row into view just because the user opened its menu.
+    function pick(index: int) {
+        root.keyboard-selection = false;
+        root.selected-index = index;
+    }
+
+    function reveal-selection(behavior: ScrollBehavior) {
+        if root.count == 0 || list.visible-height <= 0px { return; }
+        list.ensure-row-visible(root.row-of(root.selected-index), behavior);
+    }
+
+    function move-row(delta: int) {
+        let current = root.row-of(root.selected-index);
+        let row = current + delta;
+        if row < 0 { root.select(0); return; }
+        if row >= root.rows { root.select(root.count - 1); return; }
+        let column = root.selected-index - root.row-start(current);
+        root.select(min(root.row-start(row) + column, root.row-end(row) - 1));
+    }
+
+    function activate() {
+        if root.busy || root.count == 0 { return; }
+        if root.selected.hidden { root.inspect(root.selected); }
+        else { root.launch(root.selected.id); }
+    }
+
+    public function show-actions() {
+        if root.busy || root.count == 0 { return; }
+        root.reveal-selection(ScrollBehavior.instant);
+        root.menu-requested = true;
+    }
+
+    public function handle-key(event: KeyEvent) -> EventResult {
+        if root.busy || root.count == 0 || event.modifiers.control || event.modifiers.alt { return reject; }
+        if event.text == Key.UpArrow || event.text == Key.DownArrow {
+            root.move-row(event.text == Key.UpArrow ? -1 : 1);
+        } else if !root.searching && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+            root.select(root.selected-index + (event.text == Key.LeftArrow ? -1 : 1));
+        } else if event.text == Key.PageUp || event.text == Key.PageDown {
+            let page = max(1, floor(list.visible-height / root.pitch-y));
+            root.move-row(event.text == Key.PageDown ? page : -page);
+        } else if !root.searching && (event.text == Key.Home || event.text == Key.End) {
+            root.select(event.text == Key.Home ? 0 : root.count - 1);
+        } else if event.text == "\n" {
+            root.activate();
+        } else { return reject; }
+        return accept;
+    }
+
+    application-search := OksydTextField {
+        x: root.margin;
+        y: root.compact ? 2px : 4px;
+        width: root.grid-width;
+        height: root.compact ? 40px : 44px;
+        border-radius: 11px;
+        font-size: 15px;
+        trailing-inset: root.searching ? 0px : 126px;
+        clearable: true;
+        enabled: !root.busy;
+        text <=> root.application-query;
+        placeholder-text: @tr("Search applications");
+        automation-id: "application-search";
+        edited(text) => { root.search(text); }
+        accepted => { root.activate(); }
+        key-pressed(event) => { return root.handle-key(event); }
+
+        if !root.searching: Rectangle {
+            x: parent.width - 130px;
+            width: 130px;
+            if !application-search.has-focus: KeyHint {
+                x: 6px;
+                width: 50px;
+                text: @tr("Ctrl F");
+                background: OksydTheme.surface;
+                subdued: true;
+            }
+            Rectangle {
+                x: 69px;
+                height: 18px;
+                width: 1px;
+                background: OksydTheme.outline-variant;
+            }
+            MenuButton {
+                x: 73px;
+                width: 52px;
+                height: 32px;
+                accessible-id: "application-filter";
+                accessible-name: self.entries[root.filter];
+                entries: [@tr("All applications"), @tr("Favorites"), @tr("Hidden")];
+                icons: [@image-url("../../assets/icons/apps.svg"), @image-url("../../assets/icons/star.svg"),
+                    @image-url("../../assets/icons/hide.svg")];
+                menu-width: 264px;
+                current: root.filter;
+                enabled: !root.busy;
+                textual: true;
+                compact: true;
+                chosen(index) => {
+                    root.filter = index;
+                    root.search(root.application-query);
+                }
+                Image {
+                    x: 8px;
+                    width: 18px;
+                    height: 18px;
+                    source: parent.icons[root.filter];
+                    colorize: root.filter == 0 ? OksydTheme.on-surface-variant : OksydTheme.primary;
+                }
+                Image {
+                    x: 31px;
+                    width: 15px;
+                    height: 15px;
+                    source: @image-url("../../assets/icons/chevron.svg");
+                    colorize: OksydTheme.muted;
+                }
+            }
+        }
+    }
+
+    list := ListView {
+        accessible-id: "application-grid";
+        x: 0px;
+        y: application-search.y + application-search.height
+            + (root.searching ? (root.compact ? 24px : 30px) : 12px);
+        width: root.split ? root.split-x : root.available;
+        height: parent.height - self.y - (root.searching ? 66px : 8px);
+        horizontal-scrollbar-policy: always-off;
+        scrolled => { root.keyboard-selection = false; }
+        changed visible-height => {
+            if root.keyboard-selection { root.reveal-selection(ScrollBehavior.instant); }
+        }
+
+        // Each delegate owns a stable row. Scrolling doesn't rebind the tiles that stay on screen.
+        for row in root.rows: Rectangle {
+            private property <int> first: root.row-start(row);
+            private property <length> label-height: row == 0 || row == root.favorite-rows ? root.heading : 0px;
+            width: list.visible-width;
+            height: self.label-height + (row == root.rows - 1 ? root.item-height + 14px : root.pitch-y);
+
+            if self.label-height > 0px: SectionLabel {
+                x: root.margin;
+                y: 0px;
+                width: root.grid-width;
+                height: parent.label-height;
+                text: row == 0 ? @tr("Favorites") : @tr("Other applications");
+            }
+
+            for col in root.row-end(row) - self.first: Rectangle {
+                private property <int> index: parent.first + col;
+                private property <ApplicationItem> item: root.applications[index];
+                private property <bool> active: root.inspected-id != "" ? item.id == root.inspected-id
+                    : index == root.selected-index;
+                x: root.searching ? root.margin : root.margin + root.pitch-x * (col + 0.5) - root.tile-width / 2;
+                y: parent.label-height;
+                width: root.searching ? parent.width - root.margin - 20px : root.tile-width;
+                height: root.item-height;
+
+                // ListView estimates the height of unseen groups. Anchor to
+                // the live tile, including after a keyboard jump to another row.
+                if root.menu-requested && index == root.selected-index: Rectangle {
+                    init => {
+                        root.menu-requested = false;
+                        actions.show(parent.item,
+                            root.searching ? list.width - 305px
+                                : parent.absolute-position.x - root.absolute-position.x + parent.width - 8px,
+                            parent.absolute-position.y - root.absolute-position.y + 28px);
+                    }
+                }
+
+                if !root.searching: ApplicationTile {
+                    item: parent.item;
+                    compact: root.compact;
+                    enabled: !root.busy;
+                    selected: parent.active;
+                    activated => {
+                        root.pick(parent.index);
+                        root.activate();
+                    }
+                    more => {
+                        root.pick(parent.index);
+                        root.menu-requested = true;
+                    }
+                }
+
+                if root.searching: ApplicationResult {
+                    item: parent.item;
+                    enabled: !root.busy;
+                    selected: parent.active;
+                    picked => { root.pick(parent.index); }
+                    activated => { root.activate(); }
+                    context-menu => {
+                        root.pick(parent.index);
+                        root.menu-requested = true;
+                    }
+                    favorite-toggled => { root.favorite-toggled(self.item.id); }
+                }
+            }
+        }
+    }
+
+    if root.split && root.count > 0: LaunchOptions {
+        x: root.split-x;
+        y: list.y;
+        width: root.available - self.x;
+        height: list.height - 14px;
+        enabled: !root.busy;
+        item: root.selected;
+        compact: root.compact;
+        activate => { root.activate(); }
+        run(action) => { root.run-action(root.selected.id, action); }
+    }
+
+    if root.searching: Rectangle {
+        x: root.margin;
+        y: parent.height - 57px;
+        width: root.grid-width;
+        height: 57px;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: OksydTheme.divider;
+        }
+        HorizontalLayout {
+            cross-axis-alignment: center;
+            spacing: 9px;
+            KeyHint { text: "Esc"; }
+            Text {
+                text: @tr("Clear search");
+                color: OksydTheme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.count > 0: Text {
+                text: @tr("More actions");
+                color: OksydTheme.muted;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            if root.count > 0: KeyHint { text: @tr("Shift F10"); }
+        }
+    }
+
+    actions := ApplicationMenu {
+        x: 0px;
+        width: root.available;
+        enabled: !root.busy && root.visible;
+        launch(id) => { root.launch(id); }
+        run(id, action) => { root.run-action(id, action); }
+        toggle-favorite(id) => { root.favorite-toggled(id); }
+        edit(item) => { root.inspect(item); }
+    }
+
+    if root.count == 0: EmptyState {
+        x: 0px;
+        y: list.y;
+        width: root.available;
+        height: list.height;
+        icon: @image-url("../../assets/icons/apps.svg");
+        title: root.status-error && root.status-text != "" ? root.status-text
+            : root.status-error ? @tr("Application index is temporarily unavailable")
+            : root.indexing ? @tr("Indexing applications")
+            : root.application-query != "" || root.filter != 0 ? @tr("No matching applications")
+            : @tr("No applications found");
+        action-text: root.filter != 0 ? @tr("All applications") : @tr("Rebuild index");
+        show-action: !root.busy && !root.indexing && root.application-query == "";
+        enabled: !root.busy && !root.indexing;
+        error: root.status-error;
+        action => {
+            if root.filter != 0 {
+                root.filter = 0;
+                root.search(root.application-query);
+            } else { root.reindex(); }
+        }
+    }
+}

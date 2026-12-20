@@ -1,0 +1,316 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { PasskeyItem } from "../models.slint";
+import { EmptyState, MenuButton, OksydButton, OksydTextField, PasskeyManagementRow, TableLabel } from "../components/core.slint";
+
+component VaultEntry inherits Rectangle {
+    in property <bool> created;
+    in property <bool> busy;
+    in-out property <string> password;
+    in-out property <string> confirmation;
+    in-out property <bool> revealed;
+    in property <bool> valid;
+    in property <string> error;
+    private property <bool> compact: root.height < 464px;
+    private property <bool> can-create: root.valid && root.confirmation != "" && root.password == root.confirmation;
+    private property <length> artwork: root.created ? (root.compact ? 96px : 110px)
+        : root.compact ? 54px : 78px;
+    callback edited(string);
+    callback submit();
+
+    public function focus-password() {
+        if !root.busy { password.focus(); }
+    }
+    function accept() {
+        if root.busy { return; }
+        if root.created || root.can-create { root.submit(); }
+        else if !root.valid { password.focus(); }
+        else { confirmation.focus(); }
+    }
+    changed busy => {
+        if !root.busy && root.visible && root.error != "" { root.focus-password(); }
+    }
+
+    form := Rectangle {
+        width: root.created ? 328px : 384px;
+        height: root.artwork + (root.created ? (root.compact ? 185px : 210px)
+            : notice.height + (root.compact ? 237px : 265px));
+        y: (parent.height - self.height) / 2 + (root.created ? 12px : 0px);
+        Image {
+            y: 0px;
+            width: root.artwork * 96 / 110;
+            height: root.artwork;
+            source: @image-url("../../assets/brand/vault.svg");
+            image-fit: contain;
+        }
+        title := Text {
+            y: root.artwork + (root.created ? 22px : 7px);
+            height: 32px;
+            font-size: 22px;
+            font-weight: 650;
+            text: root.created ? @tr("Unlock passkeys") : @tr("Create vault");
+            color: OksydTheme.on-surface;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        notice := Text {
+            visible: !root.created;
+            y: title.y + title.height + 4px;
+            width: 492px;
+            height: root.created ? 0px : self.preferred-height;
+            text: @tr("The vault is stored only on this device. oksyd doesn't save or recover forgotten passwords. Deleting the vault may permanently invalidate its passkeys.");
+            color: OksydTheme.on-surface-variant;
+            wrap: word-wrap;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        password := OksydTextField {
+            y: root.created ? title.y + title.height + (root.compact ? 19px : 30px)
+                : notice.y + notice.height + (root.compact ? 10px : 15px);
+            height: root.compact && !root.created ? 38px : 44px;
+            border-radius: 11px;
+            font-size: 15px;
+            automation-id: "vault-password";
+            placeholder-text: root.created ? @tr("Vault password") : @tr("At least 12 characters");
+            accessible-name: @tr("Passkey vault password");
+            leading-icon: @image-url("../../assets/icons/lock.svg");
+            revealable: true;
+            revealed <=> root.revealed;
+            text <=> root.password;
+            enabled: !root.busy;
+            edited(text) => { root.edited(text); }
+            accepted => {
+                if root.created { root.accept(); }
+                else { confirmation.focus(); }
+            }
+        }
+        confirmation := OksydTextField {
+            y: password.y + password.height + 10px;
+            height: root.created ? 0px : password.height;
+            visible: !root.created;
+            text <=> root.confirmation;
+            enabled: !root.created && !root.busy;
+            placeholder-text: @tr("Confirm password");
+            accessible-name: @tr("Confirm passkey vault password");
+            automation-id: "vault-confirm-password";
+            leading-icon: @image-url("../../assets/icons/lock.svg");
+            input-type: root.revealed ? InputType.text : InputType.password;
+            accepted => { root.accept(); }
+        }
+        submit := OksydButton {
+            y: confirmation.y + confirmation.height + (root.created ? 12px : 14px);
+            width: parent.width;
+            height: 42px;
+            primary: true;
+            label-size: 15px;
+            accessible-id: "vault-submit";
+            text: root.busy ? (root.created ? @tr("Unlocking securely…") : @tr("Creating encrypted vault…"))
+                : root.created ? @tr("Unlock") : @tr("Create vault");
+            enabled: !root.busy && (root.created || root.can-create);
+            clicked => { root.accept(); }
+        }
+        Text {
+            y: submit.y + submit.height + 4px;
+            height: 36px;
+            width: parent.width + 48px;
+            text: root.busy ? "" : root.error != "" ? root.error
+                : !root.created && root.password != "" && !root.valid ? @tr("Password must contain at least 12 characters.")
+                : !root.created && root.confirmation != "" && root.password != root.confirmation
+                    ? @tr("Passwords do not match.") : "";
+            font-size: 12px;
+            wrap: word-wrap;
+            color: OksydTheme.error;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component PasskeysView inherits Rectangle {
+    in property <[PasskeyItem]> credentials;
+    in property <bool> unlocked;
+    in property <bool> created;
+    in property <bool> busy;
+    in property <string> error;
+    in property <string> browser-status;
+    in-out property <string> query;
+    private property <length> activity-width: clamp(self.width * 0.21, 140px, 226px);
+    callback query-edited(string);
+    in property <bool> browser-ready;
+    in-out property <string> password;
+    in-out property <string> confirmation;
+    in-out property <bool> revealed;
+    in property <bool> password-valid;
+    callback password-edited(string);
+    callback submit();
+    public function focus-password() {
+        if root.visible && !root.unlocked && !root.busy { entry.focus-password(); }
+    }
+    public function clear-search() {
+        root.query = "";
+        root.query-edited("");
+        root.focus-search();
+    }
+    callback lock();
+    callback remove(string, string);
+    callback manage(int);
+    callback import-backup();
+    callback export-backup();
+    callback browser-settings();
+
+    public function focus-search() {
+        if root.unlocked && !root.busy {
+            search.focus();
+            search.select-all();
+        }
+    }
+
+    background: root.unlocked ? OksydTheme.surface : OksydTheme.surface-container-low;
+    Rectangle { y: 0px; height: 1px; background: OksydTheme.divider; }
+
+    Rectangle {
+        y: 1px;
+        height: parent.height - (root.height < 520px ? 54px : 70px);
+        entry := VaultEntry {
+            visible: !root.unlocked;
+            created: root.created;
+            password <=> root.password;
+            confirmation <=> root.confirmation;
+            revealed <=> root.revealed;
+            busy: root.busy;
+            valid: root.password-valid;
+            error: root.error;
+            edited(password) => { root.password-edited(password); }
+            submit => { root.submit(); }
+        }
+        VerticalLayout {
+            visible: root.unlocked;
+            height: parent.height;
+            y: 0px;
+            padding-top: 18px;
+            HorizontalLayout {
+                height: 36px;
+                padding-left: OksydTheme.gutter;
+                padding-right: OksydTheme.gutter;
+                spacing: 12px;
+                cross-axis-alignment: center;
+                search := OksydTextField {
+                    max-width: 520px;
+                    horizontal-stretch: 2;
+                    clearable: true;
+                    automation-id: "passkey-search";
+                    text <=> root.query;
+                    placeholder-text: @tr("Search sites or accounts");
+                    accessible-name: @tr("Search passkeys");
+                    enabled: root.unlocked && !root.busy;
+                    edited(query) => { root.query-edited(query); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                OksydButton {
+                    icon: @image-url("../../assets/icons/lock.svg");
+                    show-icon-and-text: true;
+                    accessible-id: "vault-lock";
+                    text: @tr("Lock");
+                    enabled: root.unlocked && !root.busy;
+                    clicked => { root.lock(); }
+                }
+                MenuButton {
+                    icon: @image-url("../../assets/icons/more.svg");
+                    accessible-name: @tr("Passkey vault management");
+                    textual: true;
+                    compact: true;
+                    menu-width: 246px;
+                    entries: [@tr("Import"), @tr("Export"), @tr("Change password"), @tr("Delete vault")];
+                    enabled: root.unlocked && !root.busy;
+                    chosen(index) => {
+                        if index == 0 { root.import-backup(); }
+                        else if index == 1 { root.export-backup(); }
+                        else { root.manage(index == 2 ? 2 : 4); }
+                    }
+                }
+            }
+
+            Rectangle { height: 16px; }
+            if root.error != "": Text {
+                text: root.error;
+                font-size: 13px;
+                wrap: word-wrap;
+                color: OksydTheme.error;
+                horizontal-alignment: center;
+            }
+
+            if root.credentials.length > 0: HorizontalLayout {
+                height: 40px;
+                padding-left: 32px;
+                padding-right: 24px;
+                spacing: 12px;
+                TableLabel { text: @tr("Site and account"); horizontal-stretch: 1; }
+                TableLabel { text: @tr("Last used"); width: root.activity-width; }
+                TableLabel { text: @tr("Created"); width: 112px; }
+                Rectangle { width: 34px; }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                clip: true;
+                if root.credentials.length == 0: EmptyState {
+                    icon: @image-url("../../assets/icons/passkey.svg");
+                    title: root.query == "" ? @tr("There are no passkeys in this vault") : @tr("No passkeys match");
+                }
+                ScrollView {
+                    accessible-role: list;
+                    accessible-label: @tr("Local passkeys");
+                    VerticalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: OksydTheme.row-gap;
+                        for credential in root.credentials: PasskeyManagementRow {
+                            item: credential;
+                            column-width: root.activity-width;
+                            enabled: !root.busy && root.unlocked;
+                            remove-requested => {
+                                root.remove(credential.id, credential.title + " · " + credential.subtitle);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    OksydButton {
+        width: min(parent.width - 48px, browser-label.preferred-width + 74px);
+        height: 36px;
+        y: parent.height - (root.height < 520px ? 30px : 40px) - self.height / 2;
+        accessible-id: "vault-browser-settings";
+        accessible-name: @tr("Browser settings");
+        accessible-description: root.browser-status;
+        textual: true;
+        enabled: !root.busy;
+        clicked => { root.browser-settings(); }
+        Image {
+            x: 12px;
+            width: 18px;
+            height: 18px;
+            source: @image-url("../../assets/icons/link.svg");
+            colorize: OksydTheme.on-surface-variant;
+        }
+        browser-label := Text {
+            x: 39px;
+            width: parent.width - 70px;
+            text: "Firefox  ·  " + root.browser-status;
+            font-size: 13px;
+            color: OksydTheme.on-surface-variant;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Rectangle {
+            x: parent.width - 22px;
+            width: 7px;
+            height: 7px;
+            border-radius: 4px;
+            background: root.browser-ready ? OksydTheme.success : OksydTheme.muted;
+        }
+        Tooltip { text: @markdown("\{parent.accessible-name}"); }
+    }
+}

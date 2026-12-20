@@ -1,0 +1,64 @@
+import { Palette } from "std-widgets.slint";
+
+// Shared desktop palette. The accent is independent of the OS theme.
+export global OksydTheme {
+    in-out property <bool> force-dark: false;
+    // Preview and accessibility tooling can disable transitions without
+    // changing component state or waiting for wall-clock time.
+    in-out property <bool> reduce-motion: false;
+    // 0 follows the system, 1 forces light, 2 forces dark.
+    in-out property <int> mode: 0;
+    out property <bool> dark: root.force-dark || root.mode == 2
+        || (root.mode == 0 && Palette.color-scheme == ColorScheme.dark);
+
+    // Geometry lives here so list hit testing, keyboard scrolling and layout agree.
+    out property <length> gutter: 24px;
+    out property <length> corner: 9px;
+    out property <length> control-height: 34px;
+    out property <length> input-height: 36px;
+    out property <length> row-height: 56px;
+    out property <length> row-gap: 4px;
+    out property <duration> feedback: root.reduce-motion ? 0ms : 80ms;
+    out property <duration> entrance: root.reduce-motion ? 0ms : 120ms;
+
+    out property <image> window-icon: @image-url("../assets/io.oksyd.Oksyd.svg");
+    // Oxide on light surfaces; the lighter accent keeps contrast in dark mode.
+    out property <color> primary: dark ? #ffab84 : #c64210;
+    out property <color> on-primary: dark ? #451600 : #ffffff;
+    out property <color> primary-hover: dark ? #ffc09f : #aa3408;
+    out property <color> primary-container: dark ? #4a2d21 : #fff1e7;
+    out property <color> on-primary-container: dark ? #ffba98 : #b5380c;
+    out property <color> selection-border: dark ? #86523b : #fad5bf;
+    out property <color> accent: dark ? #ff9561 : #df4b12;
+    out property <color> surface: dark ? #1e1d20 : #ffffff;
+    out property <color> surface-container-low: dark ? #222124 : #fbfaf9;
+    out property <color> surface-container: dark ? #28272b : #f7f7f8;
+    out property <color> surface-container-high: dark ? #323136 : #f1f1f3;
+    out property <color> surface-container-highest: dark ? #403f44 : #e7e6e8;
+    out property <color> on-surface: dark ? #f6f5f7 : #201f23;
+    out property <color> on-surface-variant: dark ? #c4c1c7 : #504f55;
+    out property <color> muted: dark ? #aaa7af : #6c6970;
+    out property <color> divider: dark ? #373639 : #ebe9e8;
+    out property <color> outline: dark ? #726f76 : #b6b4b7;
+    out property <color> outline-variant: dark ? #4c4a50 : #dfddde;
+    out property <color> window-outline: dark ? #4c4a50 : #dad8d9;
+    out property <color> brand-focus: primary;
+
+    out property <color> success: dark ? #74d3a5 : #14774e;
+    out property <color> error: dark ? #ff9598 : #b72c40;
+    out property <color> on-error: dark ? #450819 : #ffffff;
+    out property <color> error-hover: dark ? #ffb1b3 : #981f31;
+    out property <color> error-container: dark ? #462631 : #ffedf0;
+    out property <color> on-error-container: dark ? #ffd9de : #81152b;
+    out property <color> disabled: dark ? #282a30 : #f2f3f6;
+    out property <color> on-disabled: dark ? #858b9a : #868e9c;
+    // Screenshot controls stay graphite over arbitrary captured pixels.
+    out property <color> tool-surface: #1e202af7;
+    out property <color> tool-border: #4f5260;
+    out property <color> tool-active: #434d80;
+    out property <color> tool-action: #aeb9ff;
+    out property <color> terminal-surface: #16171d;
+    out property <color> terminal-on-surface: #eff0f5;
+    out property <color> terminal-on-surface-variant: #c4c8d3;
+    out property <color> scrim: dark ? #05060b99 : #10162955;
+}

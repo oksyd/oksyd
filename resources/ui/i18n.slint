@@ -1,0 +1,517 @@
+// Slint is the single source of truth for every string rendered inside a Slint
+// component. Rust calls these typed formatters instead of assembling sentences,
+// so translators can reorder placeholders and apply plural rules.
+export global I18n {
+    pure callback language-changed() -> string;
+    pure callback language-change-failed() -> string;
+    pure callback preferences-recovered() -> string;
+    pure callback totp-metadata-recovered() -> string;
+    pure callback setting-saved() -> string;
+    pure callback setting-save-failed() -> string;
+    pure callback operation-in-progress() -> string;
+    pure callback shortcut-change-failed() -> string;
+    pure callback shortcut-invalid() -> string;
+    pure callback shortcut-conflict() -> string;
+    pure callback usage-history-cleared() -> string;
+    pure callback usage-history-clear-failed() -> string;
+    pure callback diagnostics-copied() -> string;
+    pure callback diagnostics-opened() -> string;
+    pure callback diagnostics-cleared() -> string;
+    pure callback diagnostics-action-failed() -> string;
+    pure callback connecting() -> string;
+    pure callback autostart-enabled(bool) -> string;
+    pure callback autostart-update-failed() -> string;
+    pure callback autostart-unsupported() -> string;
+    pure callback autostart-read-failed() -> string;
+    pure callback firefox-configured() -> string;
+    pure callback firefox-configuration-failed() -> string;
+    pure callback firefox-ready() -> string;
+    pure callback firefox-native-host-missing() -> string;
+    pure callback firefox-not-configured() -> string;
+    pure callback firefox-check-failed() -> string;
+    pure callback password-required() -> string;
+    pure callback vault-location-unavailable() -> string;
+    pure callback vault-unlock-failed() -> string;
+    pure callback vault-password-too-short() -> string;
+    pure callback passwords-do-not-match() -> string;
+    pure callback vault-created() -> string;
+    pure callback vault-create-failed() -> string;
+    pure callback invalid-passkey-id() -> string;
+    pure callback vault-session-locked() -> string;
+    pure callback passkey-deleted() -> string;
+    pure callback passkey-not-found() -> string;
+    pure callback vault-save-failed() -> string;
+    pure callback new-password-too-short() -> string;
+    pure callback new-passwords-do-not-match() -> string;
+    pure callback vault-password-changed() -> string;
+    pure callback vault-password-change-failed() -> string;
+    pure callback vault-deleted() -> string;
+    pure callback vault-delete-failed() -> string;
+    pure callback totp-fields-required() -> string;
+    pure callback totp-saving() -> string;
+    pure callback totp-added(string) -> string;
+    pure callback totp-updated(string) -> string;
+    pure callback totp-add-failed() -> string;
+    pure callback totp-update-failed() -> string;
+    pure callback totp-deleting() -> string;
+    pure callback totp-deleted() -> string;
+    pure callback totp-not-found() -> string;
+    pure callback totp-delete-failed() -> string;
+    pure callback totp-order-update-failed() -> string;
+    pure callback totp-bulk-deleted(int) -> string;
+    pure callback scanning-ubuntu-applications() -> string;
+    pure callback scanning-system-applications() -> string;
+    pure callback indexed-ubuntu-applications(int) -> string;
+    pure callback application-index-failed() -> string;
+    pure callback launcher-ready-status(string) -> string;
+    pure callback totp-description(int, int) -> string;
+    pure callback starting-application(string) -> string;
+    pure callback application-started(string) -> string;
+    pure callback application-start-failed(string) -> string;
+    pure callback application-task-failed() -> string;
+    pure callback application-preference-saved() -> string;
+    pure callback application-preference-save-failed() -> string;
+    pure callback application-source-user() -> string;
+    pure callback application-source-system() -> string;
+    pure callback application-source-flatpak() -> string;
+    pure callback application-source-snap() -> string;
+    pure callback application-source-other() -> string;
+    pure callback application-icon-found() -> string;
+    pure callback application-icon-missing() -> string;
+    pure callback application-icon-not-configured() -> string;
+    pure callback shell-command-required() -> string;
+    pure callback shell-running-output(string) -> string;
+    pure callback shell-progress-output(string, string) -> string;
+    pure callback shell-running() -> string;
+    pure callback process-terminated-by-signal() -> string;
+    pure callback exit-code(int) -> string;
+    pure callback shell-no-output() -> string;
+    pure callback shell-truncated-output(string) -> string;
+    pure callback shell-stderr-output(string) -> string;
+    pure callback shell-result-output(string, string, string) -> string;
+    pure callback shell-completed() -> string;
+    pure callback shell-failed() -> string;
+    pure callback shell-error-output(string) -> string;
+    pure callback shell-execution-failed() -> string;
+    pure callback shell-cancelled() -> string;
+    pure callback shell-timed-out(int) -> string;
+    pure callback shell-output-copied() -> string;
+    pure callback shell-output-copy-failed() -> string;
+    pure callback result-copied() -> string;
+    pure callback result-copy-failed() -> string;
+    pure callback result-location-opened() -> string;
+    pure callback result-location-open-failed() -> string;
+    pure callback favorite-updated() -> string;
+    pure callback favorite-update-failed() -> string;
+    pure callback clipboard-history-cleared() -> string;
+    pure callback clipboard-item-removed() -> string;
+    pure callback file-search-dialog-title() -> string;
+    pure callback file-search-dialog-accept() -> string;
+    pure callback file-search-dialog-failed() -> string;
+    pure callback file-search-invalid-roots() -> string;
+    pure callback file-search-index-degraded() -> string;
+    pure callback file-search-index-truncated() -> string;
+    pure callback generating-totp() -> string;
+    pure callback totp-copied(int) -> string;
+    pure callback totp-copied-without-cleanup() -> string;
+    pure callback totp-reveal-failed() -> string;
+    pure callback totp-copy-failed() -> string;
+    pure callback tray-connected() -> string;
+    pure callback tray-unavailable() -> string;
+    pure callback hotkey-unavailable() -> string;
+    pure callback hotkey-ready() -> string;
+    pure callback hotkey-ready-launcher(string) -> string;
+    pure callback hotkey-portal-status() -> string;
+    pure callback choose-account() -> string;
+    pure callback unnamed-account() -> string;
+    pure callback vault-session-expired() -> string;
+    pure callback no-passkey-for-site() -> string;
+    pure callback vault-not-configured() -> string;
+    pure callback save-passkey() -> string;
+    pure callback use-passkey() -> string;
+    pure callback search-shell-command() -> string;
+    pure callback search-shell-description() -> string;
+    pure callback search-calculator-badge() -> string;
+    pure callback search-calculator-description() -> string;
+    pure callback search-clipboard-badge() -> string;
+    pure callback search-clipboard-text() -> string;
+    pure callback search-clipboard-image() -> string;
+    pure callback search-clipboard-pin() -> string;
+    pure callback search-clipboard-unpin() -> string;
+    pure callback search-clipboard-edit() -> string;
+    pure callback search-clipboard-remove() -> string;
+    pure callback search-captured-just-now() -> string;
+    pure callback search-captured-today() -> string;
+    pure callback search-captured-older() -> string;
+    pure callback search-file() -> string;
+    pure callback search-folder() -> string;
+    pure callback search-modified-today() -> string;
+    pure callback search-modified-yesterday() -> string;
+    pure callback search-modified-older() -> string;
+    pure callback search-show-file-location() -> string;
+    pure callback search-copy-file-path() -> string;
+    pure callback search-configure-file-search() -> string;
+    pure callback search-file-search-limited() -> string;
+    pure callback search-application-badge() -> string;
+    pure callback search-show-application-location() -> string;
+    pure callback search-copy-totp() -> string;
+    pure callback search-add-totp() -> string;
+    pure callback search-add-totp-description() -> string;
+    pure callback search-manage-totp() -> string;
+    pure callback search-manage-totp-description() -> string;
+    pure callback search-open-settings() -> string;
+    pure callback search-open-settings-description() -> string;
+    pure callback search-rebuild-index() -> string;
+    pure callback search-rebuild-index-description() -> string;
+    pure callback search-system-badge() -> string;
+    pure callback search-capture-area() -> string;
+    pure callback search-capture-area-description() -> string;
+    pure callback search-capture-screen() -> string;
+    pure callback search-capture-screen-description() -> string;
+    pure callback search-capture-window() -> string;
+    pure callback search-capture-window-description() -> string;
+    pure callback search-capture-delayed() -> string;
+    pure callback search-edit-clipboard-image() -> string;
+    pure callback search-edit-clipboard-image-description() -> string;
+    pure callback search-open-image-editor() -> string;
+    pure callback search-open-image-editor-description() -> string;
+    pure callback search-quit() -> string;
+    pure callback search-quit-description() -> string;
+    pure callback screenshot-authorizing() -> string;
+    pure callback screenshot-capturing() -> string;
+    pure callback screenshot-ready() -> string;
+    pure callback screenshot-cancelled() -> string;
+    pure callback screenshot-capture-failed() -> string;
+    pure callback screenshot-operation-active() -> string;
+    pure callback screenshot-desktop-integration-required() -> string;
+    pure callback screenshot-permission-denied() -> string;
+    pure callback screenshot-portal-unavailable() -> string;
+    pure callback screenshot-copying() -> string;
+    pure callback screenshot-copied() -> string;
+    pure callback screenshot-copy-failed() -> string;
+    pure callback screenshot-saving() -> string;
+    pure callback screenshot-saved(string) -> string;
+    pure callback screenshot-save-failed() -> string;
+    pure callback screenshot-editor-ready() -> string;
+    pure callback screenshot-save-dialog-title() -> string;
+    pure callback screenshot-save-dialog-accept() -> string;
+    pure callback screenshot-png-filter() -> string;
+    pure callback screenshot-applying-edit() -> string;
+    pure callback screenshot-edit-rejected() -> string;
+    pure callback screenshot-text-required() -> string;
+    pure callback screenshot-tool-ready() -> string;
+    pure callback screenshot-recognizing-text() -> string;
+    pure callback screenshot-text-copied() -> string;
+    pure callback screenshot-text-recognition-failed() -> string;
+    pure callback screenshot-scanning-qr() -> string;
+    pure callback screenshot-qr-not-found() -> string;
+    pure callback screenshot-qr-copied() -> string;
+    pure callback screenshot-qr-copy-failed() -> string;
+    pure callback image-open-title() -> string;
+    pure callback image-open-accept() -> string;
+    pure callback image-open-filter() -> string;
+    pure callback image-loading() -> string;
+    pure callback image-open-failed() -> string;
+    pure callback totp-qr-open-title() -> string;
+    pure callback totp-qr-open-accept() -> string;
+    pure callback totp-qr-imported() -> string;
+    pure callback totp-qr-import-failed() -> string;
+    pure callback passkey-never-used() -> string;
+    pure callback vault-locked-after-inactivity() -> string;
+    pure callback passkey-backup-export-title() -> string;
+    pure callback passkey-backup-export-accept() -> string;
+    pure callback passkey-backup-import-title() -> string;
+    pure callback passkey-backup-import-accept() -> string;
+    pure callback passkey-backup-filter() -> string;
+    pure callback passkey-backup-exported(int) -> string;
+    pure callback passkey-backup-imported(int) -> string;
+    pure callback passkey-backup-failed() -> string;
+    pure callback passkey-backup-open-failed() -> string;
+    pure callback config-backup-export-title() -> string;
+    pure callback config-backup-export-accept() -> string;
+    pure callback config-backup-import-title() -> string;
+    pure callback config-backup-import-accept() -> string;
+    pure callback config-backup-filter() -> string;
+    pure callback config-backup-exported() -> string;
+    pure callback config-backup-imported() -> string;
+    pure callback config-backup-failed() -> string;
+    pure callback config-backup-invalid() -> string;
+    pure callback totp-backup-export-title() -> string;
+    pure callback totp-backup-export-accept() -> string;
+    pure callback totp-backup-import-title() -> string;
+    pure callback totp-backup-import-accept() -> string;
+    pure callback totp-backup-filter() -> string;
+    pure callback totp-backup-exported(int) -> string;
+    pure callback totp-backup-imported(int, int) -> string;
+    pure callback totp-backup-failed() -> string;
+
+    language-changed() => { return @tr("Language changed"); }
+    language-change-failed() => { return @tr("Couldn't save the language preference"); }
+    preferences-recovered() => { return @tr("Preferences were damaged. Safe defaults are in use."); }
+    totp-metadata-recovered() => {
+        return @tr("TOTP account metadata was damaged. A recovery copy was preserved.");
+    }
+    setting-saved() => { return @tr("Setting saved"); }
+    setting-save-failed() => { return @tr("Couldn't save the setting"); }
+    operation-in-progress() => { return @tr("Working…"); }
+    shortcut-change-failed() => { return @tr("Couldn't register that global shortcut"); }
+    shortcut-invalid() => { return @tr("Press a shortcut with Ctrl, Alt, or Super"); }
+    shortcut-conflict() => { return @tr("This shortcut is already in use by oksyd"); }
+    usage-history-cleared() => { return @tr("Usage history cleared"); }
+    usage-history-clear-failed() => { return @tr("Couldn't clear usage history"); }
+    diagnostics-copied() => { return @tr("Diagnostic summary copied"); }
+    diagnostics-opened() => { return @tr("Diagnostic logs opened"); }
+    diagnostics-cleared() => { return @tr("Diagnostic logs cleared"); }
+    diagnostics-action-failed() => { return @tr("Couldn't complete the diagnostic action"); }
+    connecting() => { return @tr("Connecting…"); }
+    autostart-enabled(enabled) => {
+        return enabled ? @tr("Background launch at login enabled")
+            : @tr("Background launch at login disabled");
+    }
+    autostart-update-failed() => { return @tr("Couldn't update the launch-at-login setting"); }
+    autostart-unsupported() => { return @tr("Launch at login isn't supported on this platform"); }
+    autostart-read-failed() => { return @tr("Couldn't read the launch-at-login setting"); }
+    firefox-configured() => { return @tr("Firefox native connection configured"); }
+    firefox-configuration-failed() => { return @tr("Native connection setup failed"); }
+    firefox-ready() => { return @tr("Native connection ready"); }
+    firefox-native-host-missing() => { return @tr("oksyd-native is missing"); }
+    firefox-not-configured() => { return @tr("Native connection isn't configured"); }
+    firefox-check-failed() => { return @tr("Connection check failed"); }
+    password-required() => { return @tr("Enter the vault password"); }
+    vault-location-unavailable() => { return @tr("Couldn't determine the vault location"); }
+    vault-unlock-failed() => { return @tr("The vault password is incorrect or the vault is damaged"); }
+    vault-password-too-short() => { return @tr("The vault password must contain at least 12 characters"); }
+    passwords-do-not-match() => { return @tr("The passwords don't match"); }
+    vault-created() => { return @tr("Passkey vault created"); }
+    vault-create-failed() => { return @tr("Couldn't create the vault"); }
+    invalid-passkey-id() => { return @tr("The passkey identifier is invalid"); }
+    vault-session-locked() => { return @tr("The vault session is locked. Unlock it again."); }
+    passkey-deleted() => { return @tr("Passkey permanently deleted"); }
+    passkey-not-found() => { return @tr("The passkey to delete wasn't found"); }
+    vault-save-failed() => { return @tr("Couldn't save the vault"); }
+    new-password-too-short() => { return @tr("The new password must contain at least 12 characters"); }
+    new-passwords-do-not-match() => { return @tr("The new passwords don't match"); }
+    vault-password-changed() => { return @tr("Passkey vault password changed"); }
+    vault-password-change-failed() => { return @tr("Couldn't change the vault password"); }
+    vault-deleted() => { return @tr("Passkey vault permanently deleted"); }
+    vault-delete-failed() => { return @tr("Couldn't delete the vault"); }
+    totp-fields-required() => { return @tr("Account name and secret are required"); }
+    totp-saving() => { return @tr("Saving TOTP account securely…"); }
+    totp-added(name) => { return @tr("Added {}", name); }
+    totp-updated(name) => { return @tr("Updated {}", name); }
+    totp-add-failed() => { return @tr("Couldn't add the TOTP account"); }
+    totp-update-failed() => { return @tr("Couldn't update the TOTP account"); }
+    totp-deleting() => { return @tr("Deleting TOTP account…"); }
+    totp-deleted() => { return @tr("TOTP account deleted"); }
+    totp-not-found() => { return @tr("TOTP account doesn't exist"); }
+    totp-delete-failed() => { return @tr("Couldn't delete the TOTP account"); }
+    totp-order-update-failed() => { return @tr("Couldn't update the TOTP order"); }
+    totp-bulk-deleted(count) => { return @tr("Deleted {n} TOTP account" | "Deleted {n} TOTP accounts" % count); }
+    scanning-ubuntu-applications() => { return @tr("Scanning Ubuntu desktop applications…"); }
+    scanning-system-applications() => { return @tr("Scanning system applications…"); }
+    indexed-ubuntu-applications(count) => {
+        return @tr("Indexed {n} Ubuntu application" | "Indexed {n} Ubuntu applications" % count);
+    }
+    application-index-failed() => { return @tr("Application indexing failed"); }
+    launcher-ready-status(status) => { return status; }
+    totp-description(digits, period) => {
+        return @tr("{}-digit code · refreshes every {} seconds", digits, period);
+    }
+    starting-application(name) => { return @tr("Starting {}…", name); }
+    application-started(name) => { return @tr("Started {}", name); }
+    application-start-failed(name) => { return @tr("Couldn't start {}", name); }
+    application-task-failed() => { return @tr("Couldn't create the application launch task"); }
+    application-preference-saved() => { return @tr("Application preferences saved"); }
+    application-preference-save-failed() => { return @tr("Couldn't save the application preferences"); }
+    application-source-user() => { return @tr("User application"); }
+    application-source-system() => { return @tr("System application"); }
+    application-source-flatpak() => { return @tr("Flatpak"); }
+    application-source-snap() => { return @tr("Snap"); }
+    application-source-other() => { return @tr("Other"); }
+    application-icon-found() => { return @tr("Application icon resolved"); }
+    application-icon-missing() => { return @tr("Configured icon couldn't be resolved"); }
+    application-icon-not-configured() => { return @tr("Application entry doesn't configure an icon"); }
+    shell-command-required() => { return @tr("Enter a shell command"); }
+    shell-running-output(command) => { return @tr("$ {}\n\nRunning…", command); }
+    shell-progress-output(command, output) => { return @tr("$ {}\n\nRunning…\n\n{}", command, output); }
+    shell-running() => { return @tr("Shell command running…"); }
+    process-terminated-by-signal() => { return @tr("Process terminated by signal"); }
+    exit-code(code) => { return @tr("Exit code {}", code); }
+    shell-no-output() => { return @tr("The command produced no output."); }
+    shell-truncated-output(output) => {
+        return @tr("[Earlier output was truncated]\n{}", output);
+    }
+    shell-stderr-output(output) => { return @tr("[stderr]\n{}", output); }
+    shell-result-output(command, output, exit) => {
+        return @tr("$ {}\n\n{}\n\n[{}]", command, output, exit);
+    }
+    shell-completed() => { return @tr("Command completed"); }
+    shell-failed() => { return @tr("Command failed"); }
+    shell-error-output(command) => { return @tr("$ {}\n\nThe command couldn't be executed.", command); }
+    shell-execution-failed() => { return @tr("Couldn't execute the command"); }
+    shell-cancelled() => { return @tr("Command cancelled"); }
+    shell-timed-out(seconds) => { return @tr("Command stopped after {} seconds", seconds); }
+    shell-output-copied() => { return @tr("Shell output copied"); }
+    shell-output-copy-failed() => { return @tr("Couldn't copy the shell output"); }
+    result-copied() => { return @tr("Copied"); }
+    result-copy-failed() => { return @tr("Couldn't copy the result"); }
+    result-location-opened() => { return @tr("Location opened"); }
+    result-location-open-failed() => { return @tr("Couldn't open the location"); }
+    favorite-updated() => { return @tr("Favorites updated"); }
+    favorite-update-failed() => { return @tr("Couldn't update favorites"); }
+    clipboard-history-cleared() => { return @tr("Clipboard history cleared"); }
+    clipboard-item-removed() => { return @tr("Clipboard item removed"); }
+    file-search-dialog-title() => { return @tr("Choose folders to search"); }
+    file-search-dialog-accept() => { return @tr("Index folders"); }
+    file-search-dialog-failed() => { return @tr("Couldn't open the folder chooser"); }
+    file-search-invalid-roots() => { return @tr("Those folders can't be indexed"); }
+    file-search-index-degraded() => { return @tr("Some files couldn't be indexed"); }
+    file-search-index-truncated() => { return @tr("File index limit reached"); }
+    generating-totp() => { return @tr("Reading system credentials and generating a code…"); }
+    totp-copied(seconds) => { return @tr("TOTP copied and will be cleared in {} seconds", seconds); }
+    totp-copied-without-cleanup() => { return @tr("TOTP copied"); }
+    totp-reveal-failed() => { return @tr("Couldn't show the verification code"); }
+    totp-copy-failed() => { return @tr("Couldn't generate or copy the TOTP"); }
+    tray-connected() => { return @tr("Connected"); }
+    tray-unavailable() => { return @tr("Tray host unavailable"); }
+    hotkey-unavailable() => { return @tr("Global shortcut unavailable"); }
+    hotkey-ready() => { return @tr("Ready"); }
+    hotkey-ready-launcher(shortcut) => { return @tr("{} ready", shortcut); }
+    hotkey-portal-status() => {
+        return @tr("Wayland global shortcut unavailable · Open the quick launcher from the main window");
+    }
+    choose-account() => { return @tr("Choose an account"); }
+    unnamed-account() => { return @tr("Unnamed account"); }
+    vault-session-expired() => { return @tr("The vault session expired. Try again."); }
+    no-passkey-for-site() => {
+        return @tr("There is no matching passkey for this website in oksyd. Cancel, or explicitly try another method offered by Firefox.");
+    }
+    vault-not-configured() => {
+        return @tr("No passkey vault has been created in oksyd. Create one in oksyd settings first, or explicitly try another method.");
+    }
+    save-passkey() => { return @tr("Save passkey"); }
+    use-passkey() => { return @tr("Use passkey"); }
+    search-shell-command() => { return @tr("Enter a shell command"); }
+    search-shell-description() => {
+        return @tr("Run a non-interactive command with the current user's permissions");
+    }
+    search-calculator-badge() => { return @tr("CALC"); }
+    search-calculator-description() => { return @tr("Press Enter to copy the result"); }
+    search-clipboard-badge() => { return @tr("CLIP"); }
+    search-clipboard-text() => { return @tr("Text"); }
+    search-clipboard-image() => { return @tr("Image"); }
+    search-clipboard-pin() => { return @tr("Keep in memory"); }
+    search-clipboard-unpin() => { return @tr("Stop keeping in memory"); }
+    search-clipboard-edit() => { return @tr("Edit image"); }
+    search-clipboard-remove() => { return @tr("Remove from history"); }
+    search-captured-just-now() => { return @tr("Just now"); }
+    search-captured-today() => { return @tr("Earlier today"); }
+    search-captured-older() => { return @tr("Older"); }
+    search-file() => { return @tr("FILE"); }
+    search-folder() => { return @tr("FOLDER"); }
+    search-modified-today() => { return @tr("Modified today"); }
+    search-modified-yesterday() => { return @tr("Modified yesterday"); }
+    search-modified-older() => { return @tr("Modified earlier"); }
+    search-show-file-location() => { return @tr("Show file location"); }
+    search-copy-file-path() => { return @tr("Copy path"); }
+    search-configure-file-search() => { return @tr("Configure file search"); }
+    search-file-search-limited() => { return @tr("File index needs attention"); }
+    search-application-badge() => { return @tr("APP"); }
+    search-show-application-location() => { return @tr("Show application location"); }
+    search-copy-totp() => { return @tr("Press Enter to copy the current verification code"); }
+    search-add-totp() => { return @tr("Add TOTP account"); }
+    search-add-totp-description() => { return ""; }
+    search-manage-totp() => { return @tr("Manage TOTP accounts"); }
+    search-manage-totp-description() => { return ""; }
+    search-open-settings() => { return @tr("Open settings"); }
+    search-open-settings-description() => { return ""; }
+    search-rebuild-index() => { return @tr("Rebuild application index"); }
+    search-rebuild-index-description() => { return ""; }
+    search-system-badge() => { return @tr("SYSTEM"); }
+    search-capture-area() => { return @tr("Capture an area"); }
+    search-capture-area-description() => { return ""; }
+    search-capture-screen() => { return @tr("Capture the screen"); }
+    search-capture-screen-description() => { return ""; }
+    search-capture-window() => { return @tr("Capture a window"); }
+    search-capture-window-description() => { return ""; }
+    search-capture-delayed() => { return @tr("Capture in 3 seconds"); }
+    search-edit-clipboard-image() => { return @tr("Edit clipboard image"); }
+    search-edit-clipboard-image-description() => { return ""; }
+    search-open-image-editor() => { return @tr("Open image editor"); }
+    search-open-image-editor-description() => { return ""; }
+    search-quit() => { return @tr("Quit oksyd"); }
+    search-quit-description() => { return ""; }
+    screenshot-authorizing() => { return @tr("Waiting for screen capture permission…"); }
+    screenshot-capturing() => { return @tr("Preparing a private screen capture…"); }
+    screenshot-ready() => { return @tr("Screenshot ready"); }
+    screenshot-cancelled() => { return @tr("Screenshot cancelled"); }
+    screenshot-capture-failed() => { return @tr("Couldn't capture the screen"); }
+    screenshot-operation-active() => { return @tr("Finish the current operation before capturing"); }
+    screenshot-desktop-integration-required() => {
+        return @tr("Desktop integration is incomplete. Run the oksyd installer again.");
+    }
+    screenshot-permission-denied() => {
+        return @tr("Screen capture permission was denied");
+    }
+    screenshot-portal-unavailable() => {
+        return @tr("Screen capture isn't available on this desktop");
+    }
+    screenshot-copying() => { return @tr("Copying image…"); }
+    screenshot-copied() => { return @tr("Screenshot copied"); }
+    screenshot-copy-failed() => { return @tr("Couldn't copy the screenshot"); }
+    screenshot-saving() => { return @tr("Choosing where to save…"); }
+    screenshot-saved(name) => { return @tr("Saved {}", name); }
+    screenshot-save-failed() => { return @tr("Couldn't save the screenshot"); }
+    screenshot-editor-ready() => { return @tr("Drag to crop, then copy or save"); }
+    screenshot-save-dialog-title() => { return @tr("Save screenshot"); }
+    screenshot-save-dialog-accept() => { return @tr("Save"); }
+    screenshot-png-filter() => { return @tr("PNG image"); }
+    screenshot-applying-edit() => { return @tr("Applying edit…"); }
+    screenshot-edit-rejected() => { return @tr("Couldn't apply this edit"); }
+    screenshot-text-required() => { return @tr("Enter annotation text"); }
+    screenshot-tool-ready() => { return @tr("Drag to apply the selected tool"); }
+    screenshot-recognizing-text() => { return @tr("Recognizing text locally…"); }
+    screenshot-text-copied() => { return @tr("Recognized text copied"); }
+    screenshot-text-recognition-failed() => { return @tr("Text recognition is unavailable or found no text"); }
+    screenshot-scanning-qr() => { return @tr("Scanning QR code locally…"); }
+    screenshot-qr-not-found() => { return @tr("No QR code found in the selection"); }
+    screenshot-qr-copied() => { return @tr("QR code content copied"); }
+    screenshot-qr-copy-failed() => { return @tr("Couldn't copy the QR code content"); }
+    image-open-title() => { return @tr("Open image"); }
+    image-open-accept() => { return @tr("Open"); }
+    image-open-filter() => { return @tr("PNG or JPEG image"); }
+    image-loading() => { return @tr("Opening image…"); }
+    image-open-failed() => { return @tr("Couldn't open the image"); }
+    totp-qr-open-title() => { return @tr("Open TOTP QR code"); }
+    totp-qr-open-accept() => { return @tr("Read code"); }
+    totp-qr-imported() => { return @tr("TOTP details imported"); }
+    totp-qr-import-failed() => { return @tr("No valid TOTP QR code was found"); }
+    passkey-never-used() => { return @tr("Never used"); }
+    vault-locked-after-inactivity() => { return @tr("Passkey vault locked after inactivity"); }
+    passkey-backup-export-title() => { return @tr("Export encrypted passkey backup"); }
+    passkey-backup-export-accept() => { return @tr("Export"); }
+    passkey-backup-import-title() => { return @tr("Import encrypted passkey backup"); }
+    passkey-backup-import-accept() => { return @tr("Import"); }
+    passkey-backup-filter() => { return @tr("oksyd encrypted passkey backup"); }
+    passkey-backup-exported(count) => { return @tr("Exported {n} passkey" | "Exported {n} passkeys" % count); }
+    passkey-backup-imported(count) => { return @tr("Imported {n} passkey" | "Imported {n} passkeys" % count); }
+    passkey-backup-failed() => { return @tr("Couldn't complete the encrypted passkey backup"); }
+    passkey-backup-open-failed() => { return @tr("Couldn't open the backup. Check its password and integrity."); }
+    config-backup-export-title() => { return @tr("Export oksyd configuration"); }
+    config-backup-export-accept() => { return @tr("Export"); }
+    config-backup-import-title() => { return @tr("Import oksyd configuration"); }
+    config-backup-import-accept() => { return @tr("Review"); }
+    config-backup-filter() => { return @tr("oksyd configuration backup"); }
+    config-backup-exported() => { return @tr("Configuration exported"); }
+    config-backup-imported() => { return @tr("Configuration imported"); }
+    config-backup-failed() => { return @tr("Couldn't complete the configuration transfer"); }
+    config-backup-invalid() => { return @tr("This isn't a valid oksyd configuration backup"); }
+    totp-backup-export-title() => { return @tr("Export encrypted TOTP backup"); }
+    totp-backup-export-accept() => { return @tr("Export"); }
+    totp-backup-import-title() => { return @tr("Import encrypted TOTP backup"); }
+    totp-backup-import-accept() => { return @tr("Import"); }
+    totp-backup-filter() => { return @tr("oksyd encrypted TOTP backup"); }
+    totp-backup-exported(count) => { return @tr("Exported {n} TOTP account" | "Exported {n} TOTP accounts" % count); }
+    totp-backup-imported(imported, skipped) => { return @tr("Imported {} · skipped {} duplicates", imported, skipped); }
+    totp-backup-failed() => { return @tr("Couldn't complete the encrypted backup"); }
+}

@@ -1,0 +1,557 @@
+import { ScrollView } from "std-widgets.slint";
+import { ClipboardFilter, ClipboardItem } from "../models.slint";
+import { OksydTheme } from "../theme.slint";
+import { CollectionRow, EmptyState, MenuButton, OksydButton, OksydTextField, SectionLabel, SplitWorkspace } from "../components/core.slint";
+
+component HistoryRow inherits CollectionRow {
+    in property <ClipboardItem> item;
+    accessible-id: "clip-" + root.item.id;
+    accessible-label: root.item.title;
+    accessible-description: root.item.age;
+    Rectangle {
+        x: root.item.is-image ? 10px : 15px;
+        width: root.item.is-image ? 44px : 34px;
+        height: root.item.is-image ? 30px : 34px;
+        border-radius: root.item.is-image ? 5px : 9px;
+        background: root.item.is-image ? transparent
+            : root.item.is-command ? OksydTheme.terminal-surface
+            : root.selected ? OksydTheme.surface : OksydTheme.surface-container-high;
+        clip: true;
+        Image {
+            width: root.item.is-image ? parent.width : 19px;
+            height: root.item.is-image ? parent.height : 19px;
+            source: root.item.is-image ? root.item.thumbnail
+                : root.item.is-command ? @image-url("../../assets/icons/terminal.svg")
+                : root.item.is-link ? @image-url("../../assets/icons/link.svg")
+                : @image-url("../../assets/icons/text.svg");
+            image-fit: root.item.is-image ? cover : contain;
+            colorize: root.item.is-image ? transparent : root.item.is-command ? OksydTheme.terminal-on-surface
+                : OksydTheme.on-surface-variant;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        x: 65px;
+        width: parent.width - self.x - (root.item.pinned ? 36px : 10px);
+        spacing: 3px;
+        Text {
+            text: root.item.is-image ? @tr("Image") : root.item.title;
+            font-size: 14.5px;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+            overflow: elide;
+        }
+        Text {
+            text: (root.item.is-image ? root.item.title : root.item.is-link ? @tr("Link")
+                : root.item.is-command ? @tr("Command") : @tr("Text")) + " · " + root.item.age;
+            color: root.selected ? OksydTheme.on-primary-container : OksydTheme.muted;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+    if root.item.pinned: Image {
+        x: parent.width - 28px;
+        width: 16px;
+        height: 16px;
+        source: @image-url("../../assets/icons/pin.svg");
+        colorize: OksydTheme.muted;
+    }
+}
+
+component ClipRow inherits Rectangle {
+    in property <ClipboardItem> item;
+    in property <bool> current;
+    callback choose();
+    callback pin();
+    callback remove();
+    callback edit();
+    height: OksydTheme.row-height + 2px;
+    border-radius: OksydTheme.corner + 2px;
+    private property <bool> actions: self.current || hit.has-hover || tools.has-hover;
+    background: hit.pressed ? OksydTheme.surface-container-highest
+        : root.current ? OksydTheme.primary-container
+        : root.actions || hit.has-hover ? OksydTheme.surface-container : transparent;
+    accessible-role: list-item;
+    accessible-id: "clip-" + root.item.id;
+    accessible-label: root.item.title;
+    accessible-action-default => { root.choose(); }
+
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.choose(); }
+    }
+    Rectangle {
+        x: 12px; y: (parent.height - self.height) / 2;
+        width: 36px; height: 36px;
+        border-radius: 9px;
+        background: root.current ? OksydTheme.surface : OksydTheme.surface-container;
+        clip: true;
+        Image {
+            width: root.item.is-image ? parent.width : 20px;
+            height: self.width;
+            source: root.item.is-image ? root.item.thumbnail
+                : root.item.is-link ? @image-url("../../assets/icons/link.svg")
+                : root.item.is-command ? @image-url("../../assets/icons/terminal.svg")
+                : @image-url("../../assets/icons/text.svg");
+            image-fit: root.item.is-image ? cover : contain;
+            colorize: root.item.is-image ? transparent : OksydTheme.on-surface-variant;
+        }
+    }
+    VerticalLayout {
+        x: 60px;
+        width: max(1px, parent.width - self.x - 12px - (root.actions ? tools.width : 0px));
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: root.item.title;
+            font-size: 14px;
+            font-weight: root.current ? 600 : 500;
+            color: root.current ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            if root.item.pinned: Image {
+                width: 14px; height: 14px;
+                source: @image-url("../../assets/icons/pin.svg");
+                colorize: OksydTheme.primary;
+            }
+            Text {
+                text: (root.item.is-image ? @tr("Image") : root.item.is-link ? @tr("Link")
+                    : root.item.is-command ? @tr("Command") : @tr("Text")) + " · " + root.item.age;
+                color: OksydTheme.on-surface-variant;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    tools := TouchArea {
+        x: parent.width - self.width - 4px;
+        y: (parent.height - self.height) / 2;
+        width: root.item.is-image ? 106px : 70px;
+        height: OksydTheme.control-height;
+        enabled: root.actions;
+        visible: root.actions;
+        HorizontalLayout {
+            if root.item.is-image: OksydButton {
+                compact: true; textual: true; tab-focusable: false;
+                icon: @image-url("../../assets/icons/edit.svg");
+                accessible-id: "clip-edit-" + root.item.id;
+                accessible-name: @tr("Edit image");
+                clicked => { root.edit(); }
+            }
+            OksydButton {
+                compact: true; textual: true; tab-focusable: false;
+                icon: @image-url("../../assets/icons/pin.svg");
+                accented: root.item.pinned;
+                accessible-id: "clip-pin-" + root.item.id;
+                accessible-name: root.item.pinned ? @tr("Unpin") : @tr("Pin");
+                clicked => { root.pin(); }
+            }
+            OksydButton {
+                compact: true; textual: true; tab-focusable: false;
+                icon: @image-url("../../assets/icons/delete.svg");
+                accessible-id: "clip-remove-" + root.item.id;
+                accessible-name: @tr("Remove from history");
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}
+
+export component ClipboardList inherits Rectangle {
+    in property <[ClipboardItem]> items;
+    in property <bool> inline-actions: true;
+    in property <bool> can-clear;
+    callback clear-requested();
+    in property <bool> compact;
+    callback copy(string);
+    in property <int> pinned-count;
+    in property <bool> busy;
+    in-out property <int> selection;
+    callback choose(int);
+    callback pin(string);
+    callback remove(string);
+    callback edit(string);
+    private property <length> scroll-y;
+    private property <length> row-step: root.inline-actions ? OksydTheme.row-height + 2px + OksydTheme.row-gap
+        : root.compact ? 64px : 76px;
+    private property <length> group-height: 32px;
+    private property <length> list-height: root.items.length * root.row-step
+        + (root.pinned-count > 0 ? root.group-height : 0px)
+        + (root.pinned-count < root.items.length ? root.group-height : 0px);
+
+    pure function row-top(index: int) -> length {
+        return index * root.row-step + root.group-height
+            + (root.pinned-count > 0 && index >= root.pinned-count ? root.group-height : 0px);
+    }
+
+    public function reveal-selection() {
+        let row = root.row-top(root.selection);
+        let top = row - (root.selection == 0 || root.selection == root.pinned-count ? root.group-height : 0px);
+        let bottom = row + root.row-step;
+        root.scroll-y = max(min(0px, list.visible-height - root.list-height),
+            min(0px, max(-top, min(root.scroll-y, list.visible-height - bottom))));
+    }
+    public function step(delta: int) {
+        root.selection = max(0, min(root.items.length - 1, root.selection + delta));
+        root.reveal-selection();
+    }
+
+    clip: true;
+    list := ScrollView {
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, root.list-height);
+        content-y <=> root.scroll-y;
+        changed visible-height => { root.reveal-selection(); }
+
+        if root.pinned-count > 0: SectionLabel {
+            font-size: 13px;
+            color: OksydTheme.muted;
+            height: root.group-height;
+            x: root.inline-actions ? 12px : 6px;
+            y: 0px;
+            width: parent.width - 24px;
+            text: @tr("Pinned");
+        }
+        if root.pinned-count < root.items.length: SectionLabel {
+            font-size: 13px;
+            color: OksydTheme.muted;
+            height: root.group-height;
+            x: root.inline-actions ? 12px : 6px;
+            y: root.row-top(root.pinned-count) - root.group-height;
+            width: parent.width - 24px;
+            text: @tr("Recent");
+        }
+        if root.can-clear: OksydButton {
+            width: 34px;
+            x: parent.width - 40px;
+            y: root.row-top(root.pinned-count) - root.group-height;
+            height: 30px;
+            compact: true;
+            textual: true;
+            icon: @image-url("../../assets/icons/delete.svg");
+            accessible-id: "clipboard-clear-unpinned";
+            accessible-name: @tr("Clear unpinned");
+            enabled: !root.busy;
+            clicked => { root.clear-requested(); }
+        }
+        for item[index] in root.items: Rectangle {
+            x: 2px;
+            y: root.row-top(index);
+            width: parent.width - (root.inline-actions ? 4px : 12px);
+            height: root.row-step - 4px;
+            if !root.inline-actions: HistoryRow {
+                item: item;
+                enabled: !root.busy;
+                selected: index == root.selection;
+                picked => { root.choose(index); }
+                activated => { root.copy(item.id); }
+            }
+            if root.inline-actions: ClipRow {
+                item: item;
+                current: index == root.selection;
+                choose => { if !root.busy { root.choose(index); } }
+                pin => { if !root.busy { root.pin(item.id); } }
+                remove => { if !root.busy { root.remove(item.id); } }
+                edit => { if !root.busy { root.edit(item.id); } }
+            }
+        }
+    }
+}
+
+export component ClipPreview inherits Rectangle {
+    in property <bool> is-image;
+    in property <image> image;
+    in property <string> text;
+    border-radius: OksydTheme.corner + 2px;
+    background: OksydTheme.surface-container-low;
+    clip: true;
+    if root.is-image: Rectangle {
+        private property <float> scale: min(parent.width / 1px / max(1, root.image.width),
+            parent.height / 1px / max(1, root.image.height));
+        width: root.image.width * self.scale * 1px;
+        height: root.image.height * self.scale * 1px;
+        border-radius: 11px;
+        clip: true;
+        Image {
+            width: parent.width;
+            height: parent.height;
+            source: root.image;
+            image-fit: contain;
+        }
+    }
+    if !root.is-image: ScrollView {
+        changed content-height => { self.content-y = 0px; }
+        x: 14px;
+        y: 12px;
+        width: parent.width - 28px;
+        height: parent.height - 24px;
+        content-width: self.visible-width;
+        content-height: body.preferred-height;
+        body := Text {
+            text: root.text;
+            width: parent.width;
+            height: self.preferred-height;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            color: OksydTheme.on-surface;
+            font-size: 14px;
+        }
+    }
+}
+
+export component ClipboardView inherits Rectangle {
+    in property <[ClipboardItem]> items;
+    in property <int> pinned-count;
+    in property <bool> history-enabled;
+    in property <bool> busy;
+    in-out property <int> selection;
+    in-out property <string> query;
+    in-out property <bool> confirming;
+    private property <bool> selected: root.selection >= 0 && root.selection < root.items.length;
+    private property <ClipboardItem> current: root.items[root.selection];
+    pure callback preview-image(string) -> image;
+    pure callback preview-text(string) -> string;
+    callback filter();
+    callback copy(string);
+    callback pin(string);
+    callback remove(string);
+    callback edit(string);
+    callback clear-unpinned();
+    callback enable-history();
+
+    private property <int> filter-index;
+    private property <[ClipboardFilter]> categories: [ClipboardFilter.all, ClipboardFilter.text,
+        ClipboardFilter.images, ClipboardFilter.links, ClipboardFilter.commands, ClipboardFilter.pinned];
+    out property <ClipboardFilter> category: root.categories[root.filter-index];
+    private property <bool> can-clear: root.query == "" && root.category == ClipboardFilter.all
+        && root.items.length > root.pinned-count;
+    private property <bool> interactive: root.history-enabled && !root.busy && !root.confirming;
+
+    public function reset-filter() { root.filter-index = 0; }
+    public function clear-search() {
+        if !root.interactive { return; }
+        if root.query != "" { root.query = ""; }
+        else { root.reset-filter(); }
+        root.filter();
+        search.focus();
+    }
+
+    public function handle-key(event: KeyEvent) -> EventResult {
+        if !root.interactive || !root.selected { return reject; }
+        if event.text == Key.DownArrow || event.text == Key.UpArrow {
+            list.step(event.text == Key.UpArrow ? -1 : 1);
+        } else if event.modifiers.control && (event.text == "p" || event.text == "P") {
+            root.pin(root.current.id);
+        } else if event.modifiers.control && (event.text == "e" || event.text == "E") && root.current.is-image {
+            root.edit(root.current.id);
+        } else if event.text == Key.Delete && (root.query == "" || event.modifiers.shift) {
+            root.remove(root.current.id);
+        } else if event.text == "\n" {
+            root.copy(root.current.id);
+        } else { return reject; }
+        return accept;
+    }
+
+    public function focus-search() {
+        if root.history-enabled && !root.busy {
+            root.confirming = false;
+            search.focus();
+            search.select-all();
+        }
+    }
+    public function reveal-selection() { list.reveal-selection(); }
+
+    if !root.history-enabled: EmptyState {
+        icon: @image-url("../../assets/icons/clipboard.svg");
+        title: @tr("Clipboard history is off");
+        detail: @tr("Text and images stay in memory until you quit.");
+        action-text: @tr("Enable history");
+        show-action: true;
+        enabled: !root.busy;
+        action => { root.enable-history(); }
+    }
+    workspace := SplitWorkspace {
+        visible: root.history-enabled;
+
+        search := OksydTextField {
+            x: workspace.inset;
+            y: workspace.toolbar-center - self.height / 2;
+            width: workspace.pane - workspace.inset * 2 - 40px;
+            height: workspace.search-height;
+            clearable: true;
+            automation-id: "clipboard-search";
+            enabled: root.interactive;
+            text <=> root.query;
+            placeholder-text: @tr("Search clipboard");
+            edited => { root.filter(); }
+            accepted => { if root.selected && root.interactive { root.copy(root.current.id); } }
+            key-pressed(event) => { return root.handle-key(event); }
+        }
+        MenuButton {
+            width: 34px;
+            x: workspace.pane - workspace.inset - 31px;
+            y: workspace.toolbar-center - self.height / 2;
+            icon: @image-url("../../assets/icons/filter.svg");
+            accessible-name: @tr("Filter") + " · " + self.entries[root.filter-index];
+            accessible-id: "clipboard-filter";
+            enabled: root.interactive;
+            current: root.filter-index;
+            selected: root.filter-index != 0;
+            entries: [@tr("All"), @tr("Text"), @tr("Image"), @tr("Link"), @tr("Command"), @tr("Pinned")];
+            compact: true;
+            textual: true;
+            chosen(index) => {
+                root.filter-index = index;
+                root.filter();
+                search.focus();
+            }
+        }
+        list := ClipboardList {
+            visible: !root.confirming && root.selected;
+            x: workspace.inset - 6px;
+            y: workspace.toolbar-center + (workspace.compact ? 30px : 38px);
+            height: parent.height - self.y - 6px;
+            width: workspace.pane - self.x - 5px;
+            inline-actions: false;
+            can-clear: root.can-clear;
+            clear-requested => { root.confirming = true; }
+            compact: workspace.compact;
+            items: root.items;
+            pinned-count: root.pinned-count;
+            selection <=> root.selection;
+            busy: !root.interactive;
+            choose(index) => {
+                root.selection = index;
+                list.reveal-selection();
+                search.focus();
+            }
+            copy(id) => { root.copy(id); }
+        }
+        if root.confirming: VerticalLayout {
+            width: workspace.pane;
+            x: 0px;
+            alignment: center;
+            spacing: 20px;
+            Text {
+                text: @tr("Clear unpinned items?");
+                font-size: 15px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                color: OksydTheme.on-surface;
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 10px;
+                OksydButton {
+                    text: @tr("Cancel");
+                    enabled: !root.busy;
+                    clicked => { root.confirming = false; search.focus(); }
+                }
+                OksydButton {
+                    accessible-id: "clipboard-confirm-clear";
+                    text: @tr("Clear");
+                    destructive: true;
+                    enabled: root.can-clear && !root.busy;
+                    clicked => {
+                        root.confirming = false;
+                        root.clear-unpinned();
+                        search.focus();
+                    }
+                }
+            }
+        }
+
+        details := Rectangle {
+            x: workspace.pane;
+            width: parent.width - self.x;
+            private property <length> gutter: workspace.compact ? 23px : 30px;
+            private property <length> bottom: workspace.compact ? 40px : 48px;
+            if root.selected && !root.confirming: Text {
+                x: details.gutter;
+                y: workspace.toolbar-center - self.height / 2;
+                height: 26px;
+                width: parent.width - details.gutter * 2 - (root.current.is-image ? 80px : 40px);
+                text: root.current.is-image ? @tr("Image") + "  ·  " + root.current.title
+                    : (root.current.is-command ? @tr("Command") : root.current.is-link ? @tr("Link") : @tr("Text"))
+                        + "  ·  " + root.current.age;
+                font-size: 13px;
+                color: OksydTheme.muted;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if root.selected && !root.confirming: OksydButton {
+                width: 34px;
+                x: parent.width - details.gutter - (root.current.is-image ? 66px : 26px);
+                y: workspace.toolbar-center - self.height / 2;
+                accessible-id: "history-pin";
+                icon: @image-url("../../assets/icons/pin.svg");
+                accessible-name: root.current.pinned ? @tr("Unpin") : @tr("Pin");
+                selected: root.current.pinned;
+                textual: true;
+                compact: true;
+                enabled: root.interactive;
+                clicked => { root.pin(root.current.id); }
+            }
+            if root.selected && root.current.is-image && !root.confirming: OksydButton {
+                width: 34px;
+                x: parent.width - details.gutter - 26px;
+                y: workspace.toolbar-center - self.height / 2;
+                accessible-id: "history-edit";
+                icon: @image-url("../../assets/icons/edit.svg");
+                accessible-name: @tr("Edit image");
+                compact: true;
+                textual: true;
+                enabled: root.interactive;
+                clicked => { root.edit(root.current.id); }
+            }
+            if !root.selected: EmptyState {
+                icon: @image-url("../../assets/icons/clipboard.svg");
+                title: root.query != "" || root.filter-index != 0 ? @tr("No matches") : @tr("Clipboard is empty");
+                show-action: root.filter-index != 0;
+                action-text: @tr("All");
+                action => { root.reset-filter(); root.filter(); }
+            }
+            if root.selected && !root.confirming: Rectangle {
+                x: details.gutter;
+                y: workspace.toolbar-center + 34px;
+                width: parent.width - 2 * self.x;
+                height: parent.height - self.y - details.bottom - 34px;
+                ClipPreview {
+                    is-image: root.current.is-image;
+                    image: self.is-image ? root.preview-image(root.current.id) : @image-url("");
+                    text: self.is-image ? "" : root.preview-text(root.current.id);
+                }
+            }
+
+            if root.selected && !root.confirming: OksydButton {
+                width: 34px;
+                x: details.gutter - 5px;
+                y: parent.height - details.bottom - self.height / 2;
+                icon: @image-url("../../assets/icons/delete.svg");
+                accessible-id: "history-remove";
+                accessible-name: @tr("Remove from history");
+                textual: true;
+                compact: true;
+                enabled: root.interactive;
+                clicked => { root.remove(root.current.id); }
+            }
+            if root.selected && !root.confirming: OksydButton {
+                x: parent.width - details.gutter - self.width;
+                y: parent.height - details.bottom - self.height / 2;
+                width: 132px;
+                height: 40px;
+                label-size: 14px;
+                accessible-id: "history-copy";
+                primary: true;
+                icon: @image-url("../../assets/icons/copy.svg");
+                show-icon-and-text: true;
+                text: root.current.is-image ? @tr("Copy image") : @tr("Copy");
+                enabled: root.interactive;
+                clicked => { root.copy(root.current.id); }
+            }
+        }
+    }
+}

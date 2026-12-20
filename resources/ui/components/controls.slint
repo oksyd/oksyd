@@ -1,0 +1,596 @@
+import { OksydTheme } from "../theme.slint";
+
+export component KeyHint inherits Rectangle {
+    in property <string> text;
+    in property <bool> subdued;
+    height: 23px;
+    min-width: max(23px, label.preferred-width + 14px);
+    max-width: self.min-width;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 5px;
+    border-width: 1px;
+    border-color: OksydTheme.outline-variant;
+    background: OksydTheme.surface-container;
+    label := Text {
+        text: root.text;
+        font-size: 12px;
+        color: root.subdued ? OksydTheme.muted : OksydTheme.on-surface-variant;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+export component OksydButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <length> icon-size: 18px;
+    in property <color> icon-color: root.content-color;
+    in property <string> accessible-name: root.text;
+    in property <bool> enabled: true;
+    in property <bool> primary: false;
+    in property <bool> destructive: false;
+    in property <bool> textual: false;
+    in property <bool> compact: false;
+    in property <bool> tab-focusable: true;
+    in property <bool> show-icon-and-text: false;
+    in property <bool> accented: false;
+    in property <bool> selected: false;
+    in property <bool> focus-on-activation: false;
+    in property <length> label-size: root.compact ? 16px : 13px;
+    out property <bool> focused: button-focus.has-focus;
+    out property <bool> engaged: button-touch.has-hover || button-focus.has-focus;
+    out property <color> content-color: !root.enabled ? OksydTheme.on-disabled
+        : root.destructive && root.textual ? (button-touch.pressed || button-touch.has-hover ? OksydTheme.on-error-container : OksydTheme.error)
+        : root.destructive ? OksydTheme.on-error
+        : root.primary ? OksydTheme.on-primary
+        : root.selected || root.accented ? OksydTheme.primary
+        : root.textual && !button-touch.has-hover ? OksydTheme.on-surface-variant
+        : OksydTheme.on-surface;
+    callback clicked();
+
+    min-width: root.compact ? 34px
+        : max(62px, button-label.preferred-width + 26px + (root.show-icon-and-text ? 21px : 0px));
+    max-width: root.min-width;
+    height: OksydTheme.control-height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: OksydTheme.corner;
+    border-width: root.primary || root.textual || root.destructive || !root.enabled ? 0px : 1px;
+    border-color: OksydTheme.outline-variant;
+    background: !root.enabled ? (root.textual ? transparent : OksydTheme.disabled)
+        : root.destructive && root.textual ? (button-touch.pressed || button-touch.has-hover ? OksydTheme.error-container : transparent)
+        : root.destructive ? (button-touch.pressed || button-touch.has-hover ? OksydTheme.error-hover : OksydTheme.error)
+        : root.primary ? (button-touch.pressed || button-touch.has-hover ? OksydTheme.primary-hover : OksydTheme.primary)
+        : root.selected ? OksydTheme.primary-container
+        : button-touch.pressed ? OksydTheme.surface-container-highest
+        : button-touch.has-hover ? OksydTheme.surface-container-high
+        : root.textual ? transparent : OksydTheme.surface;
+    forward-focus: button-focus;
+
+    accessible-role: button;
+    accessible-label: root.accessible-name;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            if root.focus-on-activation { button-focus.focus(); }
+            root.clicked();
+        }
+    }
+
+    button-label := Text {
+        x: root.show-icon-and-text ? (parent.width - self.width + 21px) / 2 : 0px;
+        width: root.show-icon-and-text ? min(parent.width - 21px, self.preferred-width) : parent.width;
+        visible: root.icon.width <= 0 || root.show-icon-and-text;
+        text: root.text;
+        color: root.content-color;
+        font-size: root.label-size;
+        overflow: elide;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    if root.icon.width > 0: Image {
+        x: root.show-icon-and-text ? button-label.x - 22px : (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.icon-size;
+        height: root.icon-size;
+        source: root.icon;
+        image-fit: contain;
+        colorize: root.icon-color;
+    }
+
+    button-touch := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        enabled: root.enabled;
+        clicked => {
+            if root.focus-on-activation { button-focus.focus(); }
+            root.clicked();
+        }
+    }
+
+    if root.compact: Tooltip {
+        text: @markdown("\{root.accessible-name}");
+    }
+
+    button-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled && root.tab-focusable;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.clicked();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if button-focus.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: root.border-radius + 2px;
+        border-width: 2px;
+        border-color: OksydTheme.primary;
+    }
+
+    animate background {
+        duration: OksydTheme.feedback;
+        easing: ease-out;
+    }
+}
+
+// A short list of choices or actions. The native popup owns focus and closes
+// on outside clicks, so it cannot be clipped by a scroll view.
+export component MenuButton inherits OksydButton {
+    in property <[string]> entries;
+    in property <int> current: -1;
+    in property <length> menu-width: 192px;
+    in property <bool> align-left;
+    in property <[image]> icons;
+    in property <[string]> hints;
+    in property <int> divider-before: -1;
+    in property <int> divider-before-last: -1;
+    private property <int> cursor;
+    callback chosen(int);
+    enabled: root.entries.length > 0;
+    clicked => {
+        root.cursor = max(0, root.current);
+        popup.show();
+    }
+
+    function choose(index: int) {
+        popup.close();
+        root.chosen(index);
+    }
+
+    popup := PopupWindow {
+        x: root.align-left ? 0px : root.width - self.width;
+        y: root.height + 4px;
+        width: max(root.menu-width, root.width);
+        height: 12px + 36px * root.entries.length
+            + (root.divider-before >= 0 ? 10px : 0px)
+            + (root.divider-before-last >= 0 ? 10px : 0px);
+        close-policy: close-on-click-outside;
+        forward-focus: keys;
+
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Tab {
+                    popup.close();
+                } else if event.text == Key.UpArrow {
+                    root.cursor = root.cursor > 0 ? root.cursor - 1 : root.entries.length - 1;
+                } else if event.text == Key.DownArrow {
+                    root.cursor = mod(root.cursor + 1, root.entries.length);
+                } else if event.text == "\n" || event.text == " " {
+                    root.choose(root.cursor);
+                }
+                return accept;
+            }
+
+            Rectangle {
+                background: OksydTheme.surface;
+                border-radius: OksydTheme.corner + 2px;
+                border-width: 1px;
+                border-color: OksydTheme.outline-variant;
+                VerticalLayout {
+                    padding: 6px;
+                    for entry[i] in root.entries: VerticalLayout {
+                        if i == root.divider-before || i == root.divider-before-last: Rectangle {
+                            height: 10px;
+                            Rectangle {
+                                x: 8px;
+                                width: parent.width - 16px;
+                                height: 1px;
+                                background: OksydTheme.divider;
+                            }
+                        }
+                        Rectangle {
+                            height: 36px;
+                            border-radius: OksydTheme.corner - 2px;
+                            background: root.cursor == i ? OksydTheme.surface-container-high : transparent;
+                            accessible-role: button;
+                            accessible-label: entry;
+                            accessible-action-default => { root.choose(i); }
+
+                            HorizontalLayout {
+                                cross-axis-alignment: center;
+                                padding-left: 10px;
+                                padding-right: root.current == i ? 32px : 10px;
+                                spacing: 12px;
+                                if i < root.icons.length: Image {
+                                    source: root.icons[i];
+                                    width: 18px;
+                                    height: 18px;
+                                    colorize: OksydTheme.on-surface-variant;
+                                }
+                                Text {
+                                    text: entry;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                    font-size: 14px;
+                                    color: root.current == i ? OksydTheme.primary : OksydTheme.on-surface;
+                                    vertical-alignment: center;
+                                }
+                                if i < root.hints.length && root.hints[i] != "": Text {
+                                    text: root.hints[i];
+                                    max-width: 120px;
+                                    overflow: elide;
+                                    color: OksydTheme.muted;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if root.current == i: Image {
+                                x: parent.width - 24px;
+                                source: @image-url("../../assets/icons/check.svg");
+                                width: 16px;
+                                height: 16px;
+                                colorize: OksydTheme.primary;
+                            }
+                            TouchArea {
+                                mouse-cursor: pointer;
+                                moved => { root.cursor = i; }
+                                clicked => { root.choose(i); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component OksydDialog inherits Rectangle {
+    in property <string> accessible-name;
+    property <float> entrance-progress: 0;
+
+    init => {
+        root.entrance-progress = 1;
+    }
+
+    opacity: root.entrance-progress;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: OksydTheme.window-outline;
+    background: OksydTheme.surface;
+    clip: true;
+    accessible-role: groupbox;
+    accessible-label: root.accessible-name;
+
+    // Keep clicks on labels and gaps inside the dialog off the dismissible scrim.
+    TouchArea { }
+    @children
+
+    animate entrance-progress {
+        duration: OksydTheme.entrance;
+        easing: ease-out;
+    }
+}
+
+/// Zero-size tab stop used at both edges of a modal's focus order.
+///
+/// `entered` redirects normal traversal to the opposite edge. If the target is
+/// temporarily disabled, consuming input keeps focus inside the modal until
+/// the operation completes.
+export component ModalFocusSentinel inherits FocusScope {
+    callback entered();
+
+    width: 0px;
+    height: 0px;
+    focus-on-click: false;
+    accessible-role: none;
+
+    focus-gained => {
+        root.entered();
+    }
+
+    key-pressed(event) => {
+        return accept;
+    }
+}
+
+export component OksydSwitch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    in property <string> accessible-name;
+    callback toggled();
+
+    width: 34px;
+    height: 20px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 10px;
+    background: !root.enabled ? OksydTheme.disabled
+        : root.checked ? OksydTheme.primary : OksydTheme.outline;
+    forward-focus: switch-focus;
+
+    accessible-role: switch;
+    accessible-label: root.accessible-name;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        if root.enabled {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+
+    switch-thumb := Rectangle {
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: (parent.height - self.height) / 2;
+        width: 14px;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: !root.enabled ? OksydTheme.on-disabled
+            : root.checked ? OksydTheme.on-primary
+            : #fff;
+
+        animate x, width {
+            duration: OksydTheme.reduce-motion ? 0ms : 100ms;
+            easing: ease-in-out;
+        }
+    }
+
+    switch-touch := TouchArea {
+        y: -7px;
+        height: 34px;
+        enabled: root.enabled;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+
+    switch-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.checked = !root.checked;
+                root.toggled();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if switch-focus.has-focus: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: 20px;
+        border-width: 2px;
+        border-color: OksydTheme.primary;
+    }
+}
+
+export component LanguageOption inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected: false;
+    in property <bool> compact: false;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    min-width: root.compact
+        ? max(48px, option-label.preferred-width + 20px)
+        : max(78px, option-label.preferred-width + 28px);
+    height: 32px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: OksydTheme.corner;
+    border-width: 1px;
+    border-color: root.selected ? OksydTheme.primary : OksydTheme.outline-variant;
+    background: !root.enabled ? OksydTheme.disabled
+        : root.selected ? OksydTheme.primary-container
+        : option-touch.pressed ? OksydTheme.surface-container-highest
+        : option-touch.has-hover ? OksydTheme.surface-container-high
+        : OksydTheme.surface;
+    forward-focus: option-focus;
+
+    accessible-role: radio-button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        if root.enabled {
+            root.chosen();
+        }
+    }
+
+    option-label := Text {
+        text: root.text;
+        color: !root.enabled ? OksydTheme.on-disabled
+            : root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+        font-size: 12px;
+        font-weight: root.selected ? 650 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    option-touch := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.chosen();
+        }
+    }
+
+    option-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.chosen();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if option-focus.has-focus: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 9px;
+        border-width: 2px;
+        border-color: OksydTheme.primary;
+    }
+
+    animate background {
+        duration: OksydTheme.feedback;
+        easing: ease-out;
+    }
+}
+
+export component OksydTextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder-text;
+    in property <InputType> input-type: InputType.text;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <bool> filled: false;
+    in property <bool> prominent: false;
+    in property <bool> compact: false;
+    in property <bool> clearable: false;
+    in property <string> clear-label: @tr("Clear search");
+    in property <length> trailing-inset: 0px;
+    in property <bool> bare: false;
+    in property <bool> revealable: false;
+    in-out property <bool> revealed: false;
+    in property <bool> search: root.clearable && !root.bare;
+    in property <image> leading-icon;
+    private property <length> inset: root.bare ? 0px : root.leading-icon.width > 0 ? 40px : root.search ? 36px : 12px;
+    in property <length> font-size: 14px;
+    in property <string> accessible-name: root.placeholder-text;
+    in property <string> automation-id;
+    out property <bool> has-focus: field-input.has-focus;
+    callback accepted(text: string);
+    callback edited(text: string);
+    callback key-pressed(event: KeyEvent) -> EventResult;
+
+    public function select-all() {
+        field-input.select-all();
+    }
+
+    min-width: 120px;
+    height: root.prominent ? 44px : OksydTheme.input-height;
+    vertical-stretch: 0;
+    border-radius: OksydTheme.corner;
+    border-width: root.bare ? 0px : field-input.has-focus ? 2px : 1px;
+    border-color: field-input.has-focus ? OksydTheme.primary
+        : root.search ? OksydTheme.divider : OksydTheme.outline-variant;
+    background: root.bare ? transparent : !root.enabled ? OksydTheme.disabled
+        : (root.filled || root.search) && !field-input.has-focus ? OksydTheme.surface-container
+        : OksydTheme.surface;
+    clip: true;
+    forward-focus: field-input;
+
+    if root.search || root.leading-icon.width > 0: Image {
+        x: 11px;
+        width: 17px;
+        height: 17px;
+        source: root.search ? @image-url("../../assets/icons/search.svg") : root.leading-icon;
+        colorize: field-input.has-focus ? OksydTheme.primary : OksydTheme.muted;
+    }
+
+    if root.text == "": Text {
+        x: root.inset;
+        width: max(1px, parent.width - root.inset - 12px - root.trailing-inset);
+        text: root.placeholder-text;
+        color: root.enabled ? OksydTheme.muted : OksydTheme.on-disabled;
+        font-size: root.font-size;
+        vertical-alignment: center;
+        overflow: elide;
+        accessible-role: none;
+    }
+
+    field-input := TextInput {
+        x: root.inset;
+        width: max(1px, parent.width - root.inset - root.trailing-inset
+            - (root.revealable || (root.clearable && root.text != "" && root.enabled && !root.read-only) ? 38px : 12px));
+        height: parent.height;
+        text <=> root.text;
+        enabled: root.enabled;
+        read-only: root.read-only;
+        single-line: true;
+        input-type: root.revealable ? (root.revealed ? InputType.text : InputType.password) : root.input-type;
+        font-size: root.font-size;
+        color: root.enabled ? OksydTheme.on-surface : OksydTheme.on-disabled;
+        selection-background-color: OksydTheme.primary;
+        selection-foreground-color: OksydTheme.on-primary;
+        vertical-alignment: center;
+        accessible-label: root.accessible-name;
+        accessible-id: root.automation-id;
+        accessible-placeholder-text: root.placeholder-text;
+        accepted => {
+            root.accepted(root.text);
+        }
+        edited => {
+            root.edited(root.text);
+        }
+        key-pressed(event) => {
+            return root.key-pressed(event);
+        }
+    }
+
+    if root.revealable: OksydButton {
+        x: parent.width - 37px;
+        y: (parent.height - self.height) / 2;
+        width: 34px;
+        height: min(32px, parent.height - 6px);
+        icon: root.revealed ? @image-url("../../assets/icons/hide.svg") : @image-url("../../assets/icons/eye.svg");
+        accessible-name: root.revealed ? @tr("Hide") : @tr("Show");
+        textual: true;
+        compact: true;
+        enabled: root.enabled;
+        clicked => {
+            root.revealed = !root.revealed;
+            field-input.focus();
+        }
+    }
+    if !root.revealable && root.clearable && root.text != "" && root.enabled && !root.read-only: OksydButton {
+        x: parent.width - 35px - root.trailing-inset;
+        y: (parent.height - self.height) / 2;
+        width: 34px;
+        icon: @image-url("../../assets/icons/close.svg");
+        accessible-id: root.automation-id + "-clear";
+        accessible-name: root.clear-label;
+        compact: true;
+        tab-focusable: false;
+        textual: true;
+        clicked => {
+            root.text = "";
+            root.edited("");
+            field-input.focus();
+        }
+    }
+}

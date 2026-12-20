@@ -1,0 +1,574 @@
+import { OksydTheme } from "../theme.slint";
+import { MenuButton } from "controls.slint";
+
+export component EditorToolButton inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <string> shortcut;
+    in property <bool> selected: false;
+    in property <bool> selectable: true;
+    in property <bool> compact: false;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    width: root.compact ? 32px : 40px;
+    height: root.compact ? 32px : 40px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: OksydTheme.corner;
+    background: !root.enabled ? transparent
+        : root.selected && !root.selectable ? OksydTheme.tool-action
+        : root.selected ? OksydTheme.tool-active
+        : tool-touch.pressed ? #414552
+        : tool-touch.has-hover ? #343744 : transparent;
+    forward-focus: tool-focus;
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: root.selectable;
+    accessible-checked: root.selectable && root.selected;
+    accessible-action-default => {
+        if root.enabled {
+            root.chosen();
+            tool-focus.focus();
+        }
+    }
+
+    Image {
+        width: 19px;
+        height: 19px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        image-fit: contain;
+        colorize: !root.enabled ? #777b89
+            : root.selected && !root.selectable ? #19214d
+            : root.selected ? #dce0ff : #e1e3eb;
+    }
+
+    tool-touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.chosen();
+        }
+    }
+
+    tool-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.chosen();
+                tool-focus.focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if tool-focus.has-focus: Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-radius: root.border-radius + 2px;
+        border-width: 2px;
+        border-color: OksydTheme.brand-focus;
+    }
+
+    Tooltip {
+        text: root.shortcut == ""
+            ? @markdown("\{root.label}")
+            : @markdown("\{root.label} · \{root.shortcut}");
+    }
+}
+
+export component StyleColorButton inherits Rectangle {
+    in property <color> swatch;
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    width: 40px;
+    height: 40px;
+    horizontal-stretch: 0;
+    border-radius: 9px;
+    background: root.enabled && color-touch.has-hover ? #30313c : transparent;
+    forward-focus: color-focus;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        if root.enabled {
+            root.chosen();
+            color-focus.focus();
+        }
+    }
+
+    Rectangle {
+        width: 17px;
+        height: 17px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 9px;
+        background: root.enabled ? root.swatch : #666773;
+        border-width: root.selected ? 3px : 1px;
+        border-color: !root.enabled ? #555661
+            : root.selected ? #ffffff : #666773;
+    }
+
+    color-touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+
+    color-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.chosen();
+                color-focus.focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if color-focus.has-focus: Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-radius: root.border-radius + 2px;
+        border-width: 2px;
+        border-color: OksydTheme.brand-focus;
+    }
+
+    Tooltip { text: @markdown("\{root.label}"); }
+}
+
+export component StyleWeightButton inherits Rectangle {
+    in property <int> weight: 1;
+    in property <string> label;
+    in property <bool> selected: false;
+    in property <bool> enabled: true;
+    callback chosen();
+
+    width: 40px;
+    height: 40px;
+    horizontal-stretch: 0;
+    border-radius: 9px;
+    background: !root.enabled ? transparent
+        : root.selected ? #3b3d52
+        : weight-touch.pressed ? #3a3b48
+        : weight-touch.has-hover ? #30313c
+        : transparent;
+    forward-focus: weight-focus;
+    accessible-role: radio-button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => {
+        if root.enabled {
+            root.chosen();
+            weight-focus.focus();
+        }
+    }
+
+    Rectangle {
+        width: 20px;
+        height: root.weight == 0 ? 2px : root.weight == 1 ? 4px : 6px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.height / 2;
+        background: !root.enabled ? #555661
+            : root.selected ? #ffffff : #a9a7b2;
+    }
+
+    weight-touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.chosen(); }
+    }
+
+    weight-focus := FocusScope {
+        x: 0px;
+        width: 0px;
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if event.text == " " || event.text == "\n" {
+                root.chosen();
+                weight-focus.focus();
+                return accept;
+            }
+            return reject;
+        }
+    }
+
+    if weight-focus.has-focus: Rectangle {
+        x: -2px;
+        y: -2px;
+        width: parent.width + 4px;
+        height: parent.height + 4px;
+        border-radius: root.border-radius + 2px;
+        border-width: 2px;
+        border-color: OksydTheme.brand-focus;
+    }
+
+    Tooltip { text: @markdown("\{root.accessible-label}"); }
+}
+
+export component ResizeHandles inherits Rectangle {
+    in property <bool> annotation: false;
+    in property <bool> capture-mode: false;
+    background: transparent;
+
+    for anchor in [
+        { u: 0.0, v: 0.0 }, { u: 0.5, v: 0.0 }, { u: 1.0, v: 0.0 },
+        { u: 0.0, v: 0.5 },                     { u: 1.0, v: 0.5 },
+        { u: 0.0, v: 1.0 }, { u: 0.5, v: 1.0 }, { u: 1.0, v: 1.0 },
+    ]: Rectangle {
+        visible: root.width >= (anchor.u == 0.5 ? 56px : 28px)
+            && root.height >= (anchor.v == 0.5 ? 56px : 28px);
+        x: anchor.u * root.width - 4px;
+        y: anchor.v * root.height - 4px;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.annotation ? #ffffff : OksydTheme.brand-focus;
+        border-width: root.capture-mode ? 1px : root.annotation ? 2px : 0px;
+        border-color: root.capture-mode ? #25274b : OksydTheme.brand-focus;
+    }
+}
+
+export component EditorToolStrip inherits Rectangle {
+    in property <bool> capture-mode;
+    in property <int> active-tool;
+    in property <bool> tool-switch-available;
+    in property <bool> selection-finalized;
+    in property <bool> export-available;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in property <bool> busy;
+
+    callback select-tool(int);
+    callback copy-recognized-text();
+    callback scan-qr();
+    callback save-selection();
+    callback copy-current-selection();
+    callback undo();
+    callback redo();
+    callback cancel();
+
+    width: root.capture-mode ? 456px : 646px;
+    height: root.capture-mode ? 44px : 54px;
+    border-radius: 10px;
+    background: OksydTheme.tool-surface;
+    border-width: 1px;
+    border-color: OksydTheme.tool-border;
+
+    // Absorb clicks on the gaps so they cannot start a crop underneath.
+    TouchArea { }
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 4px;
+        cross-axis-alignment: center;
+
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/select.svg");
+            label: @tr("Select");
+            shortcut: "V";
+            selected: root.active-tool == 8;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(8); }
+        }
+        if !root.capture-mode: EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/crop.svg");
+            label: @tr("Crop");
+            shortcut: "C";
+            selected: root.active-tool == 0;
+            enabled: root.tool-switch-available;
+            chosen => { root.select-tool(0); }
+        }
+
+        Rectangle {
+            width: 1px;
+            height: 26px;
+            background: #3b3c47;
+        }
+
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/rectangle.svg");
+            label: @tr("Rectangle");
+            shortcut: "R";
+            selected: root.active-tool == 1;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(1); }
+        }
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/arrow.svg");
+            label: @tr("Arrow");
+            shortcut: "A";
+            selected: root.active-tool == 2;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(2); }
+        }
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/brush.svg");
+            label: @tr("Brush");
+            shortcut: "D";
+            selected: root.active-tool == 9;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(9); }
+        }
+        if !root.capture-mode: EditorToolButton {
+
+            icon: @image-url("../../assets/icons/highlight.svg");
+            label: @tr("Highlight");
+            shortcut: "H";
+            selected: root.active-tool == 3;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(3); }
+        }
+        if !root.capture-mode: EditorToolButton {
+
+            icon: @image-url("../../assets/icons/blur.svg");
+            label: @tr("Blur");
+            shortcut: "B";
+            selected: root.active-tool == 4;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(4); }
+        }
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/text.svg");
+            label: @tr("Text");
+            shortcut: "T";
+            selected: root.active-tool == 7;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(7); }
+        }
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/pixelate.svg");
+            label: @tr("Pixelate");
+            shortcut: "P";
+            selected: root.active-tool == 5;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(5); }
+        }
+        if !root.capture-mode: EditorToolButton {
+
+            icon: @image-url("../../assets/icons/step.svg");
+            label: @tr("Numbered step");
+            shortcut: "N";
+            selected: root.active-tool == 6;
+            enabled: root.tool-switch-available
+                && root.selection-finalized;
+            chosen => { root.select-tool(6); }
+        }
+
+        if root.capture-mode: MenuButton {
+            accessible-id: "capture-more";
+            min-width: 32px;
+            height: 32px;
+            compact: true;
+            textual: true;
+            accessible-name: @tr("More tools");
+            enabled: root.export-available;
+            entries: [
+                @tr("Highlight") + "  ·  H", @tr("Blur") + "  ·  B",
+                @tr("Numbered step") + "  ·  N", @tr("Copy recognized text"), @tr("Scan QR code")
+            ];
+            current: root.active-tool == 3 ? 0 : root.active-tool == 4 ? 1 : root.active-tool == 6 ? 2 : -1;
+            menu-width: 262px;
+            icon: self.current == 0 ? @image-url("../../assets/icons/highlight.svg")
+                : self.current == 1 ? @image-url("../../assets/icons/blur.svg")
+                : self.current == 2 ? @image-url("../../assets/icons/step.svg")
+                : @image-url("../../assets/icons/more.svg");
+            background: self.current >= 0 ? OksydTheme.tool-active : self.engaged ? #343744 : transparent;
+            icon-color: self.enabled ? #e1e3eb : #777b89;
+            chosen(index) => {
+                if !root.export-available { return; }
+                if index == 3 { root.copy-recognized-text(); }
+                else if index == 4 { root.scan-qr(); }
+                else { root.select-tool(index == 0 ? 3 : index == 1 ? 4 : 6); }
+            }
+        }
+
+        Rectangle {
+            width: 1px;
+            height: 26px;
+            background: #3b3c47;
+        }
+
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/undo.svg");
+            label: @tr("Undo");
+            shortcut: "Ctrl Z";
+            selectable: false;
+            enabled: root.can-undo;
+            chosen => { root.undo(); }
+        }
+        EditorToolButton {
+            compact: root.capture-mode;
+            icon: @image-url("../../assets/icons/redo.svg");
+            label: @tr("Redo");
+            shortcut: "Ctrl Y";
+            selectable: false;
+            enabled: root.can-redo;
+            chosen => { root.redo(); }
+        }
+
+        Rectangle {
+            width: 1px;
+            height: 26px;
+            background: #3b3c47;
+        }
+
+        if !root.capture-mode: EditorToolButton {
+
+            icon: @image-url("../../assets/icons/ocr.svg");
+            label: @tr("Copy recognized text");
+            selectable: false;
+            enabled: root.export-available;
+            chosen => {
+                root.copy-recognized-text();
+            }
+        }
+        if !root.capture-mode: EditorToolButton {
+
+            icon: @image-url("../../assets/icons/qr-code.svg");
+            label: @tr("Scan QR code");
+            selectable: false;
+            enabled: root.export-available;
+            chosen => {
+                root.scan-qr();
+            }
+        }
+        if root.capture-mode: EditorToolButton {
+            compact: true;
+            icon: @image-url("../../assets/icons/save.svg");
+            label: @tr("Save");
+            shortcut: "Ctrl S";
+            selectable: false;
+            enabled: root.export-available;
+            chosen => {
+                root.save-selection();
+            }
+        }
+        if root.capture-mode: EditorToolButton {
+            compact: true;
+            icon: @image-url("../../assets/icons/close.svg");
+            label: @tr("Discard screenshot");
+            shortcut: "Esc";
+            selectable: false;
+            enabled: !root.busy;
+            chosen => { root.cancel(); }
+        }
+        if root.capture-mode: EditorToolButton {
+            compact: true;
+            icon: @image-url("../../assets/icons/copy.svg");
+            label: @tr("Copy");
+            shortcut: "Enter";
+            selected: true;
+            selectable: false;
+            enabled: root.export-available;
+            chosen => { root.copy-current-selection(); }
+        }
+    }
+}
+
+// Show a small, nearest-neighbour sample around the pointer, not a scaled
+// full-scene overlay. At the image edge blank pixels stay outside the sample.
+export component CaptureLoupe inherits Rectangle {
+    in property <image> source;
+    in property <float> normalized-x;
+    in property <float> normalized-y;
+    in property <int> source-width;
+    in property <int> source-height;
+    private property <int> pixel-x: max(0, min(root.source-width - 1, floor(root.normalized-x * root.source-width)));
+    private property <int> pixel-y: max(0, min(root.source-height - 1, floor(root.normalized-y * root.source-height)));
+    pure callback sample(int, int) -> image;
+    private property <image> tile: root.sample(root.pixel-x, root.pixel-y);
+    private property <bool> use-tile: (root.source-width > root.source.width || root.source-height > root.source.height)
+        && root.tile.width > 0;
+    private property <image> pixels: root.use-tile ? root.tile : root.source;
+    private property <int> sample-x: root.use-tile ? 8 : min(root.source.width - 1, floor(root.normalized-x * root.source.width));
+    private property <int> sample-y: root.use-tile ? 5 : min(root.source.height - 1, floor(root.normalized-y * root.source.height));
+
+    width: 129px;
+    height: 105px;
+    background: #15161cf5;
+    border-color: #ffffff5e;
+    border-width: 1px;
+    border-radius: 8px;
+
+    Rectangle {
+        x: 5px;
+        y: 5px;
+        width: 119px;
+        height: 77px;
+        background: #08090d;
+        clip: true;
+        Image {
+            x: max(0, 8 - root.sample-x) * 7px;
+            y: max(0, 5 - root.sample-y) * 7px;
+            source: root.pixels;
+            source-clip-x: max(0, root.sample-x - 8);
+            source-clip-y: max(0, root.sample-y - 5);
+            source-clip-width: max(1, min(root.pixels.width, root.sample-x + 9) - self.source-clip-x);
+            source-clip-height: max(1, min(root.pixels.height, root.sample-y + 6) - self.source-clip-y);
+            width: self.source-clip-width * 7px;
+            height: self.source-clip-height * 7px;
+            image-fit: fill;
+            image-rendering: pixelated;
+        }
+        Rectangle { x: 0px; y: 38px; height: 1px; background: #ffffff91; }
+        Rectangle { x: 59px; y: 0px; width: 1px; background: #ffffff91; }
+        Rectangle {
+            x: 55px; y: 34px;
+            width: 9px; height: 9px;
+            border-width: 1px; border-color: #171820;
+            Rectangle {
+                x: 1px; y: 1px;
+                width: 7px; height: 7px;
+                border-width: 1px;
+                border-color: white;
+            }
+        }
+    }
+
+    Text {
+        y: 82px;
+        height: 22px;
+        text: "\{root.pixel-x}, \{root.pixel-y}";
+        font-size: 11px;
+        font-weight: 550;
+        color: #f4f2fb;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

@@ -1,0 +1,1779 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: oksyd 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/oksyd/oksyd/issues\n"
+"POT-Creation-Date: 2026-07-24 00:00+0800\n"
+"PO-Revision-Date: 2026-07-24 00:00+0800\n"
+"Last-Translator: oksyd contributors\n"
+"Language-Team: Simplified Chinese\n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+msgid "Open quick launcher"
+msgstr "打开快速面板"
+
+msgid "Quick launcher"
+msgstr "快速面板"
+
+msgid "Copy the verification code for {}"
+msgstr "复制 {} 的验证码"
+
+msgid "Delete {}"
+msgstr "删除 {}"
+
+msgid "Delete"
+msgstr "删除"
+
+msgid "oksyd passkeys"
+msgstr "oksyd 通行密钥"
+
+msgid "oksyd couldn't complete this request"
+msgstr "oksyd 无法完成此请求"
+
+msgid "Create a vault password"
+msgstr "创建保险库密码"
+
+msgid "Vault password"
+msgstr "保险库密码"
+
+msgid "At least 12 characters"
+msgstr "至少 12 个字符"
+
+msgid "Enter password"
+msgstr "输入密码"
+
+msgid "Create passkey vault password"
+msgstr "创建通行密钥保险库密码"
+
+msgid "Passkey vault password"
+msgstr "通行密钥保险库密码"
+
+msgid "Hide"
+msgstr "隐藏"
+
+msgid "Show"
+msgstr "显示"
+
+msgid "Confirm password"
+msgstr "确认密码"
+
+msgid "Enter the vault password again"
+msgstr "再次输入保险库密码"
+
+msgid "Confirm passkey vault password"
+msgstr "确认通行密钥保险库密码"
+
+msgid "Creating encrypted vault…"
+msgstr "正在创建加密保险库…"
+
+msgid "Unlocking securely…"
+msgstr "正在安全解锁…"
+
+msgid "Password must contain at least 12 characters."
+msgstr "密码至少需要 12 个字符。"
+
+msgid ""
+"Stored only on this device. oksyd doesn't save this password, and existing "
+"passkeys can't be recovered if it is forgotten."
+msgstr "仅保存在此设备。oksyd 不保存该密码，遗忘后无法恢复已有通行密钥。"
+
+msgid "The passwords don't match"
+msgstr "两次输入的密码不一致"
+
+msgid "Choose a passkey account"
+msgstr "选择要使用的通行密钥账户"
+
+msgid "Try another way"
+msgstr "尝试其他方式"
+
+msgid "Cancel"
+msgstr "取消"
+
+msgid "Use this account"
+msgstr "使用此账户"
+
+msgid "Creating…"
+msgstr "正在创建…"
+
+msgid "Unlocking…"
+msgstr "正在解锁…"
+
+msgid "Create and continue"
+msgstr "创建并继续"
+
+msgid "Unlock and continue"
+msgstr "解锁并继续"
+
+msgid "Building application index…"
+msgstr "正在建立应用索引…"
+
+msgid "Connecting…"
+msgstr "正在连接…"
+
+msgid "Checking…"
+msgstr "正在检查…"
+
+msgid "Workspace"
+msgstr "工作区"
+
+msgid "Applications"
+msgstr "应用"
+
+msgid "Search & history"
+msgstr "搜索与历史"
+
+msgid "Search applications"
+msgstr "搜索应用"
+
+msgid "Clear search"
+msgstr "清除搜索"
+
+msgid "Rebuild index"
+msgstr "重新索引"
+
+msgid "Application index is temporarily unavailable"
+msgstr "应用索引暂时不可用"
+
+msgid "Indexing applications"
+msgstr "正在索引应用"
+
+msgid "No matching applications"
+msgstr "没有匹配的应用"
+
+msgid "No applications found"
+msgstr "未发现应用"
+
+msgid "Add account"
+msgstr "添加账户"
+
+msgid "No TOTP accounts"
+msgstr "没有 TOTP 账户"
+
+msgid "Launch at login"
+msgstr "登录启动"
+
+msgid "System tray"
+msgstr "系统托盘"
+
+msgid "Firefox passkeys"
+msgstr "Firefox 通行密钥"
+
+msgid "Manage vault"
+msgstr "管理保险库"
+
+msgid "Create vault"
+msgstr "创建保险库"
+
+msgid "Reconfigure"
+msgstr "重新配置"
+
+msgid "Configure"
+msgstr "配置连接"
+
+msgid "Language"
+msgstr "语言"
+
+msgid "System"
+msgstr "跟随系统"
+
+msgid "Timeout"
+msgstr "超时时间"
+
+msgid "English"
+msgstr "English"
+
+msgid "Simplified Chinese"
+msgstr "简体中文"
+
+msgid "German"
+msgstr "德语"
+
+msgid "Quit"
+msgstr "退出"
+
+msgid "Passkey vault management"
+msgstr "通行密钥保险库管理"
+
+msgid "Change vault password"
+msgstr "更改保险库密码"
+
+msgid "Delete passkey"
+msgstr "删除通行密钥"
+
+msgid "Delete entire vault"
+msgstr "删除整个保险库"
+
+msgid "Passkey vault"
+msgstr "通行密钥保险库"
+
+msgid ""
+"The vault is stored only on this device. oksyd doesn't save or recover "
+"forgotten passwords. Deleting the vault may permanently invalidate its "
+"passkeys."
+msgstr "保险库仅保存在此设备。oksyd 不保存密码，也无法恢复遗忘的密码；删除保险库后，对应网站的通行密钥可能永久失效。"
+
+msgid "Unlock"
+msgstr "解锁"
+
+msgid "There are no passkeys in this vault"
+msgstr "保险库中还没有通行密钥"
+
+msgid "Local passkeys"
+msgstr "本机通行密钥"
+
+msgid "Change password"
+msgstr "更改密码"
+
+msgid "Delete vault"
+msgstr "删除保险库"
+
+msgid "Done"
+msgstr "完成"
+
+msgid "New vault password"
+msgstr "新保险库密码"
+
+msgid "New passkey vault password"
+msgstr "新通行密钥保险库密码"
+
+msgid "Confirm new password"
+msgstr "确认新密码"
+
+msgid "Enter the new password again"
+msgstr "再次输入新密码"
+
+msgid "Confirm new passkey vault password"
+msgstr "确认新通行密钥保险库密码"
+
+msgid "Re-encrypting vault…"
+msgstr "正在重新加密保险库…"
+
+msgid "The new password must contain at least 12 characters."
+msgstr "新密码至少需要 12 个字符。"
+
+msgid ""
+"The old password stops working immediately. Passkey contents don't change."
+msgstr "更改后旧密码立即失效，通行密钥内容不会改变。"
+
+msgid "Back"
+msgstr "返回"
+
+msgid "Saving…"
+msgstr "正在保存…"
+
+msgid "Delete “{}”?"
+msgstr "删除“{}”？"
+
+msgid ""
+"After deletion, this passkey may no longer work on the website. This action "
+"can't be undone."
+msgstr "删除后，该网站可能无法再通过这枚通行密钥登录。此操作无法撤销。"
+
+msgid "Delete permanently"
+msgstr "永久删除"
+
+msgid ""
+"This permanently deletes every local passkey. You may lose access to the "
+"associated websites, and oksyd can't recover the data."
+msgstr "这会永久删除本机全部通行密钥。对应网站可能无法再登录，且 oksyd 无法恢复这些数据。"
+
+msgid "Enter “DELETE VAULT” to confirm"
+msgstr "输入“删除保险库”以确认"
+
+msgid "DELETE VAULT"
+msgstr "删除保险库"
+
+msgid "Vault deletion confirmation text"
+msgstr "删除保险库确认文字"
+
+msgid "Deleting…"
+msgstr "正在删除…"
+
+msgid "Delete all"
+msgstr "删除全部"
+
+msgid "Add TOTP account"
+msgstr "添加 TOTP 账户"
+
+msgid "Issuer (optional)"
+msgstr "发行方（可选）"
+
+msgid "Issuer"
+msgstr "发行方"
+
+msgid "Account name"
+msgstr "账户名"
+
+msgid "Save"
+msgstr "保存"
+
+msgid "Delete TOTP account"
+msgstr "删除 TOTP 账户"
+
+msgid "The account and secret will be permanently deleted."
+msgstr "账户和密钥将被永久删除。"
+
+msgid "oksyd quick launcher"
+msgstr "oksyd 快速面板"
+
+msgid "Search, or type > to run a command"
+msgstr "搜索，或输入 > 执行命令"
+
+msgid "Search and run"
+msgstr "搜索与执行"
+
+msgid "Shell command"
+msgstr "Shell 命令"
+
+msgid "Add TOTP"
+msgstr "添加 TOTP"
+
+msgid "Running…"
+msgstr "执行中…"
+
+msgid "Shell output"
+msgstr "Shell 输出"
+
+msgid "Jump to latest output"
+msgstr "跳到最新输出"
+
+msgid "Stop"
+msgstr "终止"
+
+msgid "Loading"
+msgstr "正在加载"
+
+msgid "No results"
+msgstr "没有结果"
+
+msgid "Language changed"
+msgstr "语言已更改"
+
+msgid "Couldn't save the language preference"
+msgstr "无法保存语言偏好"
+
+msgid "Preferences were damaged. Safe defaults are in use."
+msgstr "偏好设置已损坏，当前正在使用安全默认值。"
+
+msgid "TOTP account metadata was damaged. A recovery copy was preserved."
+msgstr "TOTP 账户元数据已损坏，恢复副本已保留。"
+
+msgid "Ready"
+msgstr "已就绪"
+
+msgid "Background launch at login enabled"
+msgstr "已启用登录后后台启动"
+
+msgid "Background launch at login disabled"
+msgstr "已关闭登录后后台启动"
+
+msgid "Couldn't update the launch-at-login setting"
+msgstr "无法更新登录启动设置"
+
+msgid "Launch at login isn't supported on this platform"
+msgstr "当前平台暂不支持登录启动"
+
+msgid "Couldn't read the launch-at-login setting"
+msgstr "无法读取登录启动设置"
+
+msgid "Firefox native connection configured"
+msgstr "Firefox 本机连接已配置"
+
+msgid "Native connection setup failed"
+msgstr "本机连接配置失败"
+
+msgid "Native connection ready"
+msgstr "本机连接已就绪"
+
+msgid "oksyd-native is missing"
+msgstr "缺少 oksyd-native"
+
+msgid "Native connection isn't configured"
+msgstr "本机连接尚未配置"
+
+msgid "Connection check failed"
+msgstr "连接检查失败"
+
+msgid "Enter the vault password"
+msgstr "请输入保险库密码"
+
+msgid "Couldn't determine the vault location"
+msgstr "无法确定保险库位置"
+
+msgid "The vault password is incorrect or the vault is damaged"
+msgstr "保险库密码错误，或保险库数据已经损坏"
+
+msgid "The vault password must contain at least 12 characters"
+msgstr "保险库密码至少需要 12 个字符"
+
+msgid "Passkey vault created"
+msgstr "通行密钥保险库已创建"
+
+msgid "Couldn't create the vault"
+msgstr "无法创建保险库"
+
+msgid "The passkey identifier is invalid"
+msgstr "通行密钥标识无效"
+
+msgid "The vault session is locked. Unlock it again."
+msgstr "保险库会话已锁定，请重新解锁。"
+
+msgid "Passkey permanently deleted"
+msgstr "通行密钥已永久删除"
+
+msgid "The passkey to delete wasn't found"
+msgstr "未找到要删除的通行密钥"
+
+msgid "Couldn't save the vault"
+msgstr "无法保存保险库"
+
+msgid "The new password must contain at least 12 characters"
+msgstr "新密码至少需要 12 个字符"
+
+msgid "The new passwords don't match"
+msgstr "两次输入的新密码不一致"
+
+msgid "Passkey vault password changed"
+msgstr "通行密钥保险库密码已更改"
+
+msgid "Couldn't change the vault password"
+msgstr "无法更改保险库密码"
+
+msgid "Passkey vault permanently deleted"
+msgstr "通行密钥保险库已永久删除"
+
+msgid "Couldn't delete the vault"
+msgstr "无法删除保险库"
+
+msgid "Account name and secret are required"
+msgstr "账户名和密钥不能为空"
+
+msgid "Saving TOTP account securely…"
+msgstr "正在安全保存 TOTP 账户…"
+
+msgid "Added {}"
+msgstr "已添加 {}"
+
+msgid "Couldn't add the TOTP account"
+msgstr "无法添加 TOTP 账户"
+
+msgid "Couldn't update the TOTP account"
+msgstr "无法更新 TOTP 账户"
+
+msgid "Deleting TOTP account…"
+msgstr "正在删除 TOTP 账户…"
+
+msgid "TOTP account deleted"
+msgstr "TOTP 账户已删除"
+
+msgid "TOTP account doesn't exist"
+msgstr "TOTP 账户不存在"
+
+msgid "Couldn't delete the TOTP account"
+msgstr "无法删除 TOTP 账户"
+
+msgid "Scanning Ubuntu desktop applications…"
+msgstr "正在扫描 Ubuntu 桌面应用…"
+
+msgid "Scanning system applications…"
+msgstr "正在扫描系统应用…"
+
+msgid "Indexed {n} Ubuntu application"
+msgid_plural "Indexed {n} Ubuntu applications"
+msgstr[0] "已索引 {n} 个 Ubuntu 应用"
+
+msgid "Application indexing failed"
+msgstr "应用索引失败"
+
+msgid "{}-digit code · refreshes every {} seconds"
+msgstr "{} 位验证码 · 每 {} 秒更新"
+
+msgid "Starting {}…"
+msgstr "正在启动 {}…"
+
+msgid "Started {}"
+msgstr "已启动 {}"
+
+msgid "Couldn't start {}"
+msgstr "无法启动 {}"
+
+msgid "Couldn't create the application launch task"
+msgstr "无法创建应用启动任务"
+
+msgid "Enter a shell command"
+msgstr "输入要执行的 Shell 命令"
+
+msgid "$ {}\n\nRunning…"
+msgstr "$ {}\n\n正在执行…"
+
+msgid "Shell command running…"
+msgstr "Shell 命令执行中…"
+
+msgid "Process terminated by signal"
+msgstr "进程被信号终止"
+
+msgid "Exit code {}"
+msgstr "退出码 {}"
+
+msgid "The command produced no output."
+msgstr "命令没有产生输出。"
+
+msgid "[Earlier output was truncated]\n{}"
+msgstr "[较早的输出已截断]\n{}"
+
+msgid "[stderr]\n{}"
+msgstr "[标准错误]\n{}"
+
+msgid "$ {}\n\n{}\n\n[{}]"
+msgstr "$ {}\n\n{}\n\n[{}]"
+
+msgid "Command completed"
+msgstr "命令执行完成"
+
+msgid "Command failed"
+msgstr "命令执行失败"
+
+msgid "$ {}\n\nThe command couldn't be executed."
+msgstr "$ {}\n\n命令无法执行。"
+
+msgid "Couldn't execute the command"
+msgstr "无法执行命令"
+
+msgid "Reading system credentials and generating a code…"
+msgstr "正在读取系统凭据并生成验证码…"
+
+msgid "TOTP copied and will be cleared in {} seconds"
+msgstr "TOTP 已复制，将在 {} 秒后清理"
+
+msgid "TOTP copied"
+msgstr "TOTP 已复制"
+
+msgid "Couldn't generate or copy the TOTP"
+msgstr "无法生成或复制 TOTP"
+
+msgid "Connected"
+msgstr "已连接"
+
+msgid "Tray host unavailable"
+msgstr "托盘宿主不可用"
+
+msgid "Global shortcut unavailable"
+msgstr "全局快捷键不可用"
+
+msgid "{} ready"
+msgstr "{} 已就绪"
+
+msgid ""
+"Wayland global shortcut unavailable · Open the quick launcher from the main "
+"window"
+msgstr "Wayland 全局快捷键不可用 · 可从主界面打开快速面板"
+
+msgid "Choose an account"
+msgstr "请选择一个账户"
+
+msgid "Unnamed account"
+msgstr "未命名账户"
+
+msgid "The vault session expired. Try again."
+msgstr "保险库会话已失效，请重试。"
+
+msgid ""
+"There is no matching passkey for this website in oksyd. Cancel, or "
+"explicitly try another method offered by Firefox."
+msgstr "此网站在 oksyd 中没有可用的通行密钥。你可以取消，或主动尝试 Firefox 提供的其他验证方式。"
+
+msgid ""
+"No passkey vault has been created in oksyd. Create one in oksyd settings "
+"first, or explicitly try another method."
+msgstr "oksyd 尚未创建通行密钥保险库。请先在 oksyd 设置中创建保险库，或主动尝试其他验证方式。"
+
+msgid "Save passkey"
+msgstr "保存通行密钥"
+
+msgid "Use passkey"
+msgstr "使用通行密钥"
+
+msgid "Run a non-interactive command with the current user's permissions"
+msgstr "使用当前用户权限执行非交互式命令"
+
+msgid "APP"
+msgstr "应用"
+
+msgid "Press Enter to copy the current verification code"
+msgstr "按 Enter 复制当前动态验证码"
+
+msgid "Rebuild application index"
+msgstr "重建应用索引"
+
+msgid "SYSTEM"
+msgstr "系统"
+
+msgid "Capture an area"
+msgstr "截取区域"
+
+msgid "Capture the screen"
+msgstr "截取屏幕"
+
+msgid "Capture a window"
+msgstr "截取窗口"
+
+msgid "Preparing a private screen capture…"
+msgstr "正在准备隐私屏幕捕获…"
+
+msgid "Screenshot ready"
+msgstr "截图已就绪"
+
+msgid "Screenshot cancelled"
+msgstr "已取消截图"
+
+msgid "Couldn't capture the screen"
+msgstr "无法捕获屏幕"
+
+msgid "Finish the current operation before capturing"
+msgstr "请先完成当前操作，再开始截图"
+
+msgid "Copying image…"
+msgstr "正在复制图像…"
+
+msgid "Screenshot copied"
+msgstr "截图已复制"
+
+msgid "Couldn't copy the screenshot"
+msgstr "无法复制截图"
+
+msgid "Choosing where to save…"
+msgstr "正在选择保存位置…"
+
+msgid "Saved {}"
+msgstr "已保存 {}"
+
+msgid "Couldn't save the screenshot"
+msgstr "无法保存截图"
+
+msgid "Drag to crop, then copy or save"
+msgstr "拖动进行裁剪，然后复制或保存"
+
+msgid "Screenshot editor"
+msgstr "截图编辑器"
+
+msgid "Screenshot"
+msgstr "截图"
+
+msgid "Waiting for screen capture permission…"
+msgstr "正在等待屏幕截图授权…"
+
+msgid "Desktop integration is incomplete. Run the oksyd installer again."
+msgstr "桌面集成不完整，请重新运行 oksyd 安装程序。"
+
+msgid "Screen capture permission was denied"
+msgstr "屏幕截图权限已被拒绝"
+
+msgid "Screen capture isn't available on this desktop"
+msgstr "当前桌面环境不支持屏幕截图"
+
+msgid "Discard screenshot"
+msgstr "丢弃截图"
+
+msgid "Copy"
+msgstr "复制"
+
+msgid "Crop"
+msgstr "裁剪"
+
+msgid "Rectangle"
+msgstr "矩形"
+
+msgid "Arrow"
+msgstr "箭头"
+
+msgid "Highlight"
+msgstr "高亮"
+
+msgid "Blur"
+msgstr "模糊"
+
+msgid "Undo"
+msgstr "撤销"
+
+msgid "Redo"
+msgstr "重做"
+
+msgid "Click to place a numbered step"
+msgstr "单击放置步骤编号"
+
+msgid "Drag a box for text"
+msgstr "拖出文本框"
+
+msgid "Thin"
+msgstr "细"
+
+msgid "Medium"
+msgstr "中"
+
+msgid "Thick"
+msgstr "粗"
+
+msgid "Applying edit…"
+msgstr "正在应用编辑…"
+
+msgid "Drag to apply the selected tool"
+msgstr "拖动以应用所选工具"
+
+msgid "Save screenshot"
+msgstr "保存截图"
+
+msgid "PNG image"
+msgstr "PNG 图像"
+
+msgid "$ {}\n\nRunning…\n\n{}"
+msgstr "$ {}\n\n正在执行…\n\n{}"
+
+msgid "15 sec"
+msgstr "15 秒"
+
+msgid "30 sec"
+msgstr "30 秒"
+
+msgid "60 sec"
+msgstr "60 秒"
+
+msgid "Appearance"
+msgstr "外观"
+
+msgid "Clear history"
+msgstr "清空记录"
+
+msgid "Clear logs"
+msgstr "清空日志"
+
+msgid "Command cancelled"
+msgstr "命令已取消"
+
+msgid "Command shell"
+msgstr "命令 Shell"
+
+msgid "Command stopped after {} seconds"
+msgstr "命令已在 {} 秒后停止"
+
+msgid "Copy summary"
+msgstr "复制摘要"
+
+msgid "Couldn't clear usage history"
+msgstr "无法清空使用记录"
+
+msgid "Couldn't complete the diagnostic action"
+msgstr "无法完成诊断操作"
+
+msgid "Couldn't register that global shortcut"
+msgstr "无法注册该全局快捷键"
+
+msgid "Couldn't save the setting"
+msgstr "无法保存设置"
+
+msgid "Dark"
+msgstr "深色"
+
+msgid "Diagnostic logs cleared"
+msgstr "诊断日志已清空"
+
+msgid "Diagnostic logs opened"
+msgstr "诊断日志目录已打开"
+
+msgid "Diagnostic summary copied"
+msgstr "诊断摘要已复制"
+
+msgid "Diagnostics"
+msgstr "诊断"
+
+msgid "Edit TOTP account"
+msgstr "编辑 TOTP 账户"
+
+msgid "Leave the secret empty to keep the current one"
+msgstr "留空密钥即可保留当前密钥"
+
+msgid "Light"
+msgstr "浅色"
+
+msgid "Never"
+msgstr "永不"
+
+msgid "Open logs"
+msgstr "打开日志"
+
+msgid "Personalized ranking"
+msgstr "个性化排序"
+
+msgid "Setting saved"
+msgstr "设置已保存"
+
+msgid "Shell executable"
+msgstr "Shell 可执行文件"
+
+msgid "Shell output copied"
+msgstr "Shell 输出已复制"
+
+msgid "Couldn't copy the shell output"
+msgstr "无法复制 Shell 输出"
+
+msgid "Updated {}"
+msgstr "已更新 {}"
+
+msgid "Usage history cleared"
+msgstr "使用记录已清空"
+
+msgid "Use the login shell"
+msgstr "使用登录 Shell"
+
+msgid "Algorithm"
+msgstr "算法"
+
+msgid "Application index"
+msgstr "应用索引"
+
+msgid "Code length"
+msgstr "验证码位数"
+
+msgid "Manage TOTP accounts"
+msgstr "管理 TOTP 账户"
+
+msgid "New secret or otpauth URI (optional)"
+msgstr "新密钥或 otpauth URI（可选）"
+
+msgid "Open settings"
+msgstr "打开设置"
+
+msgid "Pixelate"
+msgstr "像素化"
+
+msgid "Quit oksyd"
+msgstr "退出 oksyd"
+
+msgid "Refresh"
+msgstr "刷新"
+
+msgid "Refreshing applications…"
+msgstr "正在刷新应用…"
+
+msgid "Secret or otpauth URI"
+msgstr "密钥或 otpauth URI"
+
+msgid "Version {}"
+msgstr "版本 {}"
+
+msgid "{n} indexed application"
+msgid_plural "{n} indexed applications"
+msgstr[0] "已索引 {n} 个应用"
+
+msgid "Period"
+msgstr "周期"
+
+msgid "Annotation text"
+msgstr "标注文字"
+
+msgid "Backup password"
+msgstr "备份密码"
+
+msgid "CALC"
+msgstr "计算"
+
+msgid "CLIP"
+msgstr "剪贴板"
+
+msgid "Capture in 3 seconds"
+msgstr "3 秒后截图"
+
+msgid "Choose folders to search"
+msgstr "选择要搜索的文件夹"
+
+msgid "Choose"
+msgstr "选择"
+
+msgid "Clear"
+msgstr "清空"
+
+msgid "Clipboard history cleared"
+msgstr "剪贴板历史已清空"
+
+msgid "Clipboard history"
+msgstr "剪贴板历史"
+
+msgid "Confirm backup password"
+msgstr "确认备份密码"
+
+msgid "Copied"
+msgstr "已复制"
+
+msgid "Copy recognized text"
+msgstr "复制识别文字"
+
+msgid "Couldn't complete the encrypted backup"
+msgstr "无法完成加密备份"
+
+msgid "Couldn't copy the QR code content"
+msgstr "无法复制二维码内容"
+
+msgid "Couldn't copy the result"
+msgstr "无法复制结果"
+
+msgid "Couldn't open the folder chooser"
+msgstr "无法打开文件夹选择器"
+
+msgid "Couldn't open the location"
+msgstr "无法打开所在位置"
+
+msgid "Couldn't update favorites"
+msgstr "无法更新收藏"
+
+msgid "Enter the backup password again"
+msgstr "再次输入备份密码"
+
+msgid "Export encrypted TOTP backup"
+msgstr "导出加密 TOTP 备份"
+
+msgid "Export encrypted backup"
+msgstr "导出加密备份"
+
+msgid "Export"
+msgstr "导出"
+
+msgid "Exported {n} TOTP account"
+msgid_plural "Exported {n} TOTP accounts"
+msgstr[0] "已导出 {n} 个 TOTP 账户"
+
+msgid "FILE"
+msgstr "文件"
+
+msgid "FOLDER"
+msgstr "文件夹"
+
+msgid "Favorites updated"
+msgstr "收藏已更新"
+
+msgid "File search"
+msgstr "文件搜索"
+
+msgid "Image"
+msgstr "图像"
+
+msgid "Import encrypted TOTP backup"
+msgstr "导入加密 TOTP 备份"
+
+msgid "Import encrypted backup"
+msgstr "导入加密备份"
+
+msgid "Import"
+msgstr "导入"
+
+msgid "Imported {} · skipped {} duplicates"
+msgstr "已导入 {} 个 · 跳过 {} 个重复账户"
+
+msgid "Index folders"
+msgstr "索引文件夹"
+
+msgid "Keep in memory"
+msgstr "保留在内存中"
+
+msgid "Location opened"
+msgstr "已打开所在位置"
+
+msgid "Never used"
+msgstr "从未使用"
+
+msgid "No QR code found in the selection"
+msgstr "选区中未发现二维码"
+
+msgid "No folders"
+msgstr "未选择文件夹"
+
+msgid "Numbered step"
+msgstr "步骤编号"
+
+msgid "Passkey vault locked after inactivity"
+msgstr "通行密钥保险库已因闲置而锁定"
+
+msgid "Passwords don't match."
+msgstr "两次输入的密码不一致。"
+
+msgid "Pin {}"
+msgstr "固定 {}"
+
+msgid "Press Enter to copy the result"
+msgstr "按 Enter 复制结果"
+
+msgid "QR code content copied"
+msgstr "二维码内容已复制"
+
+msgid "Recognized text copied"
+msgstr "识别出的文字已复制"
+
+msgid "Recognizing text locally…"
+msgstr "正在本机识别文字…"
+
+msgid "Scan QR code"
+msgstr "扫描二维码"
+
+msgid "Scanning QR code locally…"
+msgstr "正在本机扫描二维码…"
+
+msgid "Show application location"
+msgstr "显示应用所在位置"
+
+msgid "Show file location"
+msgstr "显示文件所在位置"
+
+msgid "Stop keeping in memory"
+msgstr "不再保留在内存中"
+
+msgid "Text recognition is unavailable or found no text"
+msgstr "文字识别不可用，或未识别到文字"
+
+msgid "Text"
+msgstr "文字"
+
+msgid "Some files couldn't be indexed"
+msgstr "部分文件无法索引"
+
+msgid "File index limit reached"
+msgstr "已达到文件索引上限"
+
+msgid "Those folders can't be indexed"
+msgstr "无法索引这些文件夹"
+
+msgid "Unpin {}"
+msgstr "取消固定 {}"
+
+msgid "Working…"
+msgstr "正在处理…"
+
+msgid "oksyd encrypted TOTP backup"
+msgstr "oksyd 加密 TOTP 备份"
+
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} 个文件夹"
+
+msgid "Alias"
+msgstr "别名"
+
+msgid "Application alias"
+msgstr "应用别名"
+
+msgid "Application details"
+msgstr "应用详情"
+
+msgid "Application details for {}"
+msgstr "{} 的应用详情"
+
+msgid "Application entry doesn't configure an icon"
+msgstr "应用入口未配置图标"
+
+msgid "Application icon resolved"
+msgstr "已解析应用图标"
+
+msgid "Application preferences saved"
+msgstr "已保存应用偏好"
+
+msgid "Application search keywords"
+msgstr "应用搜索关键词"
+
+msgid "Arrange"
+msgstr "排序"
+
+msgid "Comma-separated keywords"
+msgstr "用逗号分隔关键词"
+
+msgid "Configured icon couldn't be resolved"
+msgstr "无法解析已配置的图标"
+
+msgid "Couldn't save the application preferences"
+msgstr "无法保存应用偏好"
+
+msgid "Couldn't update the TOTP order"
+msgstr "无法更新 TOTP 顺序"
+
+msgid "Delete selected ({})"
+msgstr "删除所选（{}）"
+
+msgid "Delete selected TOTP accounts"
+msgstr "删除所选 TOTP 账户"
+
+msgid "Delete {n} selected account?"
+msgid_plural "Delete {n} selected accounts?"
+msgstr[0] "删除所选的 {n} 个账户？"
+
+msgid "Deleted {n} TOTP account"
+msgid_plural "Deleted {n} TOTP accounts"
+msgstr[0] "已删除 {n} 个 TOTP 账户"
+
+msgid "Deselect {}"
+msgstr "取消选择 {}"
+
+msgid "Earlier today"
+msgstr "今天早些时候"
+
+msgid "Flatpak"
+msgstr "Flatpak"
+
+msgid "Hidden"
+msgstr "已隐藏"
+
+msgid "Just now"
+msgstr "刚刚"
+
+msgid "Lavender"
+msgstr "淡紫色"
+
+msgid "Modified earlier"
+msgstr "更早修改"
+
+msgid "Modified today"
+msgstr "今天修改"
+
+msgid "Modified yesterday"
+msgstr "昨天修改"
+
+msgid "Move {} down"
+msgstr "下移 {}"
+
+msgid "Move {} up"
+msgstr "上移 {}"
+
+msgid "No passkeys match"
+msgstr "没有匹配的通行密钥"
+
+msgid "Older"
+msgstr "更早"
+
+msgid "Other"
+msgstr "其他"
+
+msgid "Red"
+msgstr "红色"
+
+msgid "Review TOTP import"
+msgstr "检查 TOTP 导入"
+
+msgid "Search TOTP accounts"
+msgstr "搜索 TOTP 账户"
+
+msgid "Search accounts"
+msgstr "搜索账户"
+
+msgid "Search keywords"
+msgstr "搜索关键词"
+
+msgid "Search passkeys"
+msgstr "搜索通行密钥"
+
+msgid "Select {}"
+msgstr "选择 {}"
+
+msgid "Show entry"
+msgstr "显示入口"
+
+msgid "Snap"
+msgstr "Snap"
+
+msgid "Their local secrets will also be deleted."
+msgstr "对应的本机密钥也会被删除。"
+
+msgid "Yellow"
+msgstr "黄色"
+
+msgid "{n} account in backup"
+msgid_plural "{n} accounts in backup"
+msgstr[0] "备份中有 {n} 个账户"
+
+msgid "{n} duplicate will be skipped"
+msgid_plural "{n} duplicates will be skipped"
+msgstr[0] "将跳过 {n} 个重复账户"
+msgid "All referenced local paths are available"
+msgstr "引用的本机路径均可用"
+
+msgid "Choose another action"
+msgstr "选择其他操作"
+
+msgid "Clear preferred action"
+msgstr "清除首选操作"
+
+msgid "Close keyboard shortcuts"
+msgstr "关闭键盘快捷键"
+
+msgid "Configuration exported"
+msgstr "配置已导出"
+
+msgid "Configuration imported"
+msgstr "配置已导入"
+
+msgid "Configuration"
+msgstr "配置"
+
+msgid "Copy selection"
+msgstr "复制选区"
+
+msgid "Couldn't complete the configuration transfer"
+msgstr "无法完成配置迁移"
+
+msgid "Couldn't complete the encrypted passkey backup"
+msgstr "无法完成加密通行密钥备份"
+
+msgid "Couldn't open the backup. Check its password and integrity."
+msgstr "无法打开备份，请检查密码和文件完整性。"
+
+msgid "Customized apps"
+msgstr "自定义应用"
+
+msgid "Delete annotation"
+msgstr "删除标注"
+
+msgid "Encrypted passkey backup password"
+msgstr "加密通行密钥备份密码"
+
+msgid "Enter the backup password"
+msgstr "输入备份密码"
+
+msgid "Export encrypted passkey backup"
+msgstr "导出加密通行密钥备份"
+
+msgid "Export oksyd configuration"
+msgstr "导出 oksyd 配置"
+
+msgid "Exported {n} passkey"
+msgid_plural "Exported {n} passkeys"
+msgstr[0] "已导出 {n} 个通行密钥"
+
+msgid "Favorites"
+msgstr "收藏"
+
+msgid "Focus search"
+msgstr "聚焦搜索"
+
+msgid "Import configuration"
+msgstr "导入配置"
+
+msgid "Import encrypted passkey backup"
+msgstr "导入加密通行密钥备份"
+
+msgid "Import oksyd configuration"
+msgstr "导入 oksyd 配置"
+
+msgid "Imported {n} passkey"
+msgid_plural "Imported {n} passkeys"
+msgstr[0] "已导入 {n} 个通行密钥"
+
+msgid "Importing…"
+msgstr "正在导入…"
+
+msgid "Keyboard shortcuts"
+msgstr "键盘快捷键"
+
+msgid "Local paths"
+msgstr "本机路径"
+
+msgid "Move through results"
+msgstr "切换结果"
+
+msgid "Open encrypted backup"
+msgstr "打开加密备份"
+
+msgid "Opening encrypted backup…"
+msgstr "正在打开加密备份…"
+
+msgid "Pan canvas"
+msgstr "平移画布"
+
+msgid "Passkeys"
+msgstr "通行密钥"
+
+msgid "Pin or unpin result"
+msgstr "固定或取消固定结果"
+
+msgid "Prefer {} first"
+msgstr "优先显示“{}”"
+
+msgid "Quick launcher actions"
+msgstr "快速面板操作"
+
+msgid "Replace passkey vault"
+msgstr "替换通行密钥保险库"
+
+msgid "Replace vault"
+msgstr "替换保险库"
+
+msgid "Select whole image"
+msgstr "选择整张图片"
+
+msgid "Reset zoom"
+msgstr "重置缩放"
+
+msgid "Review"
+msgstr "检查"
+
+msgid "Run first alternate action"
+msgstr "执行首个备选操作"
+
+msgid "Run selected result"
+msgstr "执行所选结果"
+
+msgid "Save & copy"
+msgstr "保存并复制"
+
+msgid "Save selection"
+msgstr "保存选区"
+
+msgid "Search this page"
+msgstr "搜索当前页面"
+
+msgid "Select an annotation to edit"
+msgstr "选择要编辑的标注"
+
+msgid "Select"
+msgstr "选择"
+
+msgid "Show {} in quick launcher"
+msgstr "在快速面板中显示“{}”"
+
+msgid "Sites"
+msgstr "站点"
+
+msgid "Switch pages"
+msgstr "切换页面"
+
+msgid "This isn't a valid oksyd configuration backup"
+msgstr "这不是有效的 oksyd 配置备份"
+
+msgid "All referenced local paths are available"
+msgstr "引用的本机路径均可用"
+
+msgid ""
+"Importing replaces the current vault. Export it first if you may need to "
+"restore it."
+msgstr "导入会替换当前保险库。如需保留恢复能力，请先导出当前保险库。"
+
+msgid "Undo or redo"
+msgstr "撤销或重做"
+
+msgid "Zoom in"
+msgstr "放大"
+
+msgid "Zoom out"
+msgstr "缩小"
+
+msgid "Zoom"
+msgstr "缩放"
+
+msgid "Couldn't apply this edit"
+msgstr "无法应用此编辑"
+
+msgid "Enter annotation text"
+msgstr "请输入标注文字"
+
+msgid "Brush"
+msgstr "画笔"
+
+msgid "oksyd configuration backup"
+msgstr "oksyd 配置备份"
+
+msgid "oksyd encrypted passkey backup"
+msgstr "oksyd 加密通行密钥备份"
+
+msgid "{n} local path isn't available on this device"
+msgid_plural "{n} local paths aren't available on this device"
+msgstr[0] "此设备上有 {n} 个本机路径不可用"
+
+msgid "Change"
+msgstr "更改"
+
+msgid "Clipboard item removed"
+msgstr "已移除剪贴板记录"
+
+msgid "Configure file search"
+msgstr "配置文件搜索"
+
+msgid "Copy path"
+msgstr "复制路径"
+
+msgid "Couldn't open the image"
+msgstr "无法打开图片"
+
+msgid "Edit clipboard image"
+msgstr "编辑剪贴板图片"
+
+msgid "Edit image"
+msgstr "编辑图片"
+
+msgid "File index needs attention"
+msgstr "文件索引需要处理"
+
+msgid "No valid TOTP QR code was found"
+msgstr "未找到有效的 TOTP 二维码"
+
+msgid "Open TOTP QR code image"
+msgstr "打开 TOTP 二维码图片"
+
+msgid "Open TOTP QR code"
+msgstr "打开 TOTP 二维码"
+
+msgid "Open image editor"
+msgstr "打开图片编辑器"
+
+msgid "Open image"
+msgstr "打开图片"
+
+msgid "Open"
+msgstr "打开"
+
+msgid "Opening image…"
+msgstr "正在打开图片…"
+
+msgid "PNG or JPEG image"
+msgstr "PNG 或 JPEG 图片"
+
+msgid "Press a shortcut with Ctrl, Alt, or Super"
+msgstr "请按下包含 Ctrl、Alt 或 Super 的快捷键"
+
+msgid "Press shortcut"
+msgstr "按下快捷键"
+
+msgid "Read TOTP QR code from clipboard"
+msgstr "读取剪贴板中的 TOTP 二维码"
+
+msgid "Read code"
+msgstr "读取"
+
+msgid "Remove from history"
+msgstr "从历史记录移除"
+
+msgid "TOTP details imported"
+msgstr "已导入 TOTP 信息"
+
+msgid "Close actions"
+msgstr "关闭操作菜单"
+
+msgid "More actions for {}"
+msgstr "{} 的更多操作"
+
+msgid "Next action"
+msgstr "下一个操作"
+
+msgid "Previous action"
+msgstr "上一个操作"
+
+msgid "TOTP parameters"
+msgstr "TOTP 参数"
+
+msgid "{n} digit"
+msgid_plural "{n} digits"
+msgstr[0] "{n} 位"
+
+msgid "Hide TOTP parameters"
+msgstr "收起 TOTP 参数"
+
+msgid "Change TOTP parameters"
+msgstr "修改 TOTP 参数"
+
+msgid "Interval"
+msgstr "周期"
+
+msgid "Dismiss error message"
+msgstr "关闭错误消息"
+
+msgid "Unpin"
+msgstr "取消固定"
+
+msgid "Pin"
+msgstr "固定"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Search clipboard"
+msgstr "搜索剪贴板"
+
+msgid "Clear unpinned items?"
+msgstr "清除未固定的记录？"
+
+msgid "Clipboard history is off"
+msgstr "剪贴板历史已关闭"
+
+msgid "No matches"
+msgstr "没有匹配的记录"
+
+msgid "Clipboard is empty"
+msgstr "暂无剪贴板记录"
+
+msgid "Text and images stay in memory until you quit."
+msgstr "文字和图片仅保存在内存中，退出后清空。"
+
+msgid "Enable history"
+msgstr "开启历史"
+
+msgid "Preview"
+msgstr "预览"
+
+msgid "Paste"
+msgstr "粘贴"
+
+msgid "Clipboard"
+msgstr "剪贴板"
+
+msgid "Verification codes"
+msgstr "验证码"
+
+msgid "Remove from favorites"
+msgstr "取消收藏"
+
+msgid "Add to favorites"
+msgstr "添加到收藏"
+
+msgid "Open application"
+msgstr "打开应用"
+
+msgid "Show in quick launcher"
+msgstr "在快速面板中显示"
+
+msgid "All applications"
+msgstr "全部应用"
+
+msgid "Other applications"
+msgstr "其他应用"
+
+msgid "Couldn't show the verification code"
+msgstr "无法显示验证码"
+
+msgid "Hide code"
+msgstr "隐藏验证码"
+
+msgid "Show code"
+msgstr "显示验证码"
+
+msgid "Edit"
+msgstr "编辑"
+
+msgid "Codes"
+msgstr "验证码"
+
+msgid "Search sites or accounts"
+msgstr "搜索站点或账户"
+
+msgid "Lock"
+msgstr "锁定"
+
+msgid "Site and account"
+msgstr "站点与账户"
+
+msgid "Last used"
+msgstr "最近使用"
+
+msgid "Created"
+msgstr "创建日期"
+
+msgid "Browser settings"
+msgstr "浏览器设置"
+
+msgid "Link"
+msgstr "链接"
+
+msgid "Command"
+msgstr "命令"
+
+msgid "Pinned"
+msgstr "已固定"
+
+msgid "Recent"
+msgstr "最近"
+
+msgid "Clear unpinned"
+msgstr "清除未固定项"
+
+msgid "Confirm"
+msgstr "确认"
+
+msgid "General"
+msgstr "通用"
+
+msgid "Search"
+msgstr "搜索与索引"
+
+msgid "Commands"
+msgstr "命令"
+
+msgid "Browser"
+msgstr "浏览器集成"
+
+msgid "Data"
+msgstr "数据与备份"
+
+msgid "About"
+msgstr "关于"
+
+msgid "Appearance & language"
+msgstr "外观与语言"
+
+msgid "Startup & window"
+msgstr "启动与窗口"
+
+msgid "Global shortcuts"
+msgstr "全局快捷键"
+
+msgid "Clear all history"
+msgstr "清除全部历史"
+
+msgid "Includes pinned items"
+msgstr "包括已固定的记录"
+
+msgid "Clear copied codes after"
+msgstr "复制验证码后自动清除"
+
+msgid "Browser integration"
+msgstr "浏览器集成"
+
+msgid "Configuration backup"
+msgstr "配置备份"
+
+msgid "History"
+msgstr "历史记录"
+
+msgid "Application logs"
+msgstr "应用日志"
+
+msgid "Run"
+msgstr "运行"
+
+msgid "Add"
+msgstr "添加"
+
+msgid "More actions"
+msgstr "更多操作"
+
+msgid "More tools"
+msgstr "更多工具"
+
+msgid "System application"
+msgstr "系统应用"
+
+msgid "User application"
+msgstr "用户应用"
+
+msgid "Application menu"
+msgstr "主菜单"
+
+msgid "Preferences"
+msgstr "偏好设置"
+
+msgid "Shortcuts"
+msgstr "快捷键"
+
+msgid "Minimize"
+msgstr "最小化"
+
+msgid "Restore"
+msgstr "还原"
+
+msgid "Maximize"
+msgstr "最大化"
+
+msgid "{} s"
+msgstr "{} 秒"
+
+msgid "Copy code"
+msgstr "复制验证码"
+
+msgid "Edit application"
+msgstr "编辑应用"
+
+msgid "Ctrl F"
+msgstr "Ctrl F"
+
+msgid "Shift F10"
+msgstr "Shift F10"
+
+msgid "Filter"
+msgstr "筛选"
+
+msgid "All"
+msgstr "全部"
+
+msgid "Copy image"
+msgstr "复制图片"
+
+msgid "Unlock passkeys"
+msgstr "解锁通行密钥"
+
+msgid "Passwords do not match."
+msgstr "两次输入的密码不一致。"
+
+msgid "Dismiss"
+msgstr "关闭"
+
+msgid "Update available"
+msgstr "有新版本"
+
+msgid "Software updates"
+msgstr "软件更新"
+
+msgid "Version {} available"
+msgstr "发现新版本 {}"
+
+msgid "You're up to date"
+msgstr "已是最新版本"
+
+msgid "No public release found"
+msgstr "未找到公开发布的版本"
+
+msgid "Couldn't check for updates"
+msgstr "无法检查更新"
+
+msgid "Downloading… {}%"
+msgstr "正在下载… {}%"
+
+msgid "Opening…"
+msgstr "正在打开…"
+
+msgid "Download or verification failed"
+msgstr "下载或校验失败"
+
+msgid "Couldn't open the update"
+msgstr "无法打开更新"
+
+msgid "Restart oksyd after installation"
+msgstr "安装完成后请重启 oksyd"
+
+msgid "View release"
+msgstr "查看版本"
+
+msgid "Download update"
+msgstr "下载更新"
+
+msgid "Check for updates"
+msgstr "检查更新"
+
+msgid "HTTP proxy for updates"
+msgstr "更新 HTTP 代理"
+
+msgid "Use host:port without credentials"
+msgstr "请填写主机:端口，不含账号密码"
+
+msgid "Use environment settings"
+msgstr "使用环境变量设置"
+
+msgid "Clear proxy"
+msgstr "清除代理"
+
+msgid "Check for updates automatically"
+msgstr "自动检查更新"
+
+msgid "Go to page by position"
+msgstr "按位置切换页面"
+
+msgid "This shortcut is already in use by oksyd"
+msgstr "oksyd 已使用此快捷键"
+
+msgid "Change shortcut for {}"
+msgstr "更改“{}”的快捷键"
+
+msgid "Manage accounts"
+msgstr "管理账户"

@@ -1,0 +1,331 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { ApplicationItem } from "../models.slint";
+import { AppIcon, CollectionRow, FavoriteButton, OksydButton } from "../components/core.slint";
+
+export component ApplicationTile inherits Rectangle {
+    in property <ApplicationItem> item;
+    in property <bool> selected;
+    in property <bool> enabled;
+    in property <bool> compact;
+    callback activated();
+    callback more();
+
+    accessible-id: "application-" + root.item.id;
+    accessible-role: list-item;
+    accessible-label: root.item.title;
+    accessible-description: root.item.hidden ? @tr("Hidden") : root.item.subtitle;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if root.enabled { root.activated(); } }
+    border-radius: 14px;
+    border-width: root.selected ? 1px : 0px;
+    border-color: OksydTheme.selection-border;
+    background: root.selected ? OksydTheme.primary-container
+        : touch.pressed ? OksydTheme.surface-container-highest
+        : touch.has-hover ? OksydTheme.surface-container : transparent;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        enabled: root.enabled;
+        clicked => { root.activated(); }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down && event.button == PointerEventButton.right {
+                root.more();
+            }
+        }
+        AppIcon {
+            y: root.compact ? 10px : 12px;
+            size: root.compact ? 52px : 62px;
+            icon: root.item.icon; bitmap: root.item.bitmap-icon;
+            glyph: root.item.glyph;
+            opacity: root.item.hidden ? 0.55 : 1;
+        }
+        title := Text {
+            y: root.compact ? 66px : 78px;
+            width: parent.width - 10px;
+            height: 24px;
+            text: root.item.title;
+            font-size: 14.5px;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.item.hidden: Image {
+            x: 7px;
+            y: 7px;
+            width: 16px;
+            height: 16px;
+            colorize: OksydTheme.muted;
+            source: @image-url("../../assets/icons/hide.svg");
+        }
+        if title.preferred-width > title.width: Tooltip { text: @markdown("\{root.item.title}"); }
+        OksydButton {
+            x: parent.width - 30px;
+            y: 1px;
+            width: 30px;
+            height: 30px;
+            visible: root.selected || touch.has-hover || self.engaged;
+            accessible-id: (root.item.hidden ? "application-details-" : "application-more-") + root.item.id;
+            accessible-name: root.item.hidden ? @tr("Application details for {}", root.item.title)
+                : @tr("More actions for {}", root.item.title);
+            icon: root.item.hidden ? @image-url("../../assets/icons/edit.svg") : @image-url("../../assets/icons/more.svg");
+            accented: root.selected;
+            textual: true;
+            compact: true;
+            tab-focusable: false;
+            enabled: root.enabled;
+            clicked => { if root.item.hidden { root.activated(); } else { root.more(); } }
+        }
+    }
+}
+
+export component ApplicationResult inherits CollectionRow {
+    in property <ApplicationItem> item;
+    callback favorite-toggled();
+
+    accessible-id: "application-" + root.item.id;
+    accessible-label: root.item.title;
+    accessible-description: root.item.subtitle;
+    HorizontalLayout {
+        cross-axis-alignment: center;
+        padding-left: 14px;
+        padding-right: 12px;
+        spacing: 14px;
+        AppIcon { size: 38px; icon: root.item.icon; bitmap: root.item.bitmap-icon; glyph: root.item.glyph; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.item.title;
+                color: root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+                font-size: 16px;
+                font-weight: 600;
+                overflow: elide;
+            }
+            if root.item.subtitle != "" || root.item.hidden: Text {
+                text: root.item.hidden ? @tr("Hidden") : root.item.subtitle;
+                color: OksydTheme.muted;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+        FavoriteButton {
+            favorite: root.item.favorite;
+            textual: true;
+            enabled: root.enabled;
+            tab-focusable: false;
+            clicked => { root.favorite-toggled(); }
+        }
+    }
+}
+
+component ActionOption inherits OksydButton {
+    in property <image> symbol;
+    in property <bool> highlighted;
+    in property <bool> default-action;
+    min-width: 0px;
+    max-width: 1000px;
+    horizontal-stretch: 1;
+    height: 40px;
+    textual: true;
+    background: root.engaged ? OksydTheme.surface-container-high
+        : root.highlighted ? OksydTheme.surface-container : transparent;
+
+    Image {
+        x: 13px;
+        width: 18px;
+        height: 18px;
+        source: root.symbol;
+        colorize: OksydTheme.on-surface-variant;
+    }
+    label := Text {
+        x: 43px;
+        width: parent.width - (root.default-action ? 83px : 56px);
+        text: root.accessible-name;
+        color: OksydTheme.on-surface;
+        font-size: 14px;
+        font-weight: 500;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if root.default-action: Image {
+        x: parent.width - 31px;
+        width: 18px;
+        height: 18px;
+        source: @image-url("../../assets/icons/enter.svg");
+        colorize: OksydTheme.muted;
+    }
+    if label.preferred-width > label.width: Tooltip { text: @markdown("\{root.accessible-name}"); }
+}
+
+export component LaunchOptions inherits Rectangle {
+    in property <ApplicationItem> item;
+    in property <bool> enabled;
+    in property <bool> compact;
+    callback activate();
+    callback run(string);
+
+    Rectangle { x: 0px; width: 1px; background: OksydTheme.divider; }
+    AppIcon {
+        y: root.compact ? 8px : 20px;
+        size: 66px;
+        icon: root.item.icon; bitmap: root.item.bitmap-icon;
+        glyph: root.item.glyph;
+    }
+    Text {
+        y: root.compact ? 85px : 98px;
+        height: 30px;
+        width: parent.width - 48px;
+        font-size: 19px;
+        font-weight: 650;
+        text: root.item.title;
+        color: OksydTheme.on-surface;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    options := ScrollView {
+        y: root.compact ? 130px : 156px;
+        height: parent.height - self.y;
+        content-height: choices.preferred-height;
+        content-width: self.visible-width;
+        choices := VerticalLayout {
+            width: parent.width;
+            height: self.preferred-height;
+            padding: 8px;
+            padding-left: root.compact ? 24px : 39px;
+            padding-right: root.compact ? 26px : 40px;
+            spacing: root.compact ? 6px : 13px;
+            ActionOption {
+                accessible-name: root.item.hidden ? @tr("Edit application") : @tr("Open");
+                accessible-id: "application-open";
+                symbol: root.item.hidden ? @image-url("../../assets/icons/edit.svg") : @image-url("../../assets/icons/launch.svg");
+                default-action: true;
+                highlighted: true;
+                enabled: root.enabled;
+                clicked => { root.activate(); }
+            }
+            for action[i] in root.item.launch-actions: ActionOption {
+                visible: !root.item.hidden;
+                accessible-name: action.label;
+                accessible-id: "application-action-" + action.id;
+                symbol: @image-url("../../assets/icons/open.svg");
+                enabled: root.enabled && !root.item.hidden;
+                clicked => { root.run(action.id); }
+                changed focused => {
+                    if self.focused {
+                        options.content-y = clamp(options.content-y,
+                            4px - self.y, options.visible-height - self.y - self.height - 4px);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// One popup per workspace, anchored to the selected tile or result. Keep
+// the item snapshot stable even when an index refresh reorders the grid.
+export component ApplicationMenu inherits Rectangle {
+    in property <bool> enabled;
+    private property <ApplicationItem> target;
+    private property <int> launch-count: root.target.hidden ? 0 : 1 + root.target.launch-actions.length;
+    private property <int> count: root.launch-count + 2;
+    private property <int> cursor;
+    private property <length> anchor-x;
+    private property <length> anchor-y;
+    private property <length> offset;
+    private property <length> separator: root.launch-count > 0 ? 10px : 0px;
+    private property <length> content-size: root.count * 36px + root.separator;
+    private property <length> viewport-size: min(root.content-size, root.height - 28px);
+    callback launch(string);
+    callback run(string, string);
+    callback toggle-favorite(string);
+    callback edit(ApplicationItem);
+
+    public function show(item: ApplicationItem, x: length, y: length) {
+        if !root.enabled || item.id == "" { return; }
+        root.target = item;
+        root.anchor-x = x;
+        root.anchor-y = y;
+        root.cursor = 0;
+        root.offset = 0px;
+        popup.show();
+    }
+
+    function choose(index: int) {
+        popup.close();
+        if !root.enabled { return; }
+        if index == root.launch-count + 1 { root.edit(root.target); }
+        else if index == root.launch-count { root.toggle-favorite(root.target.id); }
+        else if index == 0 { root.launch(root.target.id); }
+        else { root.run(root.target.id, root.target.launch-actions[index - 1].id); }
+    }
+
+    pure function row-top(index: int) -> length {
+        return index * 36px + (index >= root.launch-count ? root.separator : 0px);
+    }
+
+    popup := PopupWindow {
+        width: 288px;
+        height: root.viewport-size + 12px;
+        x: clamp(root.anchor-x, 8px, root.width - self.width - 8px);
+        y: clamp(root.anchor-y, 8px, root.height - self.height - 8px);
+        close-policy: close-on-click-outside;
+        forward-focus: keys;
+
+        keys := FocusScope {
+            key-pressed(event) => {
+                if event.text == Key.Escape || event.text == Key.Tab {
+                    popup.close();
+                } else if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    root.cursor = mod(root.cursor + (event.text == Key.UpArrow ? root.count - 1 : 1), root.count);
+                    let top = root.row-top(root.cursor);
+                    root.offset = clamp(root.offset, -top, root.viewport-size - top - 36px);
+                } else if event.text == "\n" || event.text == " " {
+                    root.choose(root.cursor);
+                }
+                return accept;
+            }
+
+            Rectangle {
+                background: OksydTheme.surface;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: OksydTheme.outline-variant;
+                ScrollView {
+                    width: parent.width - 12px;
+                    height: root.viewport-size;
+                    content-y <=> root.offset;
+                    content-height: root.content-size;
+                    content-width: self.visible-width;
+                    if root.separator > 0px: Rectangle {
+                        y: root.launch-count * 36px + 5px;
+                        width: parent.width - 16px;
+                        height: 1px;
+                        background: OksydTheme.divider;
+                    }
+                    for i in root.count: ActionOption {
+                        y: root.row-top(i);
+                        width: parent.width;
+                        height: 36px;
+                        accessible-name: i == root.launch-count + 1 ? @tr("Edit application")
+                            : i == root.launch-count ? (root.target.favorite ? @tr("Remove from favorites") : @tr("Add to favorites"))
+                            : i == 0 ? @tr("Open") : root.target.launch-actions[i - 1].label;
+                        symbol: i == root.launch-count + 1 ? @image-url("../../assets/icons/edit.svg")
+                            : i == root.launch-count ? @image-url("../../assets/icons/star.svg")
+                            : i == 0 ? @image-url("../../assets/icons/launch.svg") : @image-url("../../assets/icons/open.svg");
+                        default-action: i == 0 && !root.target.hidden;
+                        highlighted: root.cursor == i;
+                        tab-focusable: false;
+                        changed engaged => { if self.engaged { root.cursor = i; } }
+                        clicked => { root.choose(i); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,23 @@
+import { OksydTheme } from "../theme.slint";
+
+export component BrandMark inherits Image {
+    in property <length> size: 32px;
+    in property <bool> dark: OksydTheme.dark;
+    width: root.size;
+    height: root.size;
+    source: root.dark
+        ? @image-url("../../assets/brand/mark-dark.svg")
+        : @image-url("../../assets/brand/mark.svg");
+    image-fit: contain;
+}
+
+export component BrandWordmark inherits Image {
+    in property <length> size: 24px;
+    width: root.size * 2.5;
+    height: root.size;
+    source: @image-url("../../assets/brand/wordmark.svg");
+    image-fit: contain;
+    colorize: OksydTheme.on-surface;
+    accessible-role: text;
+    accessible-label: "oksyd";
+}

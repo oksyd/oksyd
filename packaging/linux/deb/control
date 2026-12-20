@@ -1,0 +1,29 @@
+Source: oksyd
+Section: utils
+Priority: optional
+Maintainer: oksyd organization <oksyd@users.noreply.github.com>
+Homepage: https://github.com/oksyd/oksyd
+
+Package: oksyd
+Architecture: amd64
+Depends: ${shlibs:Depends},
+         hicolor-icon-theme,
+         libegl1,
+         libgl1,
+         libglib2.0-bin,
+         libwayland-client0,
+         libx11-xcb1,
+         libxcursor1,
+         libxi6,
+         libxkbcommon0,
+         libxkbcommon-x11-0,
+         xdg-desktop-portal,
+         xdg-desktop-portal-gnome
+Recommends: desktop-file-utils, gnome-keyring
+Suggests: tesseract-ocr
+Description: desktop productivity workspace and quick launcher
+ oksyd is a keyboard-first productivity workspace built with Rust and Slint.
+ It provides application search, shell commands, TOTP management, local file
+ and clipboard providers, and an integrated screenshot editor for Ubuntu
+ Desktop. Includes the Native Messaging host for the separate Firefox
+ extension.

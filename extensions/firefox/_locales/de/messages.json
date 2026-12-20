@@ -1,0 +1,53 @@
+{
+  "extensionName": {
+    "message": "oksyd Passkeys"
+  },
+  "extensionDescription": {
+    "message": "Verwenden Sie auf diesem Gerät durch oksyd geschützte Passkeys."
+  },
+  "requestAlreadyActive": {
+    "message": "Eine Passkey-Anfrage ist bereits aktiv."
+  },
+  "frameRequestAlreadyActive": {
+    "message": "In diesem Frame ist bereits eine Passkey-Anfrage aktiv."
+  },
+  "originUnavailable": {
+    "message": "Firefox konnte den Ursprung der Seite nicht ermitteln."
+  },
+  "httpsRequired": {
+    "message": "Passkeys erfordern HTTPS."
+  },
+  "crossOriginUsesFirefox": {
+    "message": "Iframe-Anfragen mit einem anderen Ursprung werden von Firefox verarbeitet."
+  },
+  "requestTooLarge": {
+    "message": "Die WebAuthn-Anfrage ist zu groß."
+  },
+  "invalidNativeResponse": {
+    "message": "oksyd hat eine ungültige Antwort zurückgegeben."
+  },
+  "operationAborted": {
+    "message": "Der Vorgang wurde abgebrochen."
+  },
+  "nativeConnectionClosed": {
+    "message": "oksyd hat die native Verbindung geschlossen."
+  },
+  "nativeUnavailable": {
+    "message": "oksyd ist nicht verfügbar."
+  },
+  "nativeContactFailed": {
+    "message": "oksyd konnte nicht erreicht werden."
+  },
+  "invalidCredential": {
+    "message": "oksyd hat einen ungültigen Berechtigungsnachweis zurückgegeben."
+  },
+  "passkeyOperationFailed": {
+    "message": "Der Passkey-Vorgang ist fehlgeschlagen."
+  },
+  "invalidWebAuthnOptions": {
+    "message": "Die WebAuthn-Optionen sind ungültig."
+  },
+  "incompatibleNativeVersion": {
+    "message": "Die oksyd-Erweiterung und Desktop-App sind nicht kompatibel. Aktualisieren Sie beide und versuchen Sie es erneut."
+  }
+}

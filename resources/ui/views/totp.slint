@@ -1,0 +1,271 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { TotpItem } from "../models.slint";
+import { EmptyState, MenuButton, OksydButton, OksydTextField, SplitWorkspace } from "../components/core.slint";
+import { AccountRow, CodeDetail } from "account-items.slint";
+
+export component TotpView inherits Rectangle {
+    in property <[TotpItem]> accounts;
+    in-out property <string> query;
+    in property <int> clock-day;
+    in property <int> clock-second;
+    in property <string> revealed-id;
+    in property <string> revealed-value;
+    in property <string> copied-id;
+    callback reveal-requested(string);
+    callback conceal-requested(string);
+
+    pure function seconds-left(period: int) -> int {
+        let p = max(1, period);
+        return p - mod(mod(root.clock-day, p) * mod(86400, p) + root.clock-second, p);
+    }
+    in-out property <bool> arrange-mode: false;
+    in property <int> selected-count: 0;
+    in property <bool> busy: false;
+    callback add-requested();
+    callback copy-requested(string);
+    callback edit-requested(string, string, string, int, int, int);
+    callback remove-requested(string, string);
+    callback export-requested();
+    callback import-requested();
+    callback query-edited(string);
+    callback favorite-requested(string);
+    callback move-requested(string, int);
+    callback selection-requested(string, bool);
+    callback arrange-mode-requested(bool);
+    callback delete-selected-requested();
+    private property <int> selected-index;
+    private property <TotpItem> current: root.accounts[root.selected-index];
+    private property <string> current-id: root.current.id;
+    private property <length> step: root.arrange-mode ? 68px : workspace.compact ? 70px : 82px;
+    private property <bool> has-account: root.current-id != "";
+
+    changed accounts => {
+        root.selected-index = min(root.selected-index, max(0, root.accounts.length - 1));
+        root.reveal-selection();
+    }
+    changed current-id => {
+        if root.revealed-id != "" && root.revealed-id != root.current-id {
+            root.conceal-requested(root.revealed-id);
+        }
+    }
+
+    public function focus-search() {
+        if root.busy { return; }
+        if root.arrange-mode { root.arrange-mode-requested(false); }
+        totp-search.focus();
+        totp-search.select-all();
+    }
+
+    public function clear-search() {
+        if root.busy { return; }
+        root.query = "";
+        root.search("");
+        root.focus-search();
+    }
+
+    function search(text: string) {
+        root.selected-index = 0;
+        list.content-y = 0px;
+        root.query-edited(text);
+    }
+
+    function reveal-selection() {
+        let top = root.step * root.selected-index;
+        if list.visible-height >= root.step {
+            list.content-y = clamp(list.content-y, -top, list.visible-height - top - root.step);
+        }
+    }
+
+    function select(index: int) {
+        if root.current-id != root.accounts[index].id && root.revealed-id != "" {
+            root.conceal-requested(root.revealed-id);
+        }
+        root.selected-index = index;
+        root.reveal-selection();
+    }
+
+    function activate() {
+        if root.busy || !root.has-account { return; }
+        if root.arrange-mode { root.selection-requested(root.current-id, !root.current.selected); }
+        else { root.copy-requested(root.current-id); }
+    }
+
+    public function handle-key(event: KeyEvent) -> EventResult {
+        if root.busy || !root.has-account { return reject; }
+        if event.text == Key.DownArrow || event.text == Key.UpArrow {
+            root.select(clamp(root.selected-index + (event.text == Key.UpArrow ? -1 : 1), 0, root.accounts.length - 1));
+        } else if event.text == "\n" || (root.arrange-mode && event.text == " ") {
+            root.activate();
+        } else { return reject; }
+        return accept;
+    }
+
+    workspace := SplitWorkspace {
+        visible: !root.arrange-mode;
+
+        totp-search := OksydTextField {
+            x: workspace.inset;
+            y: workspace.toolbar-center - self.height / 2;
+            width: workspace.pane - workspace.inset * 2 - 78px;
+            height: workspace.search-height;
+            clearable: true;
+            automation-id: "totp-search";
+            enabled: !root.busy && !root.arrange-mode;
+            text <=> root.query;
+            placeholder-text: @tr("Search accounts");
+            accessible-name: @tr("Search TOTP accounts");
+            edited(text) => { root.search(text); }
+            accepted => { root.activate(); }
+            key-pressed(event) => { return root.handle-key(event); }
+        }
+
+        OksydButton {
+            x: workspace.pane - workspace.inset - 69px;
+            y: workspace.toolbar-center - self.height / 2;
+            width: 34px;
+            icon: @image-url("../../assets/icons/plus.svg");
+            accessible-id: "totp-add";
+            accessible-name: @tr("Add account");
+            icon-size: 21px;
+            enabled: !root.busy;
+            textual: true;
+            compact: true;
+            clicked => { root.add-requested(); }
+        }
+
+        MenuButton {
+            x: workspace.pane - workspace.inset - 31px;
+            y: workspace.toolbar-center - self.height / 2;
+            width: 34px;
+            icon: @image-url("../../assets/icons/list.svg");
+            accessible-id: "totp-list-actions";
+            accessible-name: @tr("Manage accounts");
+            textual: true;
+            compact: true;
+            enabled: !root.busy;
+            menu-width: 236px;
+            entries: root.query == "" && root.accounts.length > 1
+                ? [@tr("Import"), @tr("Export"), @tr("Arrange")]
+                : [@tr("Import"), @tr("Export")];
+            chosen(index) => {
+                if root.busy { return; }
+                if index == 0 { root.import-requested(); }
+                else if index == 1 { root.export-requested(); }
+                else { root.arrange-mode-requested(true); }
+            }
+        }
+
+        if root.has-account: CodeDetail {
+            x: workspace.pane;
+            width: parent.width - self.x;
+            item: root.current;
+            compact: workspace.compact;
+            copied: root.copied-id == root.current-id;
+            enabled: !root.busy && !root.arrange-mode;
+            seconds: root.seconds-left(root.current.period);
+            revealed: root.revealed-id == root.current-id;
+            code: self.revealed ? root.revealed-value : "";
+            copy => { root.activate(); }
+            reveal => { root.reveal-requested(root.current-id); }
+            conceal => { root.conceal-requested(root.current-id); }
+        }
+        if !root.has-account: EmptyState {
+            x: workspace.pane;
+            width: parent.width - self.x;
+            icon: @image-url("../../assets/icons/token.svg");
+            title: root.query == "" ? @tr("No TOTP accounts") : @tr("No matches");
+            action-text: @tr("Add account");
+            show-action: root.query == "";
+            enabled: !root.busy;
+            action => { root.add-requested(); }
+        }
+
+        if root.has-account: MenuButton {
+            x: parent.width - 56px;
+            y: workspace.toolbar-center - self.height / 2;
+            width: 34px;
+            icon: @image-url("../../assets/icons/more.svg");
+            accessible-id: "totp-more-" + root.current-id;
+            accessible-name: @tr("More actions for {}", root.current.title);
+            textual: true;
+            compact: true;
+            enabled: !root.busy;
+            menu-width: 266px;
+            private property <string> favorite: root.current.favorite ? @tr("Remove from favorites") : @tr("Add to favorites");
+            entries: [@tr("Edit"), self.favorite, @tr("Delete")];
+            divider-before: 2;
+            chosen(index) => {
+                if root.busy { return; }
+                if index == 0 {
+                    root.edit-requested(root.current.id, root.current.account-name, root.current.issuer,
+                        root.current.algorithm, root.current.digits, root.current.period);
+                } else if index == 1 { root.favorite-requested(root.current-id); }
+                else if index == 2 { root.remove-requested(root.current-id, root.current.title); }
+            }
+        }
+    }
+
+    if root.arrange-mode: HorizontalLayout {
+        y: 14px;
+        height: 40px;
+        padding-left: 28px;
+        padding-right: 24px;
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Text {
+            text: @tr("Arrange");
+            horizontal-stretch: 1;
+            color: OksydTheme.on-surface;
+            font-size: 18px;
+            font-weight: 650;
+            vertical-alignment: center;
+        }
+        if root.selected-count > 0: OksydButton {
+            text: @tr("Delete selected ({})", root.selected-count);
+            destructive: true;
+            enabled: !root.busy;
+            clicked => { root.delete-selected-requested(); }
+        }
+        OksydButton {
+            text: @tr("Done");
+            primary: true;
+            enabled: !root.busy;
+            clicked => { root.arrange-mode-requested(false); }
+        }
+    }
+
+    account-keys := FocusScope {
+        width: 0px;
+        key-pressed(event) => { return root.handle-key(event); }
+    }
+    list := ScrollView {
+        x: workspace.inset - 4px;
+        width: (root.arrange-mode ? root.width : workspace.pane) - self.x - 4px;
+        y: root.arrange-mode ? 64px : workspace.toolbar-center + (workspace.compact ? 45px : 52px);
+        height: parent.height - self.y - 8px;
+        content-height: max(self.visible-height, root.accounts.length * root.step);
+        content-width: self.visible-width;
+        changed visible-height => { root.reveal-selection(); }
+
+        for account[index] in root.accounts: AccountRow {
+            x: 0px;
+            y: index * root.step;
+            height: root.step - (root.arrange-mode ? 4px : 10px);
+            width: parent.width - workspace.inset + 8px;
+            item: account;
+            enabled: !root.busy;
+            arranging: root.arrange-mode;
+            copied: root.copied-id == account.id;
+            selected: root.arrange-mode ? account.selected : index == root.selected-index;
+            picked => {
+                root.select(index);
+                account-keys.focus();
+                if root.arrange-mode { root.activate(); }
+            }
+            copy => { root.select(index); root.activate(); }
+            favorite => { root.favorite-requested(account.id); }
+            move(direction) => { root.move-requested(account.id, direction); }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "kdf": {
+    "algorithm": "argon2id",
+    "memory_kib": 65536,
+    "iterations": 3,
+    "parallelism": 1,
+    "salt": "AQEBAQEBAQEBAQEBAQEBAQ"
+  },
+  "cipher": "xchacha20-poly1305",
+  "nonce": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB",
+  "ciphertext": "Yhv05PX3KGykm-oM0LAHA13XoFTu3ogfhrb3K3KFgVG91eMWnbiF_H_rD_79nQFYsp21JCwR-qodwWa71mDVJ2Hu0Mj_o2F-Fmm9BnHh8010JRILb_sUOz5JmBtjuIswFal-ueEhGAFpsEBh61tb48uhbaFezGgFM21ivSONgWUkHb_s7yO5gipm48bsNOZY3Ho9WN_BxucRXk8DoHKXrij3caOFb9otbr8F8ezltK0rzLvisOrRuyz3_YuP9J1JGm24HwUqLnM2qlT2YoHkPf_L7wgJ7Dxi5ZYKNYE2ax4Bd5x2qzgc7ILqedXyffxrTzfzt8DOqEiubI-Pu6scq4T9CBcwLnrippGjlRPSu2IzV6fQtDGJtlD3clDUk_S4x-08smxYx4JH-ay0l2zeAR0p20tBZQKsyl8WbZi4oNU7e4fHkbgVPIpiSLAD4UfSF5TawncI"
+}

@@ -1,0 +1,342 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { PasskeyChoice } from "../models.slint";
+import { BrandMark, BrandWordmark, OksydButton, OksydTextField, PasskeyChoiceRow } from "../components/core.slint";
+
+export component PasskeyPrompt inherits Window {
+    title: @tr("oksyd passkeys");
+    icon: OksydTheme.window-icon;
+    preferred-width: 464px;
+    min-width: 428px;
+    max-width: 640px;
+    preferred-height: 334px + max(0px, origin-metrics.preferred-height - 28px)
+        + (root.account-name != "" && !root.show-choices && root.blocking-message == "" ? 78px : 0px)
+        + (root.setup-vault && root.blocking-message == "" ? 142px : 0px)
+        + (root.show-choices ? root.choice-list-height - 54px : 0px)
+        + (root.error-text != "" ? 48px : 0px)
+        + (root.passwords-mismatch ? 24px : 0px)
+        + (root.busy && !root.setup-vault ? 22px : 0px);
+    min-height: self.preferred-height;
+    background: OksydTheme.surface;
+
+    in property <string> operation-title;
+    in property <string> site-name;
+    in property <string> origin;
+    in property <string> account-name;
+    in property <bool> setup-vault: false;
+    in-out property <bool> show-choices: false;
+    in property <[PasskeyChoice]> choices;
+    in-out property <int> selected-index: 0;
+    in-out property <string> password;
+    in-out property <string> password-confirmation;
+    in-out property <string> error-text;
+    in-out property <string> blocking-message;
+    in-out property <bool> busy: false;
+    in-out property <bool> password-visible: false;
+    in-out property <bool> password-policy-valid: false;
+    private property <bool> passwords-mismatch: root.setup-vault
+        && root.password != ""
+        && root.password-confirmation != ""
+        && root.password != root.password-confirmation;
+    out property <bool> can-submit: !root.busy && root.blocking-message == "" && (
+        root.show-choices
+            ? root.selected-index >= 0 && root.selected-index < root.choices.length
+            : root.password != "" && (!root.setup-vault
+                || (root.password-policy-valid && root.password == root.password-confirmation))
+    );
+
+    callback approve(string, string, int);
+    callback use-firefox();
+    callback cancel();
+    callback password-edited(string);
+
+    public function focus-primary-control() {
+        if root.show-choices || root.blocking-message != "" {
+            prompt-key-handler.focus();
+        } else {
+            passkey-password.focus();
+            passkey-password.select-all();
+        }
+    }
+
+    public function focus-password() {
+        passkey-password.focus();
+        passkey-password.select-all();
+    }
+
+    private property <length> choice-viewport-y;
+    private property <length> choice-height: 58px;
+    private property <length> choice-step: root.choice-height + 6px;
+    private property <length> choice-list-height: min(3, root.choices.length) * root.choice-step;
+
+    changed selected-index => {
+        let top = root.selected-index * root.choice-step + root.choice-viewport-y;
+        if top < 0px { root.choice-viewport-y -= top; }
+        else if top + root.choice-height > root.choice-list-height {
+            root.choice-viewport-y -= top + root.choice-height - root.choice-list-height;
+        }
+    }
+    // Measure at the narrowest usable width, before the backend has sized the window.
+    origin-metrics := Text {
+        visible: false;
+        width: 352px;
+        font-size: 22px;
+        font-weight: 650;
+        text: root.origin;
+        wrap: char-wrap;
+    }
+
+    forward-focus: prompt-key-handler;
+
+    prompt-key-handler := FocusScope {
+        // Let focused controls (especially Firefox fallback and Cancel)
+        // consume Enter before the account list's default action.
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.cancel();
+                return accept;
+            }
+            if root.busy || !root.show-choices || root.blocking-message != "" { return reject; }
+            if event.text == Key.DownArrow {
+                if root.selected-index + 1 < root.choices.length {
+                    root.selected-index += 1;
+                }
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                if root.selected-index > 0 {
+                    root.selected-index -= 1;
+                }
+                return accept;
+            }
+            if event.text == "\n" && root.can-submit {
+                root.approve(root.password, root.password-confirmation, root.selected-index);
+                return accept;
+            }
+            return reject;
+        }
+
+        VerticalLayout {
+            padding-left: 38px;
+            padding-right: 38px;
+            padding-top: 20px;
+            padding-bottom: 16px;
+            spacing: 18px;
+            HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                cross-axis-alignment: center;
+                BrandMark { size: 28px; }
+                BrandWordmark { size: 20px; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            VerticalLayout {
+                spacing: 6px;
+                padding-bottom: 6px;
+                padding-top: 8px;
+                Text {
+                    text: root.operation-title;
+                    color: OksydTheme.on-surface-variant;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                // The requesting origin is more important than the site's supplied name.
+                Text {
+                    text: root.origin;
+                    height: origin-metrics.preferred-height;
+                    font-size: 22px;
+                    font-weight: 650;
+                    horizontal-alignment: center;
+                    color: OksydTheme.on-surface;
+                    wrap: char-wrap;
+                }
+            }
+
+            if !root.show-choices && root.account-name != "" && root.blocking-message == "": Rectangle {
+                height: 60px;
+                border-radius: OksydTheme.corner + 2px;
+                background: OksydTheme.surface-container;
+                HorizontalLayout {
+                    padding-left: 16px;
+                    padding-right: 16px;
+                    spacing: 12px;
+                    cross-axis-alignment: center;
+                    Image {
+                        source: @image-url("../../assets/icons/user.svg");
+                        width: 22px;
+                        height: 22px;
+                        colorize: OksydTheme.on-surface-variant;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: root.account-name;
+                            color: OksydTheme.on-surface;
+                            font-size: 14px;
+                            font-weight: 600;
+                            overflow: elide;
+                        }
+                        if root.site-name != "": Text {
+                            text: root.site-name;
+                            color: OksydTheme.muted;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+                }
+            }
+
+            if root.blocking-message != "": Text {
+                text: root.blocking-message;
+                font-size: 14px;
+                color: OksydTheme.on-surface;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+            }
+
+            password-form := VerticalLayout {
+                visible: !root.show-choices && root.blocking-message == "";
+                height: self.visible ? self.preferred-height : 0px;
+                spacing: 8px;
+                Text {
+                    text: root.setup-vault ? @tr("Create a vault password") : @tr("Vault password");
+                    color: OksydTheme.on-surface;
+                    font-size: 13px;
+                    font-weight: 500;
+                }
+
+                passkey-password := OksydTextField {
+                    height: 42px;
+                    text <=> root.password;
+                    enabled: !root.busy && password-form.visible;
+                    revealable: true;
+                    revealed <=> root.password-visible;
+                    placeholder-text: root.setup-vault ? @tr("At least 12 characters") : @tr("Enter password");
+                    accessible-name: root.setup-vault ? @tr("Create passkey vault password") : @tr("Passkey vault password");
+                    edited(text) => {
+                        root.password-edited(text);
+                    }
+                    accepted(text) => {
+                        if root.setup-vault {
+                            passkey-password-confirmation.focus();
+                        } else if root.can-submit {
+                            root.approve(root.password, root.password-confirmation, root.selected-index);
+                        }
+                    }
+                }
+
+                if root.setup-vault: Text {
+                    text: @tr("Confirm password");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+
+                passkey-password-confirmation := OksydTextField {
+                    visible: root.setup-vault;
+                    height: root.setup-vault ? 42px : 0px;
+                    text <=> root.password-confirmation;
+                    enabled: root.setup-vault && !root.busy && password-form.visible;
+                    input-type: root.password-visible ? InputType.text : InputType.password;
+                    placeholder-text: @tr("Enter the vault password again");
+                    accessible-name: @tr("Confirm passkey vault password");
+                    accepted(text) => {
+                        if root.can-submit {
+                            root.approve(root.password, root.password-confirmation, root.selected-index);
+                        }
+                    }
+                }
+
+                if root.setup-vault || root.busy: Text {
+                    min-height: 18px;
+                    vertical-stretch: 0;
+                    text: root.busy ? (root.setup-vault ? @tr("Creating encrypted vault…") : @tr("Unlocking securely…"))
+                        : root.setup-vault && root.password != "" && !root.password-policy-valid ? @tr("Password must contain at least 12 characters.")
+                        : @tr("Stored only on this device. oksyd doesn't save this password, and existing passkeys can't be recovered if it is forgotten.");
+                    color: root.setup-vault && root.password != "" && !root.password-policy-valid
+                        ? OksydTheme.error
+                        : OksydTheme.on-surface-variant;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                if root.passwords-mismatch: Text {
+                    height: 18px;
+                    vertical-stretch: 0;
+                    text: @tr("The passwords don't match");
+                    color: OksydTheme.error;
+                    font-size: 12px;
+                }
+            }
+
+            if root.show-choices && root.blocking-message == "": Rectangle {
+                height: root.choice-list-height;
+                clip: true;
+                accessible-role: radio-group;
+                accessible-label: @tr("Choose a passkey account");
+                ScrollView {
+                    content-y <=> root.choice-viewport-y;
+                    VerticalLayout {
+                        spacing: 6px;
+                        for choice[index] in root.choices: PasskeyChoiceRow {
+                            choice: choice;
+                            selected: root.selected-index == index;
+                            chosen => {
+                                root.selected-index = index;
+                                prompt-key-handler.focus();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.error-text != "": Text {
+                text: root.error-text;
+                color: OksydTheme.error;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            VerticalLayout {
+                spacing: 8px;
+                if root.blocking-message == "": OksydButton {
+                    height: 40px;
+                    max-width: 640px;
+                    horizontal-stretch: 1;
+                    icon: @image-url("../../assets/icons/lock.svg");
+                    show-icon-and-text: true;
+                    text: root.show-choices ? @tr("Use this account")
+                        : root.busy ? (root.setup-vault ? @tr("Creating…") : @tr("Unlocking…"))
+                        : root.setup-vault ? @tr("Create and continue")
+                        : @tr("Unlock and continue");
+                    primary: true;
+                    enabled: root.can-submit;
+                    clicked => {
+                        root.approve(root.password, root.password-confirmation, root.selected-index);
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 12px;
+                    alignment: center;
+                    OksydButton {
+                        text: @tr("Try another way");
+                        textual: true;
+                        accented: true;
+                        enabled: !root.busy;
+                        clicked => { root.use-firefox(); }
+                    }
+                    OksydButton {
+                        text: @tr("Cancel");
+                        textual: true;
+                        clicked => { root.cancel(); }
+                    }
+                }
+            }
+        }
+    }
+}

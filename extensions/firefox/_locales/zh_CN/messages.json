@@ -1,0 +1,53 @@
+{
+  "extensionName": {
+    "message": "oksyd 通行密钥"
+  },
+  "extensionDescription": {
+    "message": "使用受 oksyd 保护的本机通行密钥。"
+  },
+  "requestAlreadyActive": {
+    "message": "已有一个通行密钥请求正在处理。"
+  },
+  "frameRequestAlreadyActive": {
+    "message": "当前页面框架中已有一个通行密钥请求正在处理。"
+  },
+  "originUnavailable": {
+    "message": "Firefox 无法确定页面来源。"
+  },
+  "httpsRequired": {
+    "message": "通行密钥要求使用 HTTPS。"
+  },
+  "crossOriginUsesFirefox": {
+    "message": "跨来源 iframe 请求将交由 Firefox 处理。"
+  },
+  "requestTooLarge": {
+    "message": "WebAuthn 请求过大。"
+  },
+  "invalidNativeResponse": {
+    "message": "oksyd 返回了无效响应。"
+  },
+  "operationAborted": {
+    "message": "操作已中止。"
+  },
+  "nativeConnectionClosed": {
+    "message": "oksyd 已关闭本机连接。"
+  },
+  "nativeUnavailable": {
+    "message": "oksyd 当前不可用。"
+  },
+  "nativeContactFailed": {
+    "message": "无法连接 oksyd。"
+  },
+  "invalidCredential": {
+    "message": "oksyd 返回了无效的凭据。"
+  },
+  "passkeyOperationFailed": {
+    "message": "通行密钥操作失败。"
+  },
+  "invalidWebAuthnOptions": {
+    "message": "WebAuthn 参数无效。"
+  },
+  "incompatibleNativeVersion": {
+    "message": "oksyd 扩展与桌面程序版本不兼容。请同时更新后重试。"
+  }
+}

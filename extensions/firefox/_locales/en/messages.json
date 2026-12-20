@@ -1,0 +1,53 @@
+{
+  "extensionName": {
+    "message": "oksyd Passkeys"
+  },
+  "extensionDescription": {
+    "message": "Use passkeys protected by oksyd on this device."
+  },
+  "requestAlreadyActive": {
+    "message": "A passkey request is already active."
+  },
+  "frameRequestAlreadyActive": {
+    "message": "A passkey request is already active in this frame."
+  },
+  "originUnavailable": {
+    "message": "Firefox could not determine the page origin."
+  },
+  "httpsRequired": {
+    "message": "Passkeys require HTTPS."
+  },
+  "crossOriginUsesFirefox": {
+    "message": "Cross-origin iframe requests use Firefox."
+  },
+  "requestTooLarge": {
+    "message": "The WebAuthn request is too large."
+  },
+  "invalidNativeResponse": {
+    "message": "oksyd returned an invalid response."
+  },
+  "operationAborted": {
+    "message": "The operation was aborted."
+  },
+  "nativeConnectionClosed": {
+    "message": "oksyd closed the native connection."
+  },
+  "nativeUnavailable": {
+    "message": "oksyd is unavailable."
+  },
+  "nativeContactFailed": {
+    "message": "Could not contact oksyd."
+  },
+  "invalidCredential": {
+    "message": "oksyd returned an invalid credential."
+  },
+  "passkeyOperationFailed": {
+    "message": "The passkey operation failed."
+  },
+  "invalidWebAuthnOptions": {
+    "message": "The WebAuthn options are invalid."
+  },
+  "incompatibleNativeVersion": {
+    "message": "The oksyd extension and desktop app are incompatible. Update both, then try again."
+  }
+}

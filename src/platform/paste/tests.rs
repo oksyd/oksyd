@@ -1,0 +1,207 @@
+use std::{
+    os::unix::net::UnixStream,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering::Relaxed},
+    },
+};
+
+use atspi_proxies::common::ObjectRef;
+use zbus::zvariant::ObjectPath;
+
+use super::*;
+
+#[test]
+fn paste_requires_an_unambiguous_editable_text_target() {
+    let ready = StateSet::new(State::Editable | State::Focused);
+    assert!(safe_field(Role::Text, ready));
+    assert!(safe_field(Role::Entry, ready));
+    for role in [Role::PasswordText, Role::Terminal, Role::DocumentWeb] {
+        assert!(!safe_field(role, ready));
+    }
+    assert!(!safe_field(Role::Text, State::Editable.into()));
+    assert!(!safe_field(Role::Text, State::Focused.into()));
+    for denial in [State::ReadOnly, State::Defunct] {
+        let mut state = ready;
+        state.insert(denial);
+        assert!(!safe_field(Role::Text, state));
+    }
+}
+
+#[derive(Default)]
+struct Entry {
+    focused: AtomicBool,
+    caret: AtomicI32,
+    selections: AtomicI32,
+    pastes: AtomicUsize,
+}
+
+struct Accessible {
+    children: Vec<ObjectRefOwned>,
+    entry: Option<Arc<Entry>>,
+}
+
+#[zbus::interface(name = "org.a11y.atspi.Accessible")]
+impl Accessible {
+    fn get_children(&self) -> Vec<ObjectRefOwned> {
+        self.children.clone()
+    }
+
+    fn get_state(&self) -> StateSet {
+        match &self.entry {
+            Some(entry) if entry.focused.load(Relaxed) => {
+                StateSet::new(State::Editable | State::Focused)
+            }
+            Some(_) => State::Editable.into(),
+            None => State::Active.into(),
+        }
+    }
+
+    fn get_role(&self) -> Role {
+        if self.entry.is_some() {
+            Role::Entry
+        } else {
+            Role::Frame
+        }
+    }
+
+    fn get_interfaces(&self) -> Vec<&'static str> {
+        if self.entry.is_some() {
+            vec!["org.a11y.atspi.Text", "org.a11y.atspi.EditableText"]
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+struct Text(Arc<Entry>);
+
+#[zbus::interface(name = "org.a11y.atspi.Text")]
+impl Text {
+    #[zbus(name = "GetNSelections")]
+    fn get_n_selections(&self) -> i32 {
+        self.0.selections.load(Relaxed)
+    }
+
+    #[zbus(property)]
+    fn caret_offset(&self) -> i32 {
+        self.0.caret.load(Relaxed)
+    }
+}
+
+struct Editable(Arc<Entry>);
+
+#[zbus::interface(name = "org.a11y.atspi.EditableText")]
+impl Editable {
+    fn paste_text(&self, position: i32) -> bool {
+        self.0.pastes.fetch_add(1, Relaxed);
+        self.0.caret.load(Relaxed) == position
+    }
+}
+
+async fn register_entry(bus: &Connection, entry: &Arc<Entry>) -> zbus::Result<()> {
+    let server = bus.object_server();
+    for (path, child) in [
+        ("/org/a11y/atspi/accessible/root", "/app"),
+        ("/app", "/window"),
+        ("/window", "/field"),
+    ] {
+        let child = ObjectRef::new_owned(
+            zbus::names::UniqueName::from_static_str(":1.42")?,
+            ObjectPath::from_static_str(child)?,
+        );
+        server
+            .at(
+                path,
+                Accessible {
+                    children: vec![child],
+                    entry: None,
+                },
+            )
+            .await?;
+    }
+    server
+        .at(
+            "/field",
+            Accessible {
+                children: Vec::new(),
+                entry: Some(Arc::clone(entry)),
+            },
+        )
+        .await?;
+    server.at("/field", Text(Arc::clone(entry))).await?;
+    server.at("/field", Editable(Arc::clone(entry))).await?;
+    Ok(())
+}
+
+async fn open_conflicting_window(bus: &Connection) -> zbus::Result<()> {
+    let server = bus.object_server();
+    server
+        .at(
+            "/second",
+            Accessible {
+                children: Vec::new(),
+                entry: None,
+            },
+        )
+        .await?;
+    let app = server.interface::<_, Accessible>("/app").await?;
+    app.get_mut().await.children.push(ObjectRef::new_owned(
+        zbus::names::UniqueName::from_static_str(":1.42")?,
+        ObjectPath::from_static_str("/second")?,
+    ));
+    Ok(())
+}
+
+// The real session bus, desktop accessibility settings and clipboard are never touched.
+#[test]
+fn paste_rechecks_the_original_entry_on_an_isolated_bus() -> Result<(), Box<dyn std::error::Error>>
+{
+    let (server, client) = UnixStream::pair()?;
+    let server = Builder::async_io_unix_stream(server)
+        .server(zbus::Guid::generate())?
+        .p2p();
+    let client = Builder::async_io_unix_stream(client).p2p();
+    let result = bounded(Duration::from_secs(5), async {
+        let (bus, client) = futures_util::future::try_join(server.build(), client.build())
+            .await
+            .unwrap();
+        let entry = Arc::new(Entry::default());
+        entry.caret.store(4, Relaxed);
+        entry.focused.store(true, Relaxed);
+        register_entry(&bus, &entry).await.unwrap();
+
+        let capture = || on_bus(client.clone());
+        let target = capture().await.expect("the active entry should be found");
+        assert_eq!(target.paste_once(|| true).await, Some(()));
+        assert_eq!(entry.pastes.load(Relaxed), 1);
+        assert!(
+            capture()
+                .await
+                .unwrap()
+                .paste_once(|| false)
+                .await
+                .is_none()
+        );
+        let target = capture().await.unwrap();
+        entry.caret.store(3, Relaxed);
+        assert!(target.paste_once(|| true).await.is_none());
+        let target = capture().await.unwrap();
+        entry.selections.store(1, Relaxed);
+        assert!(target.paste_once(|| true).await.is_none());
+        assert!(capture().await.is_none());
+        entry.selections.store(0, Relaxed);
+        let target = capture().await.unwrap();
+        entry.focused.store(false, Relaxed);
+        assert!(target.paste_once(|| true).await.is_none());
+        entry.focused.store(true, Relaxed);
+        let target = capture().await.unwrap();
+        open_conflicting_window(&bus).await.unwrap();
+        assert!(target.paste_once(|| true).await.is_none());
+        assert!(capture().await.is_none());
+        assert_eq!(entry.pastes.load(Relaxed), 1);
+        Some(())
+    });
+    assert!(result.is_some(), "the isolated bus test timed out");
+    Ok(())
+}

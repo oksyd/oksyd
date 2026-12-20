@@ -1,0 +1,2566 @@
+#
+msgid ""
+msgstr ""
+"Project-Id-Version: PACKAGE VERSION\n"
+"POT-Creation-Date: 2026-12-15 05:45+0000\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: resources/ui/i18n.slint:247
+msgid "Language changed"
+msgstr ""
+
+#: resources/ui/i18n.slint:248
+msgid "Couldn't save the language preference"
+msgstr ""
+
+#: resources/ui/i18n.slint:249
+msgid "Preferences were damaged. Safe defaults are in use."
+msgstr ""
+
+#: resources/ui/i18n.slint:251
+msgid "TOTP account metadata was damaged. A recovery copy was preserved."
+msgstr ""
+
+#: resources/ui/i18n.slint:253
+msgid "Setting saved"
+msgstr ""
+
+#: resources/ui/i18n.slint:254
+msgid "Couldn't save the setting"
+msgstr ""
+
+#: resources/ui/i18n.slint:255 resources/ui/dialogs/totp.slint:733
+msgid "Working…"
+msgstr ""
+
+#: resources/ui/i18n.slint:256
+msgid "Couldn't register that global shortcut"
+msgstr ""
+
+#: resources/ui/i18n.slint:257
+msgid "Press a shortcut with Ctrl, Alt, or Super"
+msgstr ""
+
+#: resources/ui/i18n.slint:258
+msgid "Usage history cleared"
+msgstr ""
+
+#: resources/ui/i18n.slint:259
+msgid "Couldn't clear usage history"
+msgstr ""
+
+#: resources/ui/i18n.slint:260
+msgid "Diagnostic summary copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:261
+msgid "Diagnostic logs opened"
+msgstr ""
+
+#: resources/ui/i18n.slint:262
+msgid "Diagnostic logs cleared"
+msgstr ""
+
+#: resources/ui/i18n.slint:263
+msgid "Couldn't complete the diagnostic action"
+msgstr ""
+
+#: resources/ui/i18n.slint:264 resources/ui/windows/main-window.slint:93
+#: resources/ui/i18n.slint:264 resources/ui/windows/main-window.slint:93
+msgid "Connecting…"
+msgstr ""
+
+#: resources/ui/i18n.slint:266
+msgid "Background launch at login enabled"
+msgstr ""
+
+#: resources/ui/i18n.slint:267
+msgid "Background launch at login disabled"
+msgstr ""
+
+#: resources/ui/i18n.slint:269
+msgid "Couldn't update the launch-at-login setting"
+msgstr ""
+
+#: resources/ui/i18n.slint:270
+msgid "Launch at login isn't supported on this platform"
+msgstr ""
+
+#: resources/ui/i18n.slint:271
+msgid "Couldn't read the launch-at-login setting"
+msgstr ""
+
+#: resources/ui/i18n.slint:272
+msgid "Firefox native connection configured"
+msgstr ""
+
+#: resources/ui/i18n.slint:273
+msgid "Native connection setup failed"
+msgstr ""
+
+#: resources/ui/i18n.slint:274
+msgid "Native connection ready"
+msgstr ""
+
+#: resources/ui/i18n.slint:275
+msgid "oksyd-native is missing"
+msgstr ""
+
+#: resources/ui/i18n.slint:276
+msgid "Native connection isn't configured"
+msgstr ""
+
+#: resources/ui/i18n.slint:277
+msgid "Connection check failed"
+msgstr ""
+
+#: resources/ui/i18n.slint:278
+msgid "Enter the vault password"
+msgstr ""
+
+#: resources/ui/i18n.slint:279
+msgid "Couldn't determine the vault location"
+msgstr ""
+
+#: resources/ui/i18n.slint:280
+msgid "The vault password is incorrect or the vault is damaged"
+msgstr ""
+
+#: resources/ui/i18n.slint:281
+msgid "The vault password must contain at least 12 characters"
+msgstr ""
+
+#: resources/ui/i18n.slint:282 resources/ui/windows/passkey-prompt.slint:270
+msgid "The passwords don't match"
+msgstr ""
+
+#: resources/ui/i18n.slint:283
+msgid "Passkey vault created"
+msgstr ""
+
+#: resources/ui/i18n.slint:284
+msgid "Couldn't create the vault"
+msgstr ""
+
+#: resources/ui/i18n.slint:285
+msgid "The passkey identifier is invalid"
+msgstr ""
+
+#: resources/ui/i18n.slint:286
+msgid "The vault session is locked. Unlock it again."
+msgstr ""
+
+#: resources/ui/i18n.slint:287
+msgid "Passkey permanently deleted"
+msgstr ""
+
+#: resources/ui/i18n.slint:288
+msgid "The passkey to delete wasn't found"
+msgstr ""
+
+#: resources/ui/i18n.slint:289
+msgid "Couldn't save the vault"
+msgstr ""
+
+#: resources/ui/i18n.slint:290
+msgid "The new password must contain at least 12 characters"
+msgstr ""
+
+#: resources/ui/i18n.slint:291
+msgid "The new passwords don't match"
+msgstr ""
+
+#: resources/ui/i18n.slint:292
+msgid "Passkey vault password changed"
+msgstr ""
+
+#: resources/ui/i18n.slint:293
+msgid "Couldn't change the vault password"
+msgstr ""
+
+#: resources/ui/i18n.slint:294
+msgid "Passkey vault permanently deleted"
+msgstr ""
+
+#: resources/ui/i18n.slint:295
+msgid "Couldn't delete the vault"
+msgstr ""
+
+#: resources/ui/i18n.slint:296
+msgid "Account name and secret are required"
+msgstr ""
+
+#: resources/ui/i18n.slint:297
+msgid "Saving TOTP account securely…"
+msgstr ""
+
+#: resources/ui/i18n.slint:298
+msgid "Added {}"
+msgstr ""
+
+#: resources/ui/i18n.slint:299
+msgid "Updated {}"
+msgstr ""
+
+#: resources/ui/i18n.slint:300
+msgid "Couldn't add the TOTP account"
+msgstr ""
+
+#: resources/ui/i18n.slint:301
+msgid "Couldn't update the TOTP account"
+msgstr ""
+
+#: resources/ui/i18n.slint:302
+msgid "Deleting TOTP account…"
+msgstr ""
+
+#: resources/ui/i18n.slint:303
+msgid "TOTP account deleted"
+msgstr ""
+
+#: resources/ui/i18n.slint:304
+msgid "TOTP account doesn't exist"
+msgstr ""
+
+#: resources/ui/i18n.slint:305
+msgid "Couldn't delete the TOTP account"
+msgstr ""
+
+#: resources/ui/i18n.slint:306
+msgid "Couldn't update the TOTP order"
+msgstr ""
+
+#: resources/ui/i18n.slint:307
+msgid "Deleted {n} TOTP account"
+msgid_plural "Deleted {n} TOTP accounts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/i18n.slint:308
+msgid "Scanning Ubuntu desktop applications…"
+msgstr ""
+
+#: resources/ui/i18n.slint:309
+msgid "Scanning system applications…"
+msgstr ""
+
+#: resources/ui/i18n.slint:311
+msgid "Indexed {n} Ubuntu application"
+msgid_plural "Indexed {n} Ubuntu applications"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/i18n.slint:313
+msgid "Application indexing failed"
+msgstr ""
+
+#: resources/ui/i18n.slint:316
+msgid "{}-digit code · refreshes every {} seconds"
+msgstr ""
+
+#: resources/ui/i18n.slint:318
+msgid "Starting {}…"
+msgstr ""
+
+#: resources/ui/i18n.slint:319
+msgid "Started {}"
+msgstr ""
+
+#: resources/ui/i18n.slint:320
+msgid "Couldn't start {}"
+msgstr ""
+
+#: resources/ui/i18n.slint:321
+msgid "Couldn't create the application launch task"
+msgstr ""
+
+#: resources/ui/i18n.slint:322
+msgid "Application preferences saved"
+msgstr ""
+
+#: resources/ui/i18n.slint:323
+msgid "Couldn't save the application preferences"
+msgstr ""
+
+#: resources/ui/i18n.slint:324
+msgid "User application"
+msgstr ""
+
+#: resources/ui/i18n.slint:325
+msgid "System application"
+msgstr ""
+
+#: resources/ui/i18n.slint:326
+msgid "Flatpak"
+msgstr ""
+
+#: resources/ui/i18n.slint:327
+msgid "Snap"
+msgstr ""
+
+#: resources/ui/i18n.slint:328
+msgid "Other"
+msgstr ""
+
+#: resources/ui/i18n.slint:329
+msgid "Application icon resolved"
+msgstr ""
+
+#: resources/ui/i18n.slint:330
+msgid "Configured icon couldn't be resolved"
+msgstr ""
+
+#: resources/ui/i18n.slint:331
+msgid "Application entry doesn't configure an icon"
+msgstr ""
+
+#: resources/ui/i18n.slint:332 resources/ui/i18n.slint:392
+msgid "Enter a shell command"
+msgstr ""
+
+#: resources/ui/i18n.slint:333
+msgid "$ {}\n\nRunning…"
+msgstr ""
+
+#: resources/ui/i18n.slint:334
+msgid "$ {}\n\nRunning…\n\n{}"
+msgstr ""
+
+#: resources/ui/i18n.slint:335
+msgid "Shell command running…"
+msgstr ""
+
+#: resources/ui/i18n.slint:336
+msgid "Process terminated by signal"
+msgstr ""
+
+#: resources/ui/i18n.slint:337
+msgid "Exit code {}"
+msgstr ""
+
+#: resources/ui/i18n.slint:338
+msgid "The command produced no output."
+msgstr ""
+
+#: resources/ui/i18n.slint:340
+msgid "[Earlier output was truncated]\n{}"
+msgstr ""
+
+#: resources/ui/i18n.slint:342
+msgid "[stderr]\n{}"
+msgstr ""
+
+#: resources/ui/i18n.slint:344
+msgid "$ {}\n\n{}\n\n[{}]"
+msgstr ""
+
+#: resources/ui/i18n.slint:346
+msgid "Command completed"
+msgstr ""
+
+#: resources/ui/i18n.slint:347
+msgid "Command failed"
+msgstr ""
+
+#: resources/ui/i18n.slint:348
+msgid "$ {}\n\nThe command couldn't be executed."
+msgstr ""
+
+#: resources/ui/i18n.slint:349
+msgid "Couldn't execute the command"
+msgstr ""
+
+#: resources/ui/i18n.slint:350
+msgid "Command cancelled"
+msgstr ""
+
+#: resources/ui/i18n.slint:351
+msgid "Command stopped after {} seconds"
+msgstr ""
+
+#: resources/ui/i18n.slint:352
+msgid "Shell output copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:353
+msgid "Couldn't copy the shell output"
+msgstr ""
+
+#: resources/ui/i18n.slint:354 resources/ui/views/account-items.slint:230
+msgid "Copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:355
+msgid "Couldn't copy the result"
+msgstr ""
+
+#: resources/ui/i18n.slint:356
+msgid "Location opened"
+msgstr ""
+
+#: resources/ui/i18n.slint:357
+msgid "Couldn't open the location"
+msgstr ""
+
+#: resources/ui/i18n.slint:358
+msgid "Favorites updated"
+msgstr ""
+
+#: resources/ui/i18n.slint:359
+msgid "Couldn't update favorites"
+msgstr ""
+
+#: resources/ui/i18n.slint:360
+msgid "Clipboard history cleared"
+msgstr ""
+
+#: resources/ui/i18n.slint:361
+msgid "Clipboard item removed"
+msgstr ""
+
+#: resources/ui/i18n.slint:362
+msgid "Choose folders to search"
+msgstr ""
+
+#: resources/ui/i18n.slint:363
+msgid "Index folders"
+msgstr ""
+
+#: resources/ui/i18n.slint:364
+msgid "Couldn't open the folder chooser"
+msgstr ""
+
+#: resources/ui/i18n.slint:365
+msgid "Those folders can't be indexed"
+msgstr ""
+
+#: resources/ui/i18n.slint:366
+msgid "Some files couldn't be indexed"
+msgstr ""
+
+#: resources/ui/i18n.slint:367
+msgid "File index limit reached"
+msgstr ""
+
+#: resources/ui/i18n.slint:368
+msgid "Reading system credentials and generating a code…"
+msgstr ""
+
+#: resources/ui/i18n.slint:369
+msgid "TOTP copied and will be cleared in {} seconds"
+msgstr ""
+
+#: resources/ui/i18n.slint:370
+msgid "TOTP copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:371
+msgid "Couldn't show the verification code"
+msgstr ""
+
+#: resources/ui/i18n.slint:372
+msgid "Couldn't generate or copy the TOTP"
+msgstr ""
+
+#: resources/ui/i18n.slint:373
+msgid "Connected"
+msgstr ""
+
+#: resources/ui/i18n.slint:374
+msgid "Tray host unavailable"
+msgstr ""
+
+#: resources/ui/i18n.slint:375
+msgid "Global shortcut unavailable"
+msgstr ""
+
+#: resources/ui/i18n.slint:376
+msgid "Ready"
+msgstr ""
+
+#: resources/ui/i18n.slint:377
+msgid "{} ready"
+msgstr ""
+
+#: resources/ui/i18n.slint:379
+msgid ""
+"Wayland global shortcut unavailable · Open the quick launcher from the main "
+"window"
+msgstr ""
+
+#: resources/ui/i18n.slint:381
+msgid "Choose an account"
+msgstr ""
+
+#: resources/ui/i18n.slint:382
+msgid "Unnamed account"
+msgstr ""
+
+#: resources/ui/i18n.slint:383
+msgid "The vault session expired. Try again."
+msgstr ""
+
+#: resources/ui/i18n.slint:385
+msgid ""
+"There is no matching passkey for this website in oksyd. Cancel, or "
+"explicitly try another method offered by Firefox."
+msgstr ""
+
+#: resources/ui/i18n.slint:388
+msgid ""
+"No passkey vault has been created in oksyd. Create one in oksyd settings "
+"first, or explicitly try another method."
+msgstr ""
+
+#: resources/ui/i18n.slint:390
+msgid "Save passkey"
+msgstr ""
+
+#: resources/ui/i18n.slint:391
+msgid "Use passkey"
+msgstr ""
+
+#: resources/ui/i18n.slint:394
+msgid "Run a non-interactive command with the current user's permissions"
+msgstr ""
+
+#: resources/ui/i18n.slint:396
+msgid "CALC"
+msgstr ""
+
+#: resources/ui/i18n.slint:397
+msgid "Press Enter to copy the result"
+msgstr ""
+
+#: resources/ui/i18n.slint:398
+msgid "CLIP"
+msgstr ""
+
+#: resources/ui/i18n.slint:399
+#: resources/ui/i18n.slint:399
+#: resources/ui/i18n.slint:399
+#: resources/ui/i18n.slint:399 resources/ui/views/clipboard.slint:121
+#: resources/ui/i18n.slint:399 resources/ui/views/clipboard.slint:121
+#: resources/ui/i18n.slint:399 resources/ui/views/clipboard.slint:121
+msgid "Text"
+msgstr ""
+
+#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
+#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
+#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
+#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
+msgid "Image"
+msgstr ""
+
+#: resources/ui/i18n.slint:401
+msgid "Keep in memory"
+msgstr ""
+
+#: resources/ui/i18n.slint:402
+msgid "Stop keeping in memory"
+msgstr ""
+
+#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
+#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
+#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
+#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
+msgid "Edit image"
+msgstr ""
+
+#: resources/ui/i18n.slint:404 resources/ui/dialogs/shortcuts.slint:194
+#: resources/ui/i18n.slint:404 resources/ui/dialogs/shortcuts.slint:194
+#: resources/ui/i18n.slint:404 resources/ui/dialogs/shortcuts.slint:194
+msgid "Remove from history"
+msgstr ""
+
+#: resources/ui/i18n.slint:405
+msgid "Just now"
+msgstr ""
+
+#: resources/ui/i18n.slint:406
+msgid "Earlier today"
+msgstr ""
+
+#: resources/ui/i18n.slint:407
+msgid "Older"
+msgstr ""
+
+#: resources/ui/i18n.slint:408
+msgid "FILE"
+msgstr ""
+
+#: resources/ui/i18n.slint:409
+msgid "FOLDER"
+msgstr ""
+
+#: resources/ui/i18n.slint:410
+msgid "Modified today"
+msgstr ""
+
+#: resources/ui/i18n.slint:411
+msgid "Modified yesterday"
+msgstr ""
+
+#: resources/ui/i18n.slint:412
+msgid "Modified earlier"
+msgstr ""
+
+#: resources/ui/i18n.slint:413
+msgid "Show file location"
+msgstr ""
+
+#: resources/ui/i18n.slint:414
+msgid "Copy path"
+msgstr ""
+
+#: resources/ui/i18n.slint:415
+msgid "Configure file search"
+msgstr ""
+
+#: resources/ui/i18n.slint:416
+msgid "File index needs attention"
+msgstr ""
+
+#: resources/ui/i18n.slint:417
+msgid "APP"
+msgstr ""
+
+#: resources/ui/i18n.slint:418
+msgid "Show application location"
+msgstr ""
+
+#: resources/ui/i18n.slint:419
+msgid "Press Enter to copy the current verification code"
+msgstr ""
+
+#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179
+#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179 resources/ui/dialogs/totp.slint:90
+#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179 resources/ui/dialogs/totp.slint:90
+#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179 resources/ui/dialogs/totp.slint:90
+msgid "Add TOTP account"
+msgstr ""
+
+#: resources/ui/i18n.slint:422
+msgid "Manage TOTP accounts"
+msgstr ""
+
+#: resources/ui/i18n.slint:424
+msgid "Open settings"
+msgstr ""
+
+#: resources/ui/i18n.slint:426 resources/ui/dialogs/shortcuts.slint:174
+msgid "Rebuild application index"
+msgstr ""
+
+#: resources/ui/i18n.slint:428
+msgid "SYSTEM"
+msgstr ""
+
+#: resources/ui/i18n.slint:429
+msgid "Capture an area"
+msgstr ""
+
+#: resources/ui/i18n.slint:431
+msgid "Capture the screen"
+msgstr ""
+
+#: resources/ui/i18n.slint:433
+msgid "Capture a window"
+msgstr ""
+
+#: resources/ui/i18n.slint:435
+msgid "Capture in 3 seconds"
+msgstr ""
+
+#: resources/ui/i18n.slint:436
+msgid "Edit clipboard image"
+msgstr ""
+
+#: resources/ui/i18n.slint:438
+msgid "Open image editor"
+msgstr ""
+
+#: resources/ui/i18n.slint:440 resources/ui/components/navigation.slint:90
+#: resources/ui/i18n.slint:440 resources/ui/components/navigation.slint:90
+msgid "Quit oksyd"
+msgstr ""
+
+#: resources/ui/i18n.slint:442
+msgid "Waiting for screen capture permission…"
+msgstr ""
+
+#: resources/ui/i18n.slint:443
+msgid "Preparing a private screen capture…"
+msgstr ""
+
+#: resources/ui/i18n.slint:444
+msgid "Screenshot ready"
+msgstr ""
+
+#: resources/ui/i18n.slint:445
+msgid "Screenshot cancelled"
+msgstr ""
+
+#: resources/ui/i18n.slint:446
+msgid "Couldn't capture the screen"
+msgstr ""
+
+#: resources/ui/i18n.slint:447
+msgid "Finish the current operation before capturing"
+msgstr ""
+
+#: resources/ui/i18n.slint:449
+msgid "Desktop integration is incomplete. Run the oksyd installer again."
+msgstr ""
+
+#: resources/ui/i18n.slint:452
+msgid "Screen capture permission was denied"
+msgstr ""
+
+#: resources/ui/i18n.slint:455
+msgid "Screen capture isn't available on this desktop"
+msgstr ""
+
+#: resources/ui/i18n.slint:457
+msgid "Copying image…"
+msgstr ""
+
+#: resources/ui/i18n.slint:458
+msgid "Screenshot copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:459
+msgid "Couldn't copy the screenshot"
+msgstr ""
+
+#: resources/ui/i18n.slint:460
+msgid "Choosing where to save…"
+msgstr ""
+
+#: resources/ui/i18n.slint:461
+msgid "Saved {}"
+msgstr ""
+
+#: resources/ui/i18n.slint:462
+msgid "Couldn't save the screenshot"
+msgstr ""
+
+#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
+msgid "Drag to crop, then copy or save"
+msgstr ""
+
+#: resources/ui/i18n.slint:464
+msgid "Save screenshot"
+msgstr ""
+
+#: resources/ui/i18n.slint:465
+#: resources/ui/i18n.slint:465
+#: resources/ui/i18n.slint:465
+#: resources/ui/i18n.slint:465
+#: resources/ui/i18n.slint:465 resources/ui/views/settings.slint:692
+#: resources/ui/i18n.slint:465 resources/ui/views/settings.slint:692
+#: resources/ui/i18n.slint:465 resources/ui/views/settings.slint:692
+msgid "Save"
+msgstr ""
+
+#: resources/ui/i18n.slint:466
+msgid "PNG image"
+msgstr ""
+
+#: resources/ui/i18n.slint:467
+msgid "Applying edit…"
+msgstr ""
+
+#: resources/ui/i18n.slint:468
+msgid "Couldn't apply this edit"
+msgstr ""
+
+#: resources/ui/i18n.slint:469
+msgid "Enter annotation text"
+msgstr ""
+
+#: resources/ui/i18n.slint:470
+#: resources/ui/i18n.slint:470
+msgid "Drag to apply the selected tool"
+msgstr ""
+
+#: resources/ui/i18n.slint:471
+msgid "Recognizing text locally…"
+msgstr ""
+
+#: resources/ui/i18n.slint:472
+msgid "Recognized text copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:473
+msgid "Text recognition is unavailable or found no text"
+msgstr ""
+
+#: resources/ui/i18n.slint:474
+msgid "Scanning QR code locally…"
+msgstr ""
+
+#: resources/ui/i18n.slint:475
+msgid "No QR code found in the selection"
+msgstr ""
+
+#: resources/ui/i18n.slint:476
+msgid "QR code content copied"
+msgstr ""
+
+#: resources/ui/i18n.slint:477
+msgid "Couldn't copy the QR code content"
+msgstr ""
+
+#: resources/ui/i18n.slint:478
+msgid "Open image"
+msgstr ""
+
+#: resources/ui/i18n.slint:479 resources/ui/views/application-items.slint:204
+#: resources/ui/i18n.slint:479 resources/ui/views/application-items.slint:204
+#: resources/ui/i18n.slint:479 resources/ui/views/application-items.slint:204
+msgid "Open"
+msgstr ""
+
+#: resources/ui/i18n.slint:480
+msgid "PNG or JPEG image"
+msgstr ""
+
+#: resources/ui/i18n.slint:481
+msgid "Opening image…"
+msgstr ""
+
+#: resources/ui/i18n.slint:482
+msgid "Couldn't open the image"
+msgstr ""
+
+#: resources/ui/i18n.slint:483
+msgid "Open TOTP QR code"
+msgstr ""
+
+#: resources/ui/i18n.slint:484
+msgid "Read code"
+msgstr ""
+
+#: resources/ui/i18n.slint:485
+msgid "TOTP details imported"
+msgstr ""
+
+#: resources/ui/i18n.slint:486
+msgid "No valid TOTP QR code was found"
+msgstr ""
+
+#: resources/ui/i18n.slint:487
+msgid "Never used"
+msgstr ""
+
+#: resources/ui/i18n.slint:488
+msgid "Passkey vault locked after inactivity"
+msgstr ""
+
+#: resources/ui/i18n.slint:489
+msgid "Export encrypted passkey backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499
+#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756
+#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756 resources/ui/views/settings.slint:545
+#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756 resources/ui/views/settings.slint:545 resources/ui/views/totp.slint:175
+#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756 resources/ui/views/settings.slint:545 resources/ui/views/totp.slint:175
+msgid "Export"
+msgstr ""
+
+#: resources/ui/i18n.slint:491
+msgid "Import encrypted passkey backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510
+#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510
+#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510 resources/ui/views/passkeys.slint:224
+#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510 resources/ui/views/passkeys.slint:224 resources/ui/views/totp.slint:174
+#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510 resources/ui/views/passkeys.slint:224 resources/ui/views/totp.slint:174 resources/ui/views/totp.slint:176
+msgid "Import"
+msgstr ""
+
+#: resources/ui/i18n.slint:493
+msgid "oksyd encrypted passkey backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:494
+msgid "Exported {n} passkey"
+msgid_plural "Exported {n} passkeys"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/i18n.slint:495
+msgid "Imported {n} passkey"
+msgid_plural "Imported {n} passkeys"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/i18n.slint:496
+msgid "Couldn't complete the encrypted passkey backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:497
+msgid "Couldn't open the backup. Check its password and integrity."
+msgstr ""
+
+#: resources/ui/i18n.slint:498
+msgid "Export oksyd configuration"
+msgstr ""
+
+#: resources/ui/i18n.slint:500
+msgid "Import oksyd configuration"
+msgstr ""
+
+#: resources/ui/i18n.slint:501 resources/ui/dialogs/passkey-manager.slint:465
+msgid "Review"
+msgstr ""
+
+#: resources/ui/i18n.slint:502
+msgid "oksyd configuration backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:503
+msgid "Configuration exported"
+msgstr ""
+
+#: resources/ui/i18n.slint:504
+msgid "Configuration imported"
+msgstr ""
+
+#: resources/ui/i18n.slint:505
+msgid "Couldn't complete the configuration transfer"
+msgstr ""
+
+#: resources/ui/i18n.slint:506
+msgid "This isn't a valid oksyd configuration backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:507
+msgid "Export encrypted TOTP backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:509
+msgid "Import encrypted TOTP backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:511
+msgid "oksyd encrypted TOTP backup"
+msgstr ""
+
+#: resources/ui/i18n.slint:512
+msgid "Exported {n} TOTP account"
+msgid_plural "Exported {n} TOTP accounts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/i18n.slint:513
+msgid "Imported {} · skipped {} duplicates"
+msgstr ""
+
+#: resources/ui/i18n.slint:514
+msgid "Couldn't complete the encrypted backup"
+msgstr ""
+
+#: resources/ui/components/controls.slint:484
+#: resources/ui/components/controls.slint:484
+msgid "Clear search"
+msgstr ""
+
+#: resources/ui/components/controls.slint:571
+#: resources/ui/components/controls.slint:571
+#: resources/ui/components/controls.slint:571
+#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+msgid "Hide"
+msgstr ""
+
+#: resources/ui/components/controls.slint:571
+#: resources/ui/components/controls.slint:571
+#: resources/ui/components/controls.slint:571
+#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+msgid "Show"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:85
+msgid "Application menu"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:90 resources/ui/views/settings.slint:301
+msgid "Quick launcher"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:90
+msgid "Screenshot"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:90
+msgid "Preferences"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:90
+msgid "Shortcuts"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:94
+msgid "Update available"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:142
+#: resources/ui/components/navigation.slint:142
+#: resources/ui/components/navigation.slint:142
+#: resources/ui/components/navigation.slint:142
+#: resources/ui/components/navigation.slint:142
+msgid "Done"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:160
+msgid "Applications"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:168
+#: resources/ui/components/navigation.slint:168
+msgid "Clipboard"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:176
+msgid "Codes"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:184
+#: resources/ui/components/navigation.slint:184
+msgid "Passkeys"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:222
+msgid "Minimize"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:229
+msgid "Restore"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:229
+msgid "Maximize"
+msgstr ""
+
+#: resources/ui/components/navigation.slint:237
+#: resources/ui/components/navigation.slint:237
+#: resources/ui/components/navigation.slint:237
+msgid "Close"
+msgstr ""
+
+#: resources/ui/components/rows.slint:44
+#: resources/ui/components/rows.slint:44
+#: resources/ui/components/rows.slint:44
+msgid "Remove from favorites"
+msgstr ""
+
+#: resources/ui/components/rows.slint:44
+#: resources/ui/components/rows.slint:44
+#: resources/ui/components/rows.slint:44
+msgid "Add to favorites"
+msgstr ""
+
+#: resources/ui/components/rows.slint:146
+#: resources/ui/components/rows.slint:146
+#: resources/ui/components/rows.slint:146
+msgid "More actions for {}"
+msgstr ""
+
+#: resources/ui/components/rows.slint:155
+msgid "Unpin {}"
+msgstr ""
+
+#: resources/ui/components/rows.slint:156
+msgid "Pin {}"
+msgstr ""
+
+#: resources/ui/components/rows.slint:342
+msgid "Delete {}"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:288
+#: resources/ui/components/screenshot-tools.slint:288
+msgid "Select"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:298
+#: resources/ui/components/screenshot-tools.slint:298
+msgid "Crop"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:314
+#: resources/ui/components/screenshot-tools.slint:314
+msgid "Rectangle"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:324
+#: resources/ui/components/screenshot-tools.slint:324
+msgid "Arrow"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:334
+#: resources/ui/components/screenshot-tools.slint:334
+msgid "Brush"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:344
+#: resources/ui/components/screenshot-tools.slint:344
+#: resources/ui/components/screenshot-tools.slint:344
+msgid "Highlight"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:354
+#: resources/ui/components/screenshot-tools.slint:354
+#: resources/ui/components/screenshot-tools.slint:354
+msgid "Blur"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:374
+#: resources/ui/components/screenshot-tools.slint:374
+msgid "Pixelate"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:384
+#: resources/ui/components/screenshot-tools.slint:384
+#: resources/ui/components/screenshot-tools.slint:384
+msgid "Numbered step"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:398
+msgid "More tools"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:402
+#: resources/ui/components/screenshot-tools.slint:402
+msgid "Copy recognized text"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:402
+#: resources/ui/components/screenshot-tools.slint:402
+msgid "Scan QR code"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:429
+msgid "Undo"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:438
+msgid "Redo"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:485
+#: resources/ui/components/screenshot-tools.slint:485
+msgid "Discard screenshot"
+msgstr ""
+
+#: resources/ui/components/screenshot-tools.slint:494
+#: resources/ui/components/screenshot-tools.slint:494
+#: resources/ui/components/screenshot-tools.slint:494
+#: resources/ui/components/screenshot-tools.slint:494
+#: resources/ui/components/screenshot-tools.slint:494
+#: resources/ui/components/screenshot-tools.slint:494
+msgid "Copy"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:54
+#: resources/ui/dialogs/config-backup.slint:54
+msgid "Import configuration"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:90
+#: resources/ui/dialogs/config-backup.slint:90
+#: resources/ui/dialogs/config-backup.slint:90
+#: resources/ui/dialogs/config-backup.slint:90
+msgid "Favorites"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:95
+msgid "Customized apps"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:100
+msgid "Local paths"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:107
+msgid "{n} local path isn't available on this device"
+msgid_plural "{n} local paths aren't available on this device"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/config-backup.slint:108
+msgid "All referenced local paths are available"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:132
+#: resources/ui/dialogs/config-backup.slint:132
+#: resources/ui/dialogs/config-backup.slint:132
+#: resources/ui/dialogs/config-backup.slint:132
+#: resources/ui/dialogs/config-backup.slint:132
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+msgid "Cancel"
+msgstr ""
+
+#: resources/ui/dialogs/config-backup.slint:137
+#: resources/ui/dialogs/config-backup.slint:137
+msgid "Importing…"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:39
+#: resources/ui/dialogs/passkey-manager.slint:39
+msgid "Passkey vault management"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:86
+msgid "Change vault password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:87
+msgid "Delete passkey"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:88
+msgid "Delete entire vault"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:89
+msgid "Open encrypted backup"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:90
+msgid "Replace passkey vault"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:91
+#: resources/ui/dialogs/passkey-manager.slint:91
+msgid "Passkey vault"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:120
+msgid "New vault password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:135
+#: resources/ui/dialogs/passkey-manager.slint:135 resources/ui/views/passkeys.slint:75
+#: resources/ui/dialogs/passkey-manager.slint:135 resources/ui/views/passkeys.slint:75
+msgid "At least 12 characters"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:136
+msgid "New passkey vault password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:158
+msgid "Confirm new password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:168
+msgid "Enter the new password again"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:169
+msgid "Confirm new passkey vault password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:179
+msgid "Re-encrypting vault…"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:181
+msgid "The new password must contain at least 12 characters."
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:182
+msgid ""
+"The old password stops working immediately. Passkey contents don't change."
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:201
+#: resources/ui/dialogs/passkey-manager.slint:201
+#: resources/ui/dialogs/passkey-manager.slint:201
+msgid "Back"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:213
+#: resources/ui/dialogs/passkey-manager.slint:213
+#: resources/ui/dialogs/passkey-manager.slint:213
+#: resources/ui/dialogs/passkey-manager.slint:213
+msgid "Saving…"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:213
+#: resources/ui/dialogs/passkey-manager.slint:213
+msgid "Change password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:246
+#: resources/ui/dialogs/passkey-manager.slint:246
+msgid "Delete “{}”?"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:254
+msgid ""
+"After deletion, this passkey may no longer work on the website. This action "
+"can't be undone."
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:283
+msgid "Delete permanently"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:306
+#: resources/ui/dialogs/passkey-manager.slint:306
+#: resources/ui/dialogs/passkey-manager.slint:306
+msgid "DELETE VAULT"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:315
+msgid ""
+"This permanently deletes every local passkey. You may lose access to the "
+"associated websites, and oksyd can't recover the data."
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:323
+msgid "Enter “DELETE VAULT” to confirm"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:333
+msgid "Vault deletion confirmation text"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:365
+#: resources/ui/dialogs/passkey-manager.slint:365 resources/ui/dialogs/totp.slint:549
+msgid "Deleting…"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:365
+msgid "Delete all"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:399
+#: resources/ui/dialogs/passkey-manager.slint:399 resources/ui/dialogs/totp.slint:669
+msgid "Backup password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:414
+msgid "Enter the backup password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:415
+msgid "Encrypted passkey backup password"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:436
+msgid "Opening encrypted backup…"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:530
+msgid "Sites"
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:541
+msgid ""
+"Importing replaces the current vault. Export it first if you may need to "
+"restore it."
+msgstr ""
+
+#: resources/ui/dialogs/passkey-manager.slint:589
+msgid "Replace vault"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:101
+#: resources/ui/dialogs/shortcuts.slint:101
+#: resources/ui/dialogs/shortcuts.slint:101
+#: resources/ui/dialogs/shortcuts.slint:101
+msgid "Keyboard shortcuts"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:132
+msgid "Close keyboard shortcuts"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:154
+msgid "Search this page"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:159
+#: resources/ui/dialogs/shortcuts.slint:159
+msgid "Move through results"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:164
+#: resources/ui/dialogs/shortcuts.slint:164
+msgid "Run selected result"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:164
+#: resources/ui/dialogs/shortcuts.slint:164
+msgid "Copy selection"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:169
+#: resources/ui/dialogs/shortcuts.slint:169
+#: resources/ui/dialogs/shortcuts.slint:169
+#: resources/ui/dialogs/shortcuts.slint:169
+msgid "More actions"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:184
+#: resources/ui/dialogs/shortcuts.slint:184
+msgid "Pin or unpin result"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:199
+msgid "Switch pages"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:209
+#: resources/ui/dialogs/shortcuts.slint:209
+msgid "Open quick launcher"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:225
+msgid "Choose another action"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:230
+msgid "Run first alternate action"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:240
+msgid "Focus search"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:251
+msgid "Save selection"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:257
+msgid "Undo or redo"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:262
+msgid "Zoom"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:267
+msgid "Pan canvas"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:272
+msgid "Select whole image"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:64 resources/ui/dialogs/totp.slint:90
+msgid "Edit TOTP account"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:99
+#: resources/ui/dialogs/totp.slint:99
+msgid "Issuer (optional)"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:108
+#: resources/ui/dialogs/totp.slint:108
+msgid "Issuer"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:115 resources/ui/dialogs/totp.slint:124
+#: resources/ui/dialogs/totp.slint:115 resources/ui/dialogs/totp.slint:124
+#: resources/ui/dialogs/totp.slint:115 resources/ui/dialogs/totp.slint:124
+msgid "Account name"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:131 resources/ui/dialogs/totp.slint:146
+#: resources/ui/dialogs/totp.slint:131 resources/ui/dialogs/totp.slint:146
+#: resources/ui/dialogs/totp.slint:131 resources/ui/dialogs/totp.slint:146
+msgid "Secret or otpauth URI"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:131
+msgid "New secret or otpauth URI (optional)"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:161
+#: resources/ui/dialogs/totp.slint:161
+msgid "Read TOTP QR code from clipboard"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:173
+#: resources/ui/dialogs/totp.slint:173
+msgid "Open TOTP QR code image"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:195
+msgid "Leave the secret empty to keep the current one"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:207
+#: resources/ui/dialogs/totp.slint:207
+#: resources/ui/dialogs/totp.slint:207
+msgid "Algorithm"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:250
+#: resources/ui/dialogs/totp.slint:250
+#: resources/ui/dialogs/totp.slint:250
+msgid "Code length"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:270
+msgid "Period"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:356
+#: resources/ui/dialogs/totp.slint:356
+msgid "Save & copy"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:407
+msgid "Delete TOTP account"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:435
+msgid "The account and secret will be permanently deleted."
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:458 resources/ui/dialogs/totp.slint:549
+#: resources/ui/dialogs/totp.slint:458 resources/ui/dialogs/totp.slint:549 resources/ui/views/totp.slint:176
+msgid "Delete"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:504
+msgid "Delete selected TOTP accounts"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:523
+msgid "Delete {n} selected account?"
+msgid_plural "Delete {n} selected accounts?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/totp.slint:531
+msgid "Their local secrets will also be deleted."
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:616 resources/ui/dialogs/totp.slint:644
+msgid "Export encrypted backup"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:617 resources/ui/dialogs/totp.slint:645
+msgid "Import encrypted backup"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:618 resources/ui/dialogs/totp.slint:646
+msgid "Review TOTP import"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:685 resources/ui/views/passkeys.slint:94
+#: resources/ui/dialogs/totp.slint:685 resources/ui/views/passkeys.slint:94
+msgid "Confirm password"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:694
+msgid "Enter the backup password again"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:695
+msgid "Confirm backup password"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:708
+msgid "{n} account in backup"
+msgid_plural "{n} accounts in backup"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/totp.slint:715
+msgid "{n} duplicate will be skipped"
+msgid_plural "{n} duplicates will be skipped"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/totp.slint:734
+msgid "Passwords don't match."
+msgstr ""
+
+#: resources/ui/views/account-items.slint:71
+msgid "Copy the verification code for {}"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:87
+msgid "Move {} up"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:95
+msgid "Move {} down"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:103
+msgid "Deselect {}"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:104
+msgid "Select {}"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:188
+msgid "Hide code"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:188
+msgid "Show code"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:216
+msgid "{} s"
+msgstr ""
+
+#: resources/ui/views/account-items.slint:230
+msgid "Copy code"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:47
+msgid "Application details"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:126
+msgid "Open application"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:143
+msgid "Alias"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:147
+msgid "Application alias"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:156
+msgid "Search keywords"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:159
+msgid "Comma-separated keywords"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:160
+msgid "Application search keywords"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:171
+#: resources/ui/views/application-inspector.slint:171
+msgid "Show in quick launcher"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:195
+msgid "Quick launcher actions"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:215
+msgid "Clear preferred action"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:216
+msgid "Prefer {} first"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:224
+msgid "Show {} in quick launcher"
+msgstr ""
+
+#: resources/ui/views/application-inspector.slint:236
+msgid "Show entry"
+msgstr ""
+
+#: resources/ui/views/application-items.slint:17
+#: resources/ui/views/application-items.slint:17
+#: resources/ui/views/application-items.slint:17
+#: resources/ui/views/application-items.slint:17
+msgid "Hidden"
+msgstr ""
+
+#: resources/ui/views/application-items.slint:72
+msgid "Application details for {}"
+msgstr ""
+
+#: resources/ui/views/application-items.slint:204
+#: resources/ui/views/application-items.slint:204
+msgid "Edit application"
+msgstr ""
+
+#: resources/ui/views/applications.slint:164
+msgid "Search applications"
+msgstr ""
+
+#: resources/ui/views/applications.slint:176
+msgid "Ctrl F"
+msgstr ""
+
+#: resources/ui/views/applications.slint:192
+#: resources/ui/views/applications.slint:192
+#: resources/ui/views/applications.slint:192
+msgid "All applications"
+msgstr ""
+
+#: resources/ui/views/applications.slint:193
+#: resources/ui/views/applications.slint:193
+msgid "Rebuild index"
+msgstr ""
+
+#: resources/ui/views/applications.slint:253
+msgid "Other applications"
+msgstr ""
+
+#: resources/ui/views/applications.slint:348
+msgid "Shift F10"
+msgstr ""
+
+#: resources/ui/views/applications.slint:369
+msgid "Application index is temporarily unavailable"
+msgstr ""
+
+#: resources/ui/views/applications.slint:370
+msgid "Indexing applications"
+msgstr ""
+
+#: resources/ui/views/applications.slint:371
+msgid "No matching applications"
+msgstr ""
+
+#: resources/ui/views/applications.slint:372
+msgid "No applications found"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:45
+#: resources/ui/views/clipboard.slint:45
+#: resources/ui/views/clipboard.slint:45
+#: resources/ui/views/clipboard.slint:45
+msgid "Link"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:46
+#: resources/ui/views/clipboard.slint:46
+#: resources/ui/views/clipboard.slint:46
+#: resources/ui/views/clipboard.slint:46
+msgid "Command"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:149
+#: resources/ui/views/clipboard.slint:149
+msgid "Unpin"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:149
+#: resources/ui/views/clipboard.slint:149
+msgid "Pin"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:216
+#: resources/ui/views/clipboard.slint:216
+msgid "Pinned"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:225
+msgid "Recent"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:236
+#: resources/ui/views/clipboard.slint:236
+msgid "Clear unpinned"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:370
+#: resources/ui/views/clipboard.slint:370
+msgid "Clipboard history is off"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:371
+#: resources/ui/views/clipboard.slint:371
+#: resources/ui/views/clipboard.slint:371
+msgid "Text and images stay in memory until you quit."
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:372
+#: resources/ui/views/clipboard.slint:372
+msgid "Enable history"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:389
+#: resources/ui/views/clipboard.slint:389
+msgid "Search clipboard"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:399
+msgid "Filter"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:404
+#: resources/ui/views/clipboard.slint:404
+msgid "All"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:440
+#: resources/ui/views/clipboard.slint:440
+msgid "Clear unpinned items?"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:456
+#: resources/ui/views/clipboard.slint:456 resources/ui/views/settings.slint:442
+#: resources/ui/views/clipboard.slint:456 resources/ui/views/settings.slint:442
+#: resources/ui/views/clipboard.slint:456 resources/ui/views/settings.slint:442
+msgid "Clear"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:519 resources/ui/views/totp.slint:155
+#: resources/ui/views/clipboard.slint:519 resources/ui/views/totp.slint:155
+msgid "No matches"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:519
+#: resources/ui/views/clipboard.slint:519
+msgid "Clipboard is empty"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:558
+msgid "Copy image"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:51
+msgid "Unlock passkeys"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:51 resources/ui/views/passkeys.slint:109
+#: resources/ui/views/passkeys.slint:51 resources/ui/views/passkeys.slint:109
+msgid "Create vault"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:61
+msgid ""
+"The vault is stored only on this device. oksyd doesn't save or recover "
+"forgotten passwords. Deleting the vault may permanently invalidate its "
+"passkeys."
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:75
+#: resources/ui/views/passkeys.slint:75
+msgid "Vault password"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:76
+#: resources/ui/views/passkeys.slint:76
+msgid "Passkey vault password"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:95
+#: resources/ui/views/passkeys.slint:95
+msgid "Confirm passkey vault password"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:108
+#: resources/ui/views/passkeys.slint:108
+msgid "Unlocking securely…"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:108
+#: resources/ui/views/passkeys.slint:108
+msgid "Creating encrypted vault…"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:109
+msgid "Unlock"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:118
+#: resources/ui/views/passkeys.slint:118
+msgid "Password must contain at least 12 characters."
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:120
+msgid "Passwords do not match."
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:204
+msgid "Search sites or accounts"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:205
+msgid "Search passkeys"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:214
+msgid "Lock"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:224
+msgid "Delete vault"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:248
+msgid "Site and account"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:249
+msgid "Last used"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:250
+msgid "Created"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:258
+msgid "There are no passkeys in this vault"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:258
+msgid "No passkeys match"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:262
+msgid "Local passkeys"
+msgstr ""
+
+#: resources/ui/views/passkeys.slint:286
+msgid "Browser settings"
+msgstr ""
+
+#: resources/ui/views/settings.slint:27
+msgid "Confirm"
+msgstr ""
+
+#: resources/ui/views/settings.slint:162
+msgid "General"
+msgstr ""
+
+#: resources/ui/views/settings.slint:162
+msgid "Search"
+msgstr ""
+
+#: resources/ui/views/settings.slint:162
+msgid "Commands"
+msgstr ""
+
+#: resources/ui/views/settings.slint:163
+msgid "Browser"
+msgstr ""
+
+#: resources/ui/views/settings.slint:163
+msgid "Data"
+msgstr ""
+
+#: resources/ui/views/settings.slint:163
+msgid "About"
+msgstr ""
+
+#: resources/ui/views/settings.slint:231
+msgid "Appearance & language"
+msgstr ""
+
+#: resources/ui/views/settings.slint:234
+msgid "Appearance"
+msgstr ""
+
+#: resources/ui/views/settings.slint:238 resources/ui/views/settings.slint:249
+msgid "System"
+msgstr ""
+
+#: resources/ui/views/settings.slint:238
+msgid "Light"
+msgstr ""
+
+#: resources/ui/views/settings.slint:238
+msgid "Dark"
+msgstr ""
+
+#: resources/ui/views/settings.slint:246
+msgid "Language"
+msgstr ""
+
+#: resources/ui/views/settings.slint:249
+msgid "English"
+msgstr ""
+
+#: resources/ui/views/settings.slint:249
+msgid "Simplified Chinese"
+msgstr ""
+
+#: resources/ui/views/settings.slint:249
+msgid "German"
+msgstr ""
+
+#: resources/ui/views/settings.slint:268
+msgid "Startup & window"
+msgstr ""
+
+#: resources/ui/views/settings.slint:271 resources/ui/views/settings.slint:273
+msgid "Launch at login"
+msgstr ""
+
+#: resources/ui/views/settings.slint:281
+msgid "System tray"
+msgstr ""
+
+#: resources/ui/views/settings.slint:299
+msgid "Global shortcuts"
+msgstr ""
+
+#: resources/ui/views/settings.slint:305
+msgid "Press shortcut"
+msgstr ""
+
+#: resources/ui/views/settings.slint:311
+#: resources/ui/views/settings.slint:311
+msgid "Change"
+msgstr ""
+
+#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
+#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
+#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
+#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
+msgid "Clipboard history"
+msgstr ""
+
+#: resources/ui/views/settings.slint:371
+msgid "Search & history"
+msgstr ""
+
+#: resources/ui/views/settings.slint:373
+msgid "Application index"
+msgstr ""
+
+#: resources/ui/views/settings.slint:374
+msgid "Refreshing applications…"
+msgstr ""
+
+#: resources/ui/views/settings.slint:375
+msgid "{n} indexed application"
+msgid_plural "{n} indexed applications"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/views/settings.slint:378
+#: resources/ui/views/settings.slint:378
+msgid "Refresh"
+msgstr ""
+
+#: resources/ui/views/settings.slint:386 resources/ui/views/settings.slint:401
+msgid "File search"
+msgstr ""
+
+#: resources/ui/views/settings.slint:387
+msgid "No folders"
+msgstr ""
+
+#: resources/ui/views/settings.slint:388
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/views/settings.slint:390
+msgid "Choose"
+msgstr ""
+
+#: resources/ui/views/settings.slint:407 resources/ui/views/settings.slint:417
+msgid "Personalized ranking"
+msgstr ""
+
+#: resources/ui/views/settings.slint:410
+msgid "Clear history"
+msgstr ""
+
+#: resources/ui/views/settings.slint:426
+msgid "History"
+msgstr ""
+
+#: resources/ui/views/settings.slint:438
+msgid "Clear all history"
+msgstr ""
+
+#: resources/ui/views/settings.slint:439
+msgid "Includes pinned items"
+msgstr ""
+
+#: resources/ui/views/settings.slint:450
+msgid "Verification codes"
+msgstr ""
+
+#: resources/ui/views/settings.slint:452
+msgid "Clear copied codes after"
+msgstr ""
+
+#: resources/ui/views/settings.slint:457 resources/ui/views/settings.slint:502
+msgid "15 sec"
+msgstr ""
+
+#: resources/ui/views/settings.slint:457 resources/ui/views/settings.slint:502
+msgid "30 sec"
+msgstr ""
+
+#: resources/ui/views/settings.slint:457 resources/ui/views/settings.slint:502
+msgid "60 sec"
+msgstr ""
+
+#: resources/ui/views/settings.slint:457
+msgid "Never"
+msgstr ""
+
+#: resources/ui/views/settings.slint:466
+msgid "Command shell"
+msgstr ""
+
+#: resources/ui/views/settings.slint:476
+msgid "Use the login shell"
+msgstr ""
+
+#: resources/ui/views/settings.slint:477
+msgid "Shell executable"
+msgstr ""
+
+#: resources/ui/views/settings.slint:497
+msgid "Timeout"
+msgstr ""
+
+#: resources/ui/views/settings.slint:511
+msgid "Browser integration"
+msgstr ""
+
+#: resources/ui/views/settings.slint:513
+msgid "Firefox passkeys"
+msgstr ""
+
+#: resources/ui/views/settings.slint:517
+msgid "Reconfigure"
+msgstr ""
+
+#: resources/ui/views/settings.slint:517
+msgid "Configure"
+msgstr ""
+
+#: resources/ui/views/settings.slint:527
+msgid "Manage vault"
+msgstr ""
+
+#: resources/ui/views/settings.slint:535
+msgid "Configuration"
+msgstr ""
+
+#: resources/ui/views/settings.slint:537
+msgid "Configuration backup"
+msgstr ""
+
+#: resources/ui/views/settings.slint:551
+msgid "Diagnostics"
+msgstr ""
+
+#: resources/ui/views/settings.slint:553
+msgid "Application logs"
+msgstr ""
+
+#: resources/ui/views/settings.slint:555
+msgid "Copy summary"
+msgstr ""
+
+#: resources/ui/views/settings.slint:560
+msgid "Open logs"
+msgstr ""
+
+#: resources/ui/views/settings.slint:566
+msgid "Clear logs"
+msgstr ""
+
+#: resources/ui/views/settings.slint:589
+msgid "Version {}"
+msgstr ""
+
+#: resources/ui/views/settings.slint:612
+msgid "Version {} available"
+msgstr ""
+
+#: resources/ui/views/settings.slint:612
+msgid "Software updates"
+msgstr ""
+
+#: resources/ui/views/settings.slint:615
+#: resources/ui/views/settings.slint:615
+msgid "Checking…"
+msgstr ""
+
+#: resources/ui/views/settings.slint:616
+msgid "You're up to date"
+msgstr ""
+
+#: resources/ui/views/settings.slint:617
+msgid "No public release found"
+msgstr ""
+
+#: resources/ui/views/settings.slint:618
+msgid "Couldn't check for updates"
+msgstr ""
+
+#: resources/ui/views/settings.slint:619
+msgid "Downloading… {}%"
+msgstr ""
+
+#: resources/ui/views/settings.slint:620
+msgid "Download or verification failed"
+msgstr ""
+
+#: resources/ui/views/settings.slint:621
+msgid "Opening…"
+msgstr ""
+
+#: resources/ui/views/settings.slint:622
+msgid "Couldn't open the update"
+msgstr ""
+
+#: resources/ui/views/settings.slint:623
+msgid "Restart oksyd after installation"
+msgstr ""
+
+#: resources/ui/views/settings.slint:627
+msgid "View release"
+msgstr ""
+
+#: resources/ui/views/settings.slint:639
+msgid "Download update"
+msgstr ""
+
+#: resources/ui/views/settings.slint:646 resources/ui/views/settings.slint:647
+msgid "Check for updates"
+msgstr ""
+
+#: resources/ui/views/settings.slint:656 resources/ui/views/settings.slint:658
+msgid "Check for updates automatically"
+msgstr ""
+
+#: resources/ui/views/settings.slint:666 resources/ui/views/settings.slint:671
+msgid "HTTP proxy for updates"
+msgstr ""
+
+#: resources/ui/views/settings.slint:667
+msgid "Use host:port without credentials"
+msgstr ""
+
+#: resources/ui/views/settings.slint:674
+msgid "Use environment settings"
+msgstr ""
+
+#: resources/ui/views/settings.slint:677
+msgid "Clear proxy"
+msgstr ""
+
+#: resources/ui/views/settings.slint:717
+#: resources/ui/views/settings.slint:717
+msgid "Quit"
+msgstr ""
+
+#: resources/ui/views/totp.slint:116
+msgid "Search accounts"
+msgstr ""
+
+#: resources/ui/views/totp.slint:117
+msgid "Search TOTP accounts"
+msgstr ""
+
+#: resources/ui/views/totp.slint:129 resources/ui/views/totp.slint:156
+msgid "Add account"
+msgstr ""
+
+#: resources/ui/views/totp.slint:155
+msgid "No TOTP accounts"
+msgstr ""
+
+#: resources/ui/views/totp.slint:175 resources/ui/views/totp.slint:176
+#: resources/ui/views/totp.slint:175 resources/ui/views/totp.slint:176
+msgid "Edit"
+msgstr ""
+
+#: resources/ui/views/totp.slint:175 resources/ui/views/totp.slint:200
+msgid "Arrange"
+msgstr ""
+
+#: resources/ui/views/totp.slint:208
+msgid "Delete selected ({})"
+msgstr ""
+
+#: resources/ui/windows/clipboard-window.slint:227
+msgid "Preview"
+msgstr ""
+
+#: resources/ui/windows/clipboard-window.slint:249
+msgid "Paste"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:39
+msgid "oksyd quick launcher"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:60
+#: resources/ui/windows/launcher-window.slint:60
+msgid "Building application index…"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:95
+msgid "Run"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:96
+msgid "Add"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:390
+msgid "Search, or type > to run a command"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:392
+msgid "Shell command"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:392
+msgid "Search and run"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:476
+msgid "Running…"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:476
+msgid "Shell output"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:490
+msgid "Jump to latest output"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:507
+msgid "Stop"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:574
+msgid "oksyd couldn't complete this request"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:575
+msgid "Loading"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:576
+msgid "No results"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:676
+msgid "Previous action"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:724
+msgid "Next action"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:733
+msgid "Close actions"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:753
+msgid "Workspace"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:763
+msgid "Add TOTP"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:1019
+msgid "TOTP parameters"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:1032
+msgid "{n} digit"
+msgid_plural "{n} digits"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/windows/launcher-window.slint:1046
+msgid "Hide TOTP parameters"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:1047
+msgid "Change TOTP parameters"
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:1143
+#: resources/ui/windows/launcher-window.slint:1143
+msgid "Interval"
+msgstr ""
+
+#: resources/ui/windows/main-window.slint:1085
+msgid "Dismiss"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:7
+msgid "oksyd passkeys"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:206
+msgid "Create a vault password"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:218
+msgid "Enter password"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:219
+msgid "Create passkey vault password"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:245
+msgid "Enter the vault password again"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:259
+msgid ""
+"Stored only on this device. oksyd doesn't save this password, and existing "
+"passkeys can't be recovered if it is forgotten."
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:280
+msgid "Choose a passkey account"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:311
+msgid "Use this account"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:312
+msgid "Creating…"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:312
+msgid "Unlocking…"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:313
+msgid "Create and continue"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:314
+msgid "Unlock and continue"
+msgstr ""
+
+#: resources/ui/windows/passkey-prompt.slint:327
+msgid "Try another way"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:16
+msgid "Screenshot editor"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:486
+msgid "Select an annotation to edit"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:487
+msgid "Click to place a numbered step"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:488
+msgid "Drag a box for text"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:1388
+msgid "Zoom out"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:1398
+msgid "Reset zoom"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:1407
+msgid "Zoom in"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2197
+#: resources/ui/windows/screenshot-editor.slint:2197
+#: resources/ui/windows/screenshot-editor.slint:2197
+#: resources/ui/windows/screenshot-editor.slint:2197
+#: resources/ui/windows/screenshot-editor.slint:2197
+msgid "Annotation text"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2356
+msgid "Lavender"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2363
+msgid "Red"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2370
+msgid "Yellow"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2386
+msgid "Thin"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2393
+msgid "Medium"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2400
+msgid "Thick"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2409
+msgid "Delete annotation"
+msgstr ""
+
+#: resources/ui/windows/screenshot-editor.slint:2457
+msgid "Dismiss error message"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:204
+msgid "Go to page by position"
+msgstr ""
+
+#: resources/ui/i18n.slint:259
+msgid "This shortcut is already in use by oksyd"
+msgstr ""
+
+#: resources/ui/views/settings.slint:90
+msgid "Change shortcut for {}"
+msgstr ""
+
+#: resources/ui/views/totp.slint:143
+msgid "Manage accounts"
+msgstr ""

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 100 100">
+  <title>oksyd</title>
+  <path fill="#fff" stroke="#19191c" stroke-opacity=".12" stroke-width=".7" d="M50 4C70 4 80 4 88 12S96 30 96 50 96 80 88 88 70 96 50 96 20 96 12 88 4 70 4 50 4 20 12 12 30 4 50 4Z"/>
+  <g fill-rule="evenodd" transform="translate(18 18) scale(.64)">
+    <path fill="#ec4510" d="M6 61V30Q6 8 28 8H40V28L53 15Q60 8 70 8H96L65 47 97 92H75Q62 92 55 82L40 64V92H37Q6 92 6 61ZM17 46A14 14 0 1 0 45 46A14 14 0 1 0 17 46Z"/>
+    <path fill="#ff8625" d="M40 28 53 15Q60 8 70 8H96L65 47C62 36 54 28 40 28Z"/>
+    <path fill="#b62f0f" d="M40 64V92H37Q6 92 6 61V46C6 63 27 73 40 64Z"/>
+  </g>
+</svg>

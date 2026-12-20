@@ -1,0 +1,242 @@
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUSTUP_TOOLCHAIN: "1.100.1"
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Source checks
+    if: github.event_name != 'push' || !github.event.deleted
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+
+    steps:
+      - &checkout
+        name: Check out the source
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - &rust
+        name: Install the pinned Rust toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --component clippy --component rustfmt
+          rustc --version --verbose
+
+      - name: Validate release tag against Cargo
+        if: github.ref_type == 'tag'
+        run: |
+          version="$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "oksyd") | .version')"
+          if [[ "$GITHUB_REF_NAME" != "$version" ]]; then
+            echo "::error::Expected the release tag to match Cargo version $version exactly."
+            exit 1
+          fi
+          bash packaging/linux/deb/version.sh "$version"
+
+      - &build-deps
+        name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends \
+            build-essential \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libwayland-dev \
+            libx11-dev \
+            libx11-xcb-dev \
+            libxcursor-dev \
+            libxcb-render0-dev \
+            libxcb-shape0-dev \
+            libxcb-xfixes0-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            pkg-config
+
+      - name: Install verification tools
+        uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit@0.23.0,cargo-nextest@0.9.154
+
+      - name: Install Secret Service test dependencies
+        run: sudo apt-get install --yes --no-install-recommends dbus-daemon gnome-keyring
+
+      - name: Verify the source
+        run: |
+          cargo fmt --all -- --check
+          cargo audit
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo nextest run --locked --all-targets --all-features
+          cargo test --locked --doc
+
+      - name: Restore a legacy TOTP backup in a disposable GNOME keyring
+        shell: dbus-run-session -- bash --noprofile --norc -eu -o pipefail {0}
+        timeout-minutes: 5
+        run: |
+          isolated="$(mktemp -d)"
+          export XDG_RUNTIME_DIR="$isolated/run" XDG_DATA_HOME="$isolated/data"
+          install -dm700 "$XDG_RUNTIME_DIR" "$XDG_DATA_HOME"
+          printf '%s' 'disposable-test-keyring' | gnome-keyring-daemon --unlock --components=secrets
+          OKSYD_ISOLATED_KEYRING=1 cargo nextest run --locked --lib --run-ignored only \
+            -E 'test(=providers::totp::tests::restores_v1_backup_with_secret_service)'
+
+  crate:
+    name: Verify crates.io archive
+    needs: verify
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - *checkout
+      - *build-deps
+      - *rust
+      - run: cargo package --locked
+
+  package-linux:
+    name: Ubuntu 26.04 amd64 candidate
+    needs: verify
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    outputs:
+      artifact-id: ${{ steps.upload.outputs.artifact-id }}
+      sha256: ${{ steps.digest.outputs.sha256 }}
+    steps:
+      - *checkout
+      - *build-deps
+      - *rust
+      - name: Install Debian packaging tools
+        run: sudo apt-get install --yes --no-install-recommends desktop-file-utils dpkg-dev jq lintian
+
+      - name: Check Debian release ordering
+        run: |
+          version=packaging/linux/deb/version.sh
+          [[ "$(bash "$version" 1.2.3)" == 1.2.3-1 ]]
+          [[ "$(bash "$version" 1.2.3-rc.1)" == '1.2.3~rc.1-1' ]]
+          dpkg --compare-versions "$(bash "$version" 1.2.3-rc.2)" lt "$(bash "$version" 1.2.3-rc.10)"
+          dpkg --compare-versions "$(bash "$version" 1.2.3-rc.10)" lt "$(bash "$version" 1.2.3)"
+
+      - name: Build the Debian package
+        run: bash packaging/linux/package-deb.sh
+
+      - name: Record the candidate digest
+        id: digest
+        working-directory: dist
+        run: |
+          packages=(oksyd_*_amd64.deb)
+          [[ ${#packages[@]} == 1 && -f "${packages[0]}" ]]
+          sha256sum "${packages[0]}" > SHA256SUMS
+          echo "sha256=$(cut -d ' ' -f1 SHA256SUMS)" >> "$GITHUB_OUTPUT"
+
+      - name: Test installation in a clean Ubuntu container
+        run: |
+          docker run --rm --mount "type=bind,src=$PWD/dist,dst=/artifacts,readonly" \
+            --mount "type=bind,src=$PWD/packaging/linux/test-install.sh,dst=/verify.sh,readonly" \
+            ubuntu:26.04 bash /verify.sh
+
+      - name: Upload the tested candidate
+        id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: oksyd-ubuntu-26.04-amd64-${{ github.run_attempt }}
+          compression-level: 0
+          path: |
+            dist/oksyd_*_amd64.deb
+            dist/SHA256SUMS
+          if-no-files-found: error
+
+      - name: Show candidate for desktop review
+        working-directory: dist
+        env:
+          ARTIFACT_URL: ${{ steps.upload.outputs.artifact-url }}
+        run: |
+          {
+            echo "### [Download tested Ubuntu package]($ARTIFACT_URL)"
+            echo
+            echo "Source: $GITHUB_SHA"
+            echo
+            sed 's/^/    /' SHA256SUMS
+            echo
+            echo "Before approving release, test this exact package on GNOME Wayland and confirm immutable releases are enabled."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publish the approved candidate
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [crate, package-linux]
+    runs-on: ubuntu-26.04
+    environment: release
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Require an explicit environment approval
+        env: &github-cli
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          reviews="$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/approvals")"
+          approved="$(jq 'any(.[]; .state == "approved" and any(.environments[]; .name == "release"))' <<<"$reviews")"
+          [[ "$approved" == true ]] || {
+            echo "::error::Configure required reviewers for the release environment and approve this run."
+            exit 1
+          }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.package-linux.outputs.artifact-id }}
+          path: dist
+      - name: Verify the approved package against the build digest
+        working-directory: dist
+        env:
+          EXPECTED_SHA256: ${{ needs.package-linux.outputs.sha256 }}
+        run: |
+          packages=(*.deb)
+          [[ ${#packages[@]} == 1 && -f "${packages[0]}" ]]
+          [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          printf '%s  %s\n' "$EXPECTED_SHA256" "${packages[0]}" | cmp - SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+      - name: Attest the verified package
+        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        with:
+          subject-path: dist/*.deb
+      - name: Publish and verify immutability
+        env: *github-cli
+        run: |
+          remote_sha="$(gh api "repos/$GH_REPO/commits/tags/$GITHUB_REF_NAME" --jq .sha)"
+          [[ "$remote_sha" == "$GITHUB_SHA" ]] || {
+            echo "::error::The release tag no longer matches the tested commit."
+            exit 1
+          }
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes \
+            "${flags[@]}" \
+            --title "oksyd $GITHUB_REF_NAME · Ubuntu 26.04 amd64" \
+            dist/*.deb dist/SHA256SUMS
+          release="$(gh api "repos/$GH_REPO/releases/tags/$GITHUB_REF_NAME")"
+          [[ "$(jq '.immutable' <<<"$release")" == true ]] || {
+            echo "::error::Release already published, but immutable status could not be confirmed. Check repository settings; do not overwrite the release."
+            exit 1
+          }

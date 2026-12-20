@@ -1,0 +1,1791 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: oksyd 0.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/oksyd/oksyd/issues\n"
+"POT-Creation-Date: 2026-07-24 00:00+0800\n"
+"PO-Revision-Date: 2026-07-24 00:00+0800\n"
+"Last-Translator: oksyd contributors\n"
+"Language-Team: German\n"
+"Language: de_DE\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Open quick launcher"
+msgstr "Schnellstarter öffnen"
+
+msgid "Quick launcher"
+msgstr "Schnellstarter"
+
+msgid "Copy the verification code for {}"
+msgstr "Bestätigungscode für {} kopieren"
+
+msgid "Delete {}"
+msgstr "{} löschen"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "oksyd passkeys"
+msgstr "oksyd Passkeys"
+
+msgid "oksyd couldn't complete this request"
+msgstr "oksyd konnte diese Anfrage nicht abschließen"
+
+msgid "Create a vault password"
+msgstr "Tresorkennwort erstellen"
+
+msgid "Vault password"
+msgstr "Tresorkennwort"
+
+msgid "At least 12 characters"
+msgstr "Mindestens 12 Zeichen"
+
+msgid "Enter password"
+msgstr "Kennwort eingeben"
+
+msgid "Create passkey vault password"
+msgstr "Kennwort für den Passkey-Tresor erstellen"
+
+msgid "Passkey vault password"
+msgstr "Kennwort des Passkey-Tresors"
+
+msgid "Hide"
+msgstr "Ausblenden"
+
+msgid "Show"
+msgstr "Anzeigen"
+
+msgid "Confirm password"
+msgstr "Kennwort bestätigen"
+
+msgid "Enter the vault password again"
+msgstr "Tresorkennwort erneut eingeben"
+
+msgid "Confirm passkey vault password"
+msgstr "Kennwort des Passkey-Tresors bestätigen"
+
+msgid "Creating encrypted vault…"
+msgstr "Verschlüsselter Tresor wird erstellt…"
+
+msgid "Unlocking securely…"
+msgstr "Sicheres Entsperren…"
+
+msgid "Password must contain at least 12 characters."
+msgstr "Das Kennwort muss mindestens 12 Zeichen enthalten."
+
+msgid ""
+"Stored only on this device. oksyd doesn't save this password, and existing "
+"passkeys can't be recovered if it is forgotten."
+msgstr "Wird nur auf diesem Gerät gespeichert. oksyd speichert dieses Kennwort nicht. Bei Verlust können vorhandene Passkeys nicht wiederhergestellt werden."
+
+msgid "The passwords don't match"
+msgstr "Die Kennwörter stimmen nicht überein"
+
+msgid "Choose a passkey account"
+msgstr "Passkey-Konto auswählen"
+
+msgid "Try another way"
+msgstr "Andere Methode"
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Use this account"
+msgstr "Konto verwenden"
+
+msgid "Creating…"
+msgstr "Wird erstellt…"
+
+msgid "Unlocking…"
+msgstr "Wird entsperrt…"
+
+msgid "Create and continue"
+msgstr "Erstellen & weiter"
+
+msgid "Unlock and continue"
+msgstr "Entsperren & weiter"
+
+msgid "Building application index…"
+msgstr "Anwendungsindex wird erstellt…"
+
+msgid "Connecting…"
+msgstr "Verbindung wird hergestellt…"
+
+msgid "Checking…"
+msgstr "Wird geprüft…"
+
+msgid "Workspace"
+msgstr "Arbeitsbereich"
+
+msgid "Applications"
+msgstr "Anwendungen"
+
+msgid "Search & history"
+msgstr "Suche & Verlauf"
+
+msgid "Search applications"
+msgstr "Anwendungen durchsuchen"
+
+msgid "Clear search"
+msgstr "Suche löschen"
+
+msgid "Rebuild index"
+msgstr "Index neu erstellen"
+
+msgid "Application index is temporarily unavailable"
+msgstr "Der Anwendungsindex ist vorübergehend nicht verfügbar"
+
+msgid "Indexing applications"
+msgstr "Anwendungen werden indiziert"
+
+msgid "No matching applications"
+msgstr "Keine passenden Anwendungen"
+
+msgid "No applications found"
+msgstr "Keine Anwendungen gefunden"
+
+msgid "Add account"
+msgstr "Konto hinzufügen"
+
+msgid "No TOTP accounts"
+msgstr "Keine TOTP-Konten"
+
+msgid "Launch at login"
+msgstr "Beim Anmelden starten"
+
+msgid "System tray"
+msgstr "Infobereich"
+
+msgid "Firefox passkeys"
+msgstr "Firefox-Passkeys"
+
+msgid "Manage vault"
+msgstr "Tresor verwalten"
+
+msgid "Create vault"
+msgstr "Tresor erstellen"
+
+msgid "Reconfigure"
+msgstr "Neu einrichten"
+
+msgid "Configure"
+msgstr "Konfigurieren"
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "System"
+msgstr "System"
+
+msgid "Timeout"
+msgstr "Zeitlimit"
+
+msgid "English"
+msgstr "Englisch"
+
+msgid "Simplified Chinese"
+msgstr "Vereinfachtes Chinesisch"
+
+msgid "German"
+msgstr "Deutsch"
+
+msgid "Quit"
+msgstr "Beenden"
+
+msgid "Passkey vault management"
+msgstr "Passkey-Tresorverwaltung"
+
+msgid "Change vault password"
+msgstr "Tresorkennwort ändern"
+
+msgid "Delete passkey"
+msgstr "Passkey löschen"
+
+msgid "Delete entire vault"
+msgstr "Gesamten Tresor löschen"
+
+msgid "Passkey vault"
+msgstr "Passkey-Tresor"
+
+msgid ""
+"The vault is stored only on this device. oksyd doesn't save or recover "
+"forgotten passwords. Deleting the vault may permanently invalidate its "
+"passkeys."
+msgstr "Der Tresor wird nur auf diesem Gerät gespeichert. oksyd speichert keine Kennwörter und kann vergessene Kennwörter nicht wiederherstellen. Beim Löschen des Tresors können seine Passkeys dauerhaft ungültig werden."
+
+msgid "Unlock"
+msgstr "Entsperren"
+
+msgid "There are no passkeys in this vault"
+msgstr "Dieser Tresor enthält keine Passkeys"
+
+msgid "Local passkeys"
+msgstr "Lokale Passkeys"
+
+msgid "Change password"
+msgstr "Kennwort ändern"
+
+msgid "Delete vault"
+msgstr "Tresor löschen"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "New vault password"
+msgstr "Neues Tresorkennwort"
+
+msgid "New passkey vault password"
+msgstr "Neues Kennwort für den Passkey-Tresor"
+
+msgid "Confirm new password"
+msgstr "Neues Kennwort bestätigen"
+
+msgid "Enter the new password again"
+msgstr "Neues Kennwort erneut eingeben"
+
+msgid "Confirm new passkey vault password"
+msgstr "Neues Kennwort des Passkey-Tresors bestätigen"
+
+msgid "Re-encrypting vault…"
+msgstr "Tresor wird neu verschlüsselt…"
+
+msgid "The new password must contain at least 12 characters."
+msgstr "Das neue Kennwort muss mindestens 12 Zeichen enthalten."
+
+msgid ""
+"The old password stops working immediately. Passkey contents don't change."
+msgstr "Das alte Kennwort ist sofort ungültig. Der Inhalt der Passkeys bleibt unverändert."
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Saving…"
+msgstr "Wird gespeichert…"
+
+msgid "Delete “{}”?"
+msgstr "„{}“ löschen?"
+
+msgid ""
+"After deletion, this passkey may no longer work on the website. This action "
+"can't be undone."
+msgstr "Nach dem Löschen funktioniert dieser Passkey möglicherweise nicht mehr auf der Website. Diese Aktion kann nicht rückgängig gemacht werden."
+
+msgid "Delete permanently"
+msgstr "Dauerhaft löschen"
+
+msgid ""
+"This permanently deletes every local passkey. You may lose access to the "
+"associated websites, and oksyd can't recover the data."
+msgstr "Dadurch werden alle lokalen Passkeys dauerhaft gelöscht. Sie verlieren möglicherweise den Zugriff auf die zugehörigen Websites, und oksyd kann die Daten nicht wiederherstellen."
+
+msgid "Enter “DELETE VAULT” to confirm"
+msgstr "Zur Bestätigung „TRESOR LÖSCHEN“ eingeben"
+
+msgid "DELETE VAULT"
+msgstr "TRESOR LÖSCHEN"
+
+msgid "Vault deletion confirmation text"
+msgstr "Bestätigungstext zum Löschen des Tresors"
+
+msgid "Deleting…"
+msgstr "Wird gelöscht…"
+
+msgid "Delete all"
+msgstr "Alle löschen"
+
+msgid "Add TOTP account"
+msgstr "TOTP-Konto hinzufügen"
+
+msgid "Issuer (optional)"
+msgstr "Aussteller (optional)"
+
+msgid "Issuer"
+msgstr "Aussteller"
+
+msgid "Account name"
+msgstr "Kontoname"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Delete TOTP account"
+msgstr "TOTP-Konto löschen"
+
+msgid "The account and secret will be permanently deleted."
+msgstr "Das Konto und das Geheimnis werden dauerhaft gelöscht."
+
+msgid "oksyd quick launcher"
+msgstr "oksyd Schnellstarter"
+
+msgid "Search, or type > to run a command"
+msgstr "Suchen oder > eingeben, um einen Befehl auszuführen"
+
+msgid "Search and run"
+msgstr "Suchen und ausführen"
+
+msgid "Shell command"
+msgstr "Shell-Befehl"
+
+msgid "Add TOTP"
+msgstr "TOTP hinzufügen"
+
+msgid "Running…"
+msgstr "Wird ausgeführt…"
+
+msgid "Shell output"
+msgstr "Shell-Ausgabe"
+
+msgid "Jump to latest output"
+msgstr "Zur neuesten Ausgabe"
+
+msgid "Stop"
+msgstr "Stoppen"
+
+msgid "Loading"
+msgstr "Wird geladen"
+
+msgid "No results"
+msgstr "Keine Ergebnisse"
+
+msgid "Language changed"
+msgstr "Sprache geändert"
+
+msgid "Couldn't save the language preference"
+msgstr "Die Spracheinstellung konnte nicht gespeichert werden"
+
+msgid "Preferences were damaged. Safe defaults are in use."
+msgstr "Die Einstellungen waren beschädigt. Sichere Standardwerte werden verwendet."
+
+msgid "TOTP account metadata was damaged. A recovery copy was preserved."
+msgstr "Die TOTP-Kontodaten waren beschädigt. Eine Wiederherstellungskopie wurde aufbewahrt."
+
+msgid "Ready"
+msgstr "Bereit"
+
+msgid "Background launch at login enabled"
+msgstr "Hintergrundstart bei der Anmeldung aktiviert"
+
+msgid "Background launch at login disabled"
+msgstr "Hintergrundstart bei der Anmeldung deaktiviert"
+
+msgid "Couldn't update the launch-at-login setting"
+msgstr "Die Einstellung für den Start bei der Anmeldung konnte nicht aktualisiert werden"
+
+msgid "Launch at login isn't supported on this platform"
+msgstr "Der Start bei der Anmeldung wird auf dieser Plattform nicht unterstützt"
+
+msgid "Couldn't read the launch-at-login setting"
+msgstr "Die Einstellung für den Start bei der Anmeldung konnte nicht gelesen werden"
+
+msgid "Firefox native connection configured"
+msgstr "Native Firefox-Verbindung konfiguriert"
+
+msgid "Native connection setup failed"
+msgstr "Einrichtung der nativen Verbindung fehlgeschlagen"
+
+msgid "Native connection ready"
+msgstr "Native Verbindung ist bereit"
+
+msgid "oksyd-native is missing"
+msgstr "oksyd-native fehlt"
+
+msgid "Native connection isn't configured"
+msgstr "Die native Verbindung ist nicht konfiguriert"
+
+msgid "Connection check failed"
+msgstr "Verbindungsprüfung fehlgeschlagen"
+
+msgid "Enter the vault password"
+msgstr "Tresorkennwort eingeben"
+
+msgid "Couldn't determine the vault location"
+msgstr "Der Speicherort des Tresors konnte nicht ermittelt werden"
+
+msgid "The vault password is incorrect or the vault is damaged"
+msgstr "Das Tresorkennwort ist falsch oder der Tresor ist beschädigt"
+
+msgid "The vault password must contain at least 12 characters"
+msgstr "Das Tresorkennwort muss mindestens 12 Zeichen enthalten"
+
+msgid "Passkey vault created"
+msgstr "Passkey-Tresor erstellt"
+
+msgid "Couldn't create the vault"
+msgstr "Der Tresor konnte nicht erstellt werden"
+
+msgid "The passkey identifier is invalid"
+msgstr "Die Passkey-Kennung ist ungültig"
+
+msgid "The vault session is locked. Unlock it again."
+msgstr "Die Tresorsitzung ist gesperrt. Entsperren Sie sie erneut."
+
+msgid "Passkey permanently deleted"
+msgstr "Passkey dauerhaft gelöscht"
+
+msgid "The passkey to delete wasn't found"
+msgstr "Der zu löschende Passkey wurde nicht gefunden"
+
+msgid "Couldn't save the vault"
+msgstr "Der Tresor konnte nicht gespeichert werden"
+
+msgid "The new password must contain at least 12 characters"
+msgstr "Das neue Kennwort muss mindestens 12 Zeichen enthalten"
+
+msgid "The new passwords don't match"
+msgstr "Die neuen Kennwörter stimmen nicht überein"
+
+msgid "Passkey vault password changed"
+msgstr "Kennwort des Passkey-Tresors geändert"
+
+msgid "Couldn't change the vault password"
+msgstr "Das Tresorkennwort konnte nicht geändert werden"
+
+msgid "Passkey vault permanently deleted"
+msgstr "Passkey-Tresor dauerhaft gelöscht"
+
+msgid "Couldn't delete the vault"
+msgstr "Der Tresor konnte nicht gelöscht werden"
+
+msgid "Account name and secret are required"
+msgstr "Kontoname und Geheimnis sind erforderlich"
+
+msgid "Saving TOTP account securely…"
+msgstr "TOTP-Konto wird sicher gespeichert…"
+
+msgid "Added {}"
+msgstr "{} hinzugefügt"
+
+msgid "Couldn't add the TOTP account"
+msgstr "Das TOTP-Konto konnte nicht hinzugefügt werden"
+
+msgid "Couldn't update the TOTP account"
+msgstr "Das TOTP-Konto konnte nicht aktualisiert werden"
+
+msgid "Deleting TOTP account…"
+msgstr "TOTP-Konto wird gelöscht…"
+
+msgid "TOTP account deleted"
+msgstr "TOTP-Konto gelöscht"
+
+msgid "TOTP account doesn't exist"
+msgstr "Das TOTP-Konto ist nicht vorhanden"
+
+msgid "Couldn't delete the TOTP account"
+msgstr "Das TOTP-Konto konnte nicht gelöscht werden"
+
+msgid "Scanning Ubuntu desktop applications…"
+msgstr "Ubuntu-Desktop-Anwendungen werden durchsucht…"
+
+msgid "Scanning system applications…"
+msgstr "Systemanwendungen werden durchsucht…"
+
+msgid "Indexed {n} Ubuntu application"
+msgid_plural "Indexed {n} Ubuntu applications"
+msgstr[0] "{n} Ubuntu-Anwendung indiziert"
+msgstr[1] "{n} Ubuntu-Anwendungen indiziert"
+
+msgid "Application indexing failed"
+msgstr "Anwendungsindizierung fehlgeschlagen"
+
+msgid "{}-digit code · refreshes every {} seconds"
+msgstr "{}-stelliger Code · wird alle {} Sekunden aktualisiert"
+
+msgid "Starting {}…"
+msgstr "{} wird gestartet…"
+
+msgid "Started {}"
+msgstr "{} gestartet"
+
+msgid "Couldn't start {}"
+msgstr "{} konnte nicht gestartet werden"
+
+msgid "Couldn't create the application launch task"
+msgstr "Die Aufgabe zum Starten der Anwendung konnte nicht erstellt werden"
+
+msgid "Enter a shell command"
+msgstr "Shell-Befehl eingeben"
+
+msgid "$ {}\n\nRunning…"
+msgstr "$ {}\n\nWird ausgeführt…"
+
+msgid "Shell command running…"
+msgstr "Shell-Befehl wird ausgeführt…"
+
+msgid "Process terminated by signal"
+msgstr "Prozess durch Signal beendet"
+
+msgid "Exit code {}"
+msgstr "Exit-Code {}"
+
+msgid "The command produced no output."
+msgstr "Der Befehl hat keine Ausgabe erzeugt."
+
+msgid "[Earlier output was truncated]\n{}"
+msgstr "[Frühere Ausgabe wurde abgeschnitten]\n{}"
+
+msgid "[stderr]\n{}"
+msgstr "[stderr]\n{}"
+
+msgid "$ {}\n\n{}\n\n[{}]"
+msgstr "$ {}\n\n{}\n\n[{}]"
+
+msgid "Command completed"
+msgstr "Befehl abgeschlossen"
+
+msgid "Command failed"
+msgstr "Befehl fehlgeschlagen"
+
+msgid "$ {}\n\nThe command couldn't be executed."
+msgstr "$ {}\n\nDer Befehl konnte nicht ausgeführt werden."
+
+msgid "Couldn't execute the command"
+msgstr "Der Befehl konnte nicht ausgeführt werden"
+
+msgid "Reading system credentials and generating a code…"
+msgstr "Systemanmeldedaten werden gelesen und ein Code wird erzeugt…"
+
+msgid "TOTP copied and will be cleared in {} seconds"
+msgstr "TOTP kopiert und wird in {} Sekunden aus der Zwischenablage entfernt"
+
+msgid "TOTP copied"
+msgstr "TOTP kopiert"
+
+msgid "Couldn't generate or copy the TOTP"
+msgstr "Das TOTP konnte nicht erzeugt oder kopiert werden"
+
+msgid "Connected"
+msgstr "Verbunden"
+
+msgid "Tray host unavailable"
+msgstr "Infobereich-Dienst nicht verfügbar"
+
+msgid "Global shortcut unavailable"
+msgstr "Globales Tastenkürzel nicht verfügbar"
+
+msgid "{} ready"
+msgstr "{} bereit"
+
+msgid ""
+"Wayland global shortcut unavailable · Open the quick launcher from the main "
+"window"
+msgstr "Globales Wayland-Tastenkürzel nicht verfügbar · Öffnen Sie den Schnellstarter über das Hauptfenster"
+
+msgid "Choose an account"
+msgstr "Konto auswählen"
+
+msgid "Unnamed account"
+msgstr "Unbenanntes Konto"
+
+msgid "The vault session expired. Try again."
+msgstr "Die Tresorsitzung ist abgelaufen. Versuchen Sie es erneut."
+
+msgid ""
+"There is no matching passkey for this website in oksyd. Cancel, or "
+"explicitly try another method offered by Firefox."
+msgstr "In oksyd gibt es keinen passenden Passkey für diese Website. Brechen Sie ab oder wählen Sie ausdrücklich eine andere von Firefox angebotene Methode."
+
+msgid ""
+"No passkey vault has been created in oksyd. Create one in oksyd settings "
+"first, or explicitly try another method."
+msgstr "In oksyd wurde noch kein Passkey-Tresor erstellt. Erstellen Sie zuerst einen in den oksyd-Einstellungen oder wählen Sie ausdrücklich eine andere Methode."
+
+msgid "Save passkey"
+msgstr "Passkey speichern"
+
+msgid "Use passkey"
+msgstr "Passkey verwenden"
+
+msgid "Run a non-interactive command with the current user's permissions"
+msgstr "Einen nicht interaktiven Befehl mit den Rechten des aktuellen Benutzers ausführen"
+
+msgid "APP"
+msgstr "APP"
+
+msgid "Press Enter to copy the current verification code"
+msgstr "Eingabetaste drücken, um den aktuellen Bestätigungscode zu kopieren"
+
+msgid "Rebuild application index"
+msgstr "Anwendungsindex neu erstellen"
+
+msgid "SYSTEM"
+msgstr "SYSTEM"
+
+msgid "Capture an area"
+msgstr "Bereich aufnehmen"
+
+msgid "Capture the screen"
+msgstr "Bildschirm aufnehmen"
+
+msgid "Capture a window"
+msgstr "Fenster aufnehmen"
+
+msgid "Preparing a private screen capture…"
+msgstr "Private Bildschirmaufnahme wird vorbereitet…"
+
+msgid "Screenshot ready"
+msgstr "Bildschirmfoto bereit"
+
+msgid "Screenshot cancelled"
+msgstr "Bildschirmaufnahme abgebrochen"
+
+msgid "Couldn't capture the screen"
+msgstr "Der Bildschirm konnte nicht aufgenommen werden"
+
+msgid "Finish the current operation before capturing"
+msgstr "Schließen Sie den aktuellen Vorgang vor der Aufnahme ab"
+
+msgid "Copying image…"
+msgstr "Bild wird kopiert…"
+
+msgid "Screenshot copied"
+msgstr "Bildschirmfoto kopiert"
+
+msgid "Couldn't copy the screenshot"
+msgstr "Das Bildschirmfoto konnte nicht kopiert werden"
+
+msgid "Choosing where to save…"
+msgstr "Speicherort wird ausgewählt…"
+
+msgid "Saved {}"
+msgstr "{} gespeichert"
+
+msgid "Couldn't save the screenshot"
+msgstr "Das Bildschirmfoto konnte nicht gespeichert werden"
+
+msgid "Drag to crop, then copy or save"
+msgstr "Zum Zuschneiden ziehen, dann kopieren oder speichern"
+
+msgid "Screenshot editor"
+msgstr "Bildschirmfoto-Editor"
+
+msgid "Screenshot"
+msgstr "Bildschirmfoto"
+
+msgid "Waiting for screen capture permission…"
+msgstr "Warten auf die Berechtigung zur Bildschirmaufnahme…"
+
+msgid "Desktop integration is incomplete. Run the oksyd installer again."
+msgstr "Die Desktop-Integration ist unvollständig. Führen Sie das oksyd-Installationsprogramm erneut aus."
+
+msgid "Screen capture permission was denied"
+msgstr "Die Berechtigung zur Bildschirmaufnahme wurde verweigert"
+
+msgid "Screen capture isn't available on this desktop"
+msgstr "Die Bildschirmaufnahme ist auf diesem Desktop nicht verfügbar"
+
+msgid "Discard screenshot"
+msgstr "Bildschirmfoto verwerfen"
+
+msgid "Copy"
+msgstr "Kopieren"
+
+msgid "Crop"
+msgstr "Zuschneiden"
+
+msgid "Rectangle"
+msgstr "Rechteck"
+
+msgid "Arrow"
+msgstr "Pfeil"
+
+msgid "Highlight"
+msgstr "Hervorheben"
+
+msgid "Blur"
+msgstr "Weichzeichnen"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Click to place a numbered step"
+msgstr "Klicken, um einen nummerierten Schritt zu platzieren"
+
+msgid "Drag a box for text"
+msgstr "Einen Textrahmen aufziehen"
+
+msgid "Thin"
+msgstr "Dünn"
+
+msgid "Medium"
+msgstr "Mittel"
+
+msgid "Thick"
+msgstr "Dick"
+
+msgid "Applying edit…"
+msgstr "Bearbeitung wird angewendet…"
+
+msgid "Drag to apply the selected tool"
+msgstr "Ziehen, um das ausgewählte Werkzeug anzuwenden"
+
+msgid "Save screenshot"
+msgstr "Bildschirmfoto speichern"
+
+msgid "PNG image"
+msgstr "PNG-Bild"
+
+msgid "$ {}\n\nRunning…\n\n{}"
+msgstr "$ {}\n\nWird ausgeführt…\n\n{}"
+
+msgid "15 sec"
+msgstr "15 Sek."
+
+msgid "30 sec"
+msgstr "30 Sek."
+
+msgid "60 sec"
+msgstr "60 Sek."
+
+msgid "Appearance"
+msgstr "Erscheinungsbild"
+
+msgid "Clear history"
+msgstr "Verlauf löschen"
+
+msgid "Clear logs"
+msgstr "Logs löschen"
+
+msgid "Command cancelled"
+msgstr "Befehl abgebrochen"
+
+msgid "Command shell"
+msgstr "Befehlsshell"
+
+msgid "Command stopped after {} seconds"
+msgstr "Befehl nach {} Sekunden beendet"
+
+msgid "Copy summary"
+msgstr "Übersicht kopieren"
+
+msgid "Couldn't clear usage history"
+msgstr "Der Nutzungsverlauf konnte nicht gelöscht werden"
+
+msgid "Couldn't complete the diagnostic action"
+msgstr "Die Diagnoseaktion konnte nicht abgeschlossen werden"
+
+msgid "Couldn't register that global shortcut"
+msgstr "Dieses globale Tastenkürzel konnte nicht registriert werden"
+
+msgid "Couldn't save the setting"
+msgstr "Die Einstellung konnte nicht gespeichert werden"
+
+msgid "Dark"
+msgstr "Dunkel"
+
+msgid "Diagnostic logs cleared"
+msgstr "Diagnoseprotokolle gelöscht"
+
+msgid "Diagnostic logs opened"
+msgstr "Diagnoseprotokolle geöffnet"
+
+msgid "Diagnostic summary copied"
+msgstr "Diagnosezusammenfassung kopiert"
+
+msgid "Diagnostics"
+msgstr "Diagnose"
+
+msgid "Edit TOTP account"
+msgstr "TOTP-Konto bearbeiten"
+
+msgid "Leave the secret empty to keep the current one"
+msgstr "Leer lassen, um das aktuelle Geheimnis beizubehalten"
+
+msgid "Light"
+msgstr "Hell"
+
+msgid "Never"
+msgstr "Nie"
+
+msgid "Open logs"
+msgstr "Logs öffnen"
+
+msgid "Personalized ranking"
+msgstr "Personalisierte Sortierung"
+
+msgid "Setting saved"
+msgstr "Einstellung gespeichert"
+
+msgid "Shell executable"
+msgstr "Ausführbare Shell-Datei"
+
+msgid "Shell output copied"
+msgstr "Shell-Ausgabe kopiert"
+
+msgid "Couldn't copy the shell output"
+msgstr "Die Shell-Ausgabe konnte nicht kopiert werden"
+
+msgid "Updated {}"
+msgstr "{} aktualisiert"
+
+msgid "Usage history cleared"
+msgstr "Nutzungsverlauf gelöscht"
+
+msgid "Use the login shell"
+msgstr "Anmeldeshell verwenden"
+
+msgid "Algorithm"
+msgstr "Algorithmus"
+
+msgid "Application index"
+msgstr "Anwendungsindex"
+
+msgid "Code length"
+msgstr "Codelänge"
+
+msgid "Manage TOTP accounts"
+msgstr "TOTP-Konten verwalten"
+
+msgid "New secret or otpauth URI (optional)"
+msgstr "Neues Geheimnis oder otpauth-URI (optional)"
+
+msgid "Open settings"
+msgstr "Einstellungen öffnen"
+
+msgid "Pixelate"
+msgstr "Verpixeln"
+
+msgid "Quit oksyd"
+msgstr "oksyd beenden"
+
+msgid "Refresh"
+msgstr "Aktualisieren"
+
+msgid "Refreshing applications…"
+msgstr "Anwendungen werden aktualisiert…"
+
+msgid "Secret or otpauth URI"
+msgstr "Geheimnis oder otpauth-URI"
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "{n} indexed application"
+msgid_plural "{n} indexed applications"
+msgstr[0] "{n} indizierte Anwendung"
+msgstr[1] "{n} indizierte Anwendungen"
+
+msgid "Period"
+msgstr "Intervall"
+
+msgid "Annotation text"
+msgstr "Anmerkungstext"
+
+msgid "Backup password"
+msgstr "Sicherungspasswort"
+
+msgid "CALC"
+msgstr "RECHNER"
+
+msgid "CLIP"
+msgstr "ABLAGE"
+
+msgid "Capture in 3 seconds"
+msgstr "In 3 Sekunden aufnehmen"
+
+msgid "Choose folders to search"
+msgstr "Zu durchsuchende Ordner auswählen"
+
+msgid "Choose"
+msgstr "Auswählen"
+
+msgid "Clear"
+msgstr "Leeren"
+
+msgid "Clipboard history cleared"
+msgstr "Zwischenablageverlauf geleert"
+
+msgid "Clipboard history"
+msgstr "Zwischenablageverlauf"
+
+msgid "Confirm backup password"
+msgstr "Sicherungspasswort bestätigen"
+
+msgid "Copied"
+msgstr "Kopiert"
+
+msgid "Copy recognized text"
+msgstr "Erkannten Text kopieren"
+
+msgid "Couldn't complete the encrypted backup"
+msgstr "Die verschlüsselte Sicherung konnte nicht abgeschlossen werden"
+
+msgid "Couldn't copy the QR code content"
+msgstr "Der QR-Code-Inhalt konnte nicht kopiert werden"
+
+msgid "Couldn't copy the result"
+msgstr "Das Ergebnis konnte nicht kopiert werden"
+
+msgid "Couldn't open the folder chooser"
+msgstr "Die Ordnerauswahl konnte nicht geöffnet werden"
+
+msgid "Couldn't open the location"
+msgstr "Der Speicherort konnte nicht geöffnet werden"
+
+msgid "Couldn't update favorites"
+msgstr "Favoriten konnten nicht aktualisiert werden"
+
+msgid "Enter the backup password again"
+msgstr "Sicherungspasswort erneut eingeben"
+
+msgid "Export encrypted TOTP backup"
+msgstr "Verschlüsselte TOTP-Sicherung exportieren"
+
+msgid "Export encrypted backup"
+msgstr "Verschlüsselte Sicherung exportieren"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "Exported {n} TOTP account"
+msgid_plural "Exported {n} TOTP accounts"
+msgstr[0] "{n} TOTP-Konto exportiert"
+msgstr[1] "{n} TOTP-Konten exportiert"
+
+msgid "FILE"
+msgstr "DATEI"
+
+msgid "FOLDER"
+msgstr "ORDNER"
+
+msgid "Favorites updated"
+msgstr "Favoriten aktualisiert"
+
+msgid "File search"
+msgstr "Dateisuche"
+
+msgid "Image"
+msgstr "Bild"
+
+msgid "Import encrypted TOTP backup"
+msgstr "Verschlüsselte TOTP-Sicherung importieren"
+
+msgid "Import encrypted backup"
+msgstr "Verschlüsselte Sicherung importieren"
+
+msgid "Import"
+msgstr "Importieren"
+
+msgid "Imported {} · skipped {} duplicates"
+msgstr "{} importiert · {} Duplikate übersprungen"
+
+msgid "Index folders"
+msgstr "Ordner indizieren"
+
+msgid "Keep in memory"
+msgstr "Im Speicher behalten"
+
+msgid "Location opened"
+msgstr "Speicherort geöffnet"
+
+msgid "Never used"
+msgstr "Noch nie verwendet"
+
+msgid "No QR code found in the selection"
+msgstr "Kein QR-Code in der Auswahl gefunden"
+
+msgid "No folders"
+msgstr "Keine Ordner"
+
+msgid "Numbered step"
+msgstr "Nummerierter Schritt"
+
+msgid "Passkey vault locked after inactivity"
+msgstr "Passkey-Tresor nach Inaktivität gesperrt"
+
+msgid "Passwords don't match."
+msgstr "Die Passwörter stimmen nicht überein."
+
+msgid "Pin {}"
+msgstr "{} anheften"
+
+msgid "Press Enter to copy the result"
+msgstr "Eingabetaste drücken, um das Ergebnis zu kopieren"
+
+msgid "QR code content copied"
+msgstr "QR-Code-Inhalt kopiert"
+
+msgid "Recognized text copied"
+msgstr "Erkannter Text kopiert"
+
+msgid "Recognizing text locally…"
+msgstr "Text wird lokal erkannt…"
+
+msgid "Scan QR code"
+msgstr "QR-Code scannen"
+
+msgid "Scanning QR code locally…"
+msgstr "QR-Code wird lokal gescannt…"
+
+msgid "Show application location"
+msgstr "Anwendungsspeicherort anzeigen"
+
+msgid "Show file location"
+msgstr "Dateispeicherort anzeigen"
+
+msgid "Stop keeping in memory"
+msgstr "Nicht mehr im Speicher behalten"
+
+msgid "Text recognition is unavailable or found no text"
+msgstr "Texterkennung ist nicht verfügbar oder hat keinen Text gefunden"
+
+msgid "Text"
+msgstr "Text"
+
+msgid "Some files couldn't be indexed"
+msgstr "Einige Dateien konnten nicht indiziert werden"
+
+msgid "File index limit reached"
+msgstr "Grenze des Dateiindexes erreicht"
+
+msgid "Those folders can't be indexed"
+msgstr "Diese Ordner können nicht indiziert werden"
+
+msgid "Unpin {}"
+msgstr "{} lösen"
+
+msgid "Working…"
+msgstr "Wird verarbeitet…"
+
+msgid "oksyd encrypted TOTP backup"
+msgstr "Verschlüsselte oksyd-TOTP-Sicherung"
+
+msgid "{n} folder"
+msgid_plural "{n} folders"
+msgstr[0] "{n} Ordner"
+msgstr[1] "{n} Ordner"
+
+msgid "Alias"
+msgstr "Alias"
+
+msgid "Application alias"
+msgstr "Anwendungsalias"
+
+msgid "Application details"
+msgstr "Anwendungsdetails"
+
+msgid "Application details for {}"
+msgstr "Anwendungsdetails für {}"
+
+msgid "Application entry doesn't configure an icon"
+msgstr "Der Anwendungseintrag legt kein Symbol fest"
+
+msgid "Application icon resolved"
+msgstr "Anwendungssymbol gefunden"
+
+msgid "Application preferences saved"
+msgstr "Anwendungseinstellungen gespeichert"
+
+msgid "Application search keywords"
+msgstr "Suchbegriffe der Anwendung"
+
+msgid "Arrange"
+msgstr "Sortieren"
+
+msgid "Comma-separated keywords"
+msgstr "Kommagetrennte Suchbegriffe"
+
+msgid "Configured icon couldn't be resolved"
+msgstr "Das konfigurierte Symbol wurde nicht gefunden"
+
+msgid "Couldn't save the application preferences"
+msgstr "Die Anwendungseinstellungen konnten nicht gespeichert werden"
+
+msgid "Couldn't update the TOTP order"
+msgstr "Die TOTP-Reihenfolge konnte nicht geändert werden"
+
+msgid "Delete selected ({})"
+msgstr "Auswahl löschen ({})"
+
+msgid "Delete selected TOTP accounts"
+msgstr "Ausgewählte TOTP-Konten löschen"
+
+msgid "Delete {n} selected account?"
+msgid_plural "Delete {n} selected accounts?"
+msgstr[0] "{n} ausgewähltes Konto löschen?"
+msgstr[1] "{n} ausgewählte Konten löschen?"
+
+msgid "Deleted {n} TOTP account"
+msgid_plural "Deleted {n} TOTP accounts"
+msgstr[0] "{n} TOTP-Konto gelöscht"
+msgstr[1] "{n} TOTP-Konten gelöscht"
+
+msgid "Deselect {}"
+msgstr "Auswahl für {} aufheben"
+
+msgid "Earlier today"
+msgstr "Heute zuvor"
+
+msgid "Flatpak"
+msgstr "Flatpak"
+
+msgid "Hidden"
+msgstr "Ausgeblendet"
+
+msgid "Just now"
+msgstr "Gerade eben"
+
+msgid "Lavender"
+msgstr "Lavendel"
+
+msgid "Modified earlier"
+msgstr "Früher geändert"
+
+msgid "Modified today"
+msgstr "Heute geändert"
+
+msgid "Modified yesterday"
+msgstr "Gestern geändert"
+
+msgid "Move {} down"
+msgstr "{} nach unten verschieben"
+
+msgid "Move {} up"
+msgstr "{} nach oben verschieben"
+
+msgid "No passkeys match"
+msgstr "Keine passenden Passkeys"
+
+msgid "Older"
+msgstr "Älter"
+
+msgid "Other"
+msgstr "Andere"
+
+msgid "Red"
+msgstr "Rot"
+
+msgid "Review TOTP import"
+msgstr "TOTP-Import prüfen"
+
+msgid "Search TOTP accounts"
+msgstr "TOTP-Konten durchsuchen"
+
+msgid "Search accounts"
+msgstr "Konten durchsuchen"
+
+msgid "Search keywords"
+msgstr "Suchbegriffe"
+
+msgid "Search passkeys"
+msgstr "Passkeys durchsuchen"
+
+msgid "Select {}"
+msgstr "{} auswählen"
+
+msgid "Show entry"
+msgstr "Eintrag anzeigen"
+
+msgid "Snap"
+msgstr "Snap"
+
+msgid "Their local secrets will also be deleted."
+msgstr "Die zugehörigen lokalen Geheimnisse werden ebenfalls gelöscht."
+
+msgid "Yellow"
+msgstr "Gelb"
+
+msgid "{n} account in backup"
+msgid_plural "{n} accounts in backup"
+msgstr[0] "{n} Konto in der Sicherung"
+msgstr[1] "{n} Konten in der Sicherung"
+
+msgid "{n} duplicate will be skipped"
+msgid_plural "{n} duplicates will be skipped"
+msgstr[0] "{n} Duplikat wird übersprungen"
+msgstr[1] "{n} Duplikate werden übersprungen"
+msgid "All referenced local paths are available"
+msgstr "Alle referenzierten lokalen Pfade sind verfügbar"
+
+msgid "Choose another action"
+msgstr "Andere Aktion auswählen"
+
+msgid "Clear preferred action"
+msgstr "Bevorzugte Aktion zurücksetzen"
+
+msgid "Close keyboard shortcuts"
+msgstr "Tastenkürzel schließen"
+
+msgid "Configuration exported"
+msgstr "Konfiguration exportiert"
+
+msgid "Configuration imported"
+msgstr "Konfiguration importiert"
+
+msgid "Configuration"
+msgstr "Konfiguration"
+
+msgid "Copy selection"
+msgstr "Auswahl kopieren"
+
+msgid "Couldn't complete the configuration transfer"
+msgstr "Die Konfigurationsübertragung konnte nicht abgeschlossen werden"
+
+msgid "Couldn't complete the encrypted passkey backup"
+msgstr "Die verschlüsselte Passkey-Sicherung konnte nicht abgeschlossen werden"
+
+msgid "Couldn't open the backup. Check its password and integrity."
+msgstr "Die Sicherung konnte nicht geöffnet werden. Kennwort und Integrität prüfen."
+
+msgid "Customized apps"
+msgstr "Angepasste Apps"
+
+msgid "Delete annotation"
+msgstr "Anmerkung löschen"
+
+msgid "Encrypted passkey backup password"
+msgstr "Kennwort der verschlüsselten Passkey-Sicherung"
+
+msgid "Enter the backup password"
+msgstr "Sicherungskennwort eingeben"
+
+msgid "Export encrypted passkey backup"
+msgstr "Verschlüsselte Passkey-Sicherung exportieren"
+
+msgid "Export oksyd configuration"
+msgstr "oksyd-Konfiguration exportieren"
+
+msgid "Exported {n} passkey"
+msgid_plural "Exported {n} passkeys"
+msgstr[0] "{n} Passkey exportiert"
+msgstr[1] "{n} Passkeys exportiert"
+
+msgid "Favorites"
+msgstr "Favoriten"
+
+msgid "Focus search"
+msgstr "Suche fokussieren"
+
+msgid "Import configuration"
+msgstr "Konfiguration importieren"
+
+msgid "Import encrypted passkey backup"
+msgstr "Verschlüsselte Passkey-Sicherung importieren"
+
+msgid "Import oksyd configuration"
+msgstr "oksyd-Konfiguration importieren"
+
+msgid "Imported {n} passkey"
+msgid_plural "Imported {n} passkeys"
+msgstr[0] "{n} Passkey importiert"
+msgstr[1] "{n} Passkeys importiert"
+
+msgid "Importing…"
+msgstr "Wird importiert…"
+
+msgid "Keyboard shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "Local paths"
+msgstr "Lokale Pfade"
+
+msgid "Move through results"
+msgstr "Durch Ergebnisse navigieren"
+
+msgid "Open encrypted backup"
+msgstr "Verschlüsselte Sicherung öffnen"
+
+msgid "Opening encrypted backup…"
+msgstr "Verschlüsselte Sicherung wird geöffnet…"
+
+msgid "Pan canvas"
+msgstr "Zeichenfläche verschieben"
+
+msgid "Passkeys"
+msgstr "Passkeys"
+
+msgid "Pin or unpin result"
+msgstr "Ergebnis anheften oder lösen"
+
+msgid "Prefer {} first"
+msgstr "„{}“ bevorzugen"
+
+msgid "Quick launcher actions"
+msgstr "Schnellstarter-Aktionen"
+
+msgid "Replace passkey vault"
+msgstr "Passkey-Tresor ersetzen"
+
+msgid "Replace vault"
+msgstr "Tresor ersetzen"
+
+msgid "Select whole image"
+msgstr "Gesamtes Bild auswählen"
+
+msgid "Reset zoom"
+msgstr "Zoom zurücksetzen"
+
+msgid "Review"
+msgstr "Prüfen"
+
+msgid "Run first alternate action"
+msgstr "Erste alternative Aktion ausführen"
+
+msgid "Run selected result"
+msgstr "Ausgewähltes Ergebnis ausführen"
+
+msgid "Save & copy"
+msgstr "Speichern & kopieren"
+
+msgid "Save selection"
+msgstr "Auswahl speichern"
+
+msgid "Search this page"
+msgstr "Diese Seite durchsuchen"
+
+msgid "Select an annotation to edit"
+msgstr "Anmerkung zum Bearbeiten auswählen"
+
+msgid "Select"
+msgstr "Auswählen"
+
+msgid "Show {} in quick launcher"
+msgstr "„{}“ im Schnellstarter anzeigen"
+
+msgid "Sites"
+msgstr "Websites"
+
+msgid "Switch pages"
+msgstr "Seiten wechseln"
+
+msgid "This isn't a valid oksyd configuration backup"
+msgstr "Dies ist keine gültige oksyd-Konfigurationssicherung"
+
+msgid "All referenced local paths are available"
+msgstr "Alle referenzierten lokalen Pfade sind verfügbar"
+
+msgid ""
+"Importing replaces the current vault. Export it first if you may need to "
+"restore it."
+msgstr "Beim Import wird der aktuelle Tresor ersetzt. Exportieren Sie ihn zuerst, falls Sie ihn später wiederherstellen möchten."
+
+msgid "Undo or redo"
+msgstr "Rückgängig oder wiederholen"
+
+msgid "Zoom in"
+msgstr "Vergrößern"
+
+msgid "Zoom out"
+msgstr "Verkleinern"
+
+msgid "Zoom"
+msgstr "Zoomen"
+
+msgid "Couldn't apply this edit"
+msgstr "Diese Bearbeitung konnte nicht angewendet werden"
+
+msgid "Enter annotation text"
+msgstr "Anmerkungstext eingeben"
+
+msgid "Brush"
+msgstr "Pinsel"
+
+msgid "oksyd configuration backup"
+msgstr "oksyd-Konfigurationssicherung"
+
+msgid "oksyd encrypted passkey backup"
+msgstr "Verschlüsselte oksyd-Passkey-Sicherung"
+
+msgid "{n} local path isn't available on this device"
+msgid_plural "{n} local paths aren't available on this device"
+msgstr[0] "{n} lokaler Pfad ist auf diesem Gerät nicht verfügbar"
+msgstr[1] "{n} lokale Pfade sind auf diesem Gerät nicht verfügbar"
+
+msgid "Change"
+msgstr "Ändern"
+
+msgid "Clipboard item removed"
+msgstr "Zwischenablageeintrag entfernt"
+
+msgid "Configure file search"
+msgstr "Dateisuche konfigurieren"
+
+msgid "Copy path"
+msgstr "Pfad kopieren"
+
+msgid "Couldn't open the image"
+msgstr "Bild konnte nicht geöffnet werden"
+
+msgid "Edit clipboard image"
+msgstr "Bild aus der Zwischenablage bearbeiten"
+
+msgid "Edit image"
+msgstr "Bild bearbeiten"
+
+msgid "File index needs attention"
+msgstr "Dateiindex erfordert Aufmerksamkeit"
+
+msgid "No valid TOTP QR code was found"
+msgstr "Kein gültiger TOTP-QR-Code gefunden"
+
+msgid "Open TOTP QR code image"
+msgstr "TOTP-QR-Code-Bild öffnen"
+
+msgid "Open TOTP QR code"
+msgstr "TOTP-QR-Code öffnen"
+
+msgid "Open image editor"
+msgstr "Bildeditor öffnen"
+
+msgid "Open image"
+msgstr "Bild öffnen"
+
+msgid "Open"
+msgstr "Öffnen"
+
+msgid "Opening image…"
+msgstr "Bild wird geöffnet…"
+
+msgid "PNG or JPEG image"
+msgstr "PNG- oder JPEG-Bild"
+
+msgid "Press a shortcut with Ctrl, Alt, or Super"
+msgstr "Tastenkombination mit Strg, Alt oder Super drücken"
+
+msgid "Press shortcut"
+msgstr "Tastenkombination drücken"
+
+msgid "Read TOTP QR code from clipboard"
+msgstr "TOTP-QR-Code aus der Zwischenablage lesen"
+
+msgid "Read code"
+msgstr "Code lesen"
+
+msgid "Remove from history"
+msgstr "Aus Verlauf entfernen"
+
+msgid "TOTP details imported"
+msgstr "TOTP-Daten importiert"
+
+msgid "Close actions"
+msgstr "Aktionsmenü schließen"
+
+msgid "More actions for {}"
+msgstr "Weitere Aktionen für {}"
+
+msgid "Next action"
+msgstr "Nächste Aktion"
+
+msgid "Previous action"
+msgstr "Vorherige Aktion"
+
+msgid "TOTP parameters"
+msgstr "TOTP-Parameter"
+
+msgid "{n} digit"
+msgid_plural "{n} digits"
+msgstr[0] "{n} Stelle"
+msgstr[1] "{n} Stellen"
+
+msgid "Hide TOTP parameters"
+msgstr "TOTP-Parameter ausblenden"
+
+msgid "Change TOTP parameters"
+msgstr "TOTP-Parameter ändern"
+
+msgid "Interval"
+msgstr "Intervall"
+
+msgid "Dismiss error message"
+msgstr "Fehlermeldung schließen"
+
+msgid "Unpin"
+msgstr "Loslösen"
+
+msgid "Pin"
+msgstr "Anheften"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Search clipboard"
+msgstr "Zwischenablage durchsuchen"
+
+msgid "Clear unpinned items?"
+msgstr "Nicht angeheftete Einträge löschen?"
+
+msgid "Clipboard history is off"
+msgstr "Verlauf ist deaktiviert"
+
+msgid "No matches"
+msgstr "Keine Treffer"
+
+msgid "Clipboard is empty"
+msgstr "Noch keine Einträge"
+
+msgid "Text and images stay in memory until you quit."
+msgstr "Texte und Bilder bleiben bis zum Beenden im Arbeitsspeicher."
+
+msgid "Enable history"
+msgstr "Verlauf aktivieren"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgid "Paste"
+msgstr "Einfügen"
+
+msgid "Clipboard"
+msgstr "Zwischenablage"
+
+msgid "Verification codes"
+msgstr "Bestätigungscodes"
+
+msgid "Remove from favorites"
+msgstr "Aus Favoriten entfernen"
+
+msgid "Add to favorites"
+msgstr "Zu Favoriten hinzufügen"
+
+msgid "Open application"
+msgstr "Anwendung öffnen"
+
+msgid "Show in quick launcher"
+msgstr "Im Schnellstarter anzeigen"
+
+msgid "All applications"
+msgstr "Alle Anwendungen"
+
+msgid "Other applications"
+msgstr "Weitere Anwendungen"
+
+msgid "Couldn't show the verification code"
+msgstr "Bestätigungscode kann nicht angezeigt werden"
+
+msgid "Hide code"
+msgstr "Code ausblenden"
+
+msgid "Show code"
+msgstr "Code anzeigen"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Codes"
+msgstr "Einmalcodes"
+
+msgid "Search sites or accounts"
+msgstr "Website oder Konto suchen"
+
+msgid "Lock"
+msgstr "Sperren"
+
+msgid "Site and account"
+msgstr "Website und Konto"
+
+msgid "Last used"
+msgstr "Zuletzt verwendet"
+
+msgid "Created"
+msgstr "Erstellt"
+
+msgid "Browser settings"
+msgstr "Browsereinstellungen"
+
+msgid "Link"
+msgstr "Link"
+
+msgid "Command"
+msgstr "Befehl"
+
+msgid "Pinned"
+msgstr "Angeheftet"
+
+msgid "Recent"
+msgstr "Zuletzt"
+
+msgid "Clear unpinned"
+msgstr "Nicht angeheftete löschen"
+
+msgid "Confirm"
+msgstr "Bestätigen"
+
+msgid "General"
+msgstr "Allgemein"
+
+msgid "Search"
+msgstr "Suche"
+
+msgid "Commands"
+msgstr "Befehle"
+
+msgid "Browser"
+msgstr "Browser"
+
+msgid "Data"
+msgstr "Daten"
+
+msgid "About"
+msgstr "Info"
+
+msgid "Appearance & language"
+msgstr "Darstellung und Sprache"
+
+msgid "Startup & window"
+msgstr "Start und Fenster"
+
+msgid "Global shortcuts"
+msgstr "Globale Tastenkürzel"
+
+msgid "Clear all history"
+msgstr "Gesamten Verlauf löschen"
+
+msgid "Includes pinned items"
+msgstr "Einschließlich angehefteter Einträge"
+
+msgid "Clear copied codes after"
+msgstr "Kopierte Codes löschen nach"
+
+msgid "Browser integration"
+msgstr "Browserintegration"
+
+msgid "Configuration backup"
+msgstr "Konfigurationssicherung"
+
+msgid "History"
+msgstr "Verlauf"
+
+msgid "Application logs"
+msgstr "Anwendungsprotokolle"
+
+msgid "Run"
+msgstr "Ausführen"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "More actions"
+msgstr "Weitere Aktionen"
+
+msgid "More tools"
+msgstr "Weitere Werkzeuge"
+
+msgid "System application"
+msgstr "Systemanwendung"
+
+msgid "User application"
+msgstr "Benutzeranwendung"
+
+msgid "Application menu"
+msgstr "Hauptmenü"
+
+msgid "Preferences"
+msgstr "Einstellungen"
+
+msgid "Shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "Minimize"
+msgstr "Minimieren"
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+msgid "Maximize"
+msgstr "Maximieren"
+
+msgid "{} s"
+msgstr "{} s"
+
+msgid "Copy code"
+msgstr "Code kopieren"
+
+msgid "Edit application"
+msgstr "Anwendung bearbeiten"
+
+msgid "Ctrl F"
+msgstr "Strg F"
+
+msgid "Shift F10"
+msgstr "Umsch F10"
+
+msgid "Filter"
+msgstr "Filtern"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Copy image"
+msgstr "Bild kopieren"
+
+msgid "Unlock passkeys"
+msgstr "Passkeys entsperren"
+
+msgid "Passwords do not match."
+msgstr "Die Passwörter stimmen nicht überein."
+
+msgid "Dismiss"
+msgstr "Schließen"
+
+msgid "Update available"
+msgstr "Update verfügbar"
+
+msgid "Software updates"
+msgstr "Softwareupdates"
+
+msgid "Version {} available"
+msgstr "Version {} verfügbar"
+
+msgid "You're up to date"
+msgstr "Auf dem neuesten Stand"
+
+msgid "No public release found"
+msgstr "Keine öffentliche Version gefunden"
+
+msgid "Couldn't check for updates"
+msgstr "Updatesuche fehlgeschlagen"
+
+msgid "Downloading… {}%"
+msgstr "Download läuft… {} %"
+
+msgid "Opening…"
+msgstr "Wird geöffnet…"
+
+msgid "Download or verification failed"
+msgstr "Download oder Prüfung fehlgeschlagen"
+
+msgid "Couldn't open the update"
+msgstr "Update konnte nicht geöffnet werden"
+
+msgid "Restart oksyd after installation"
+msgstr "oksyd nach der Installation neu starten"
+
+msgid "View release"
+msgstr "Versionshinweise"
+
+msgid "Download update"
+msgstr "Update herunterladen"
+
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+msgid "HTTP proxy for updates"
+msgstr "HTTP-Proxy für Updates"
+
+msgid "Use host:port without credentials"
+msgstr "Host:Port ohne Anmeldedaten"
+
+msgid "Use environment settings"
+msgstr "Umgebungseinstellungen"
+
+msgid "Clear proxy"
+msgstr "Proxy entfernen"
+
+msgid "Check for updates automatically"
+msgstr "Automatisch nach Updates suchen"
+
+msgid "Go to page by position"
+msgstr "Zur Seite nach Position wechseln"
+
+msgid "This shortcut is already in use by oksyd"
+msgstr "Dieses Tastenkürzel wird bereits von oksyd verwendet"
+
+msgid "Change shortcut for {}"
+msgstr "Tastenkürzel für „{}“ ändern"
+
+msgid "Manage accounts"
+msgstr "Konten verwalten"

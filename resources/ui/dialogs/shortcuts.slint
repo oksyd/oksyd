@@ -1,0 +1,292 @@
+import { OksydTheme } from "../theme.slint";
+import { ScrollView } from "std-widgets.slint";
+import { KeyHint, ModalFocusSentinel, OksydButton, OksydDialog } from "../components/core.slint";
+
+component ShortcutRow inherits Rectangle {
+    in property <string> action;
+    in property <string> first;
+    in property <string> second;
+    height: 32px;
+
+    HorizontalLayout {
+        spacing: 6px;
+        cross-axis-alignment: center;
+
+        Text {
+            text: root.action;
+            color: OksydTheme.on-surface;
+            font-size: 13px;
+            overflow: elide;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+        }
+
+        KeyHint { text: root.first; }
+        if root.second != "": KeyHint { text: root.second; }
+    }
+}
+
+component ShortcutToolCell inherits Rectangle {
+    in property <string> action;
+    in property <string> key;
+    height: 28px;
+    horizontal-stretch: 1;
+
+    HorizontalLayout {
+        spacing: 6px;
+        cross-axis-alignment: center;
+
+        Text {
+            horizontal-stretch: 1;
+            text: root.action;
+            color: OksydTheme.on-surface;
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        KeyHint { text: root.key; }
+    }
+}
+
+component ScreenshotToolShortcuts inherits Rectangle {
+    height: 92px;
+
+    VerticalLayout {
+        spacing: 4px;
+
+        HorizontalLayout {
+            spacing: 12px;
+            ShortcutToolCell { action: @tr("Select"); key: "V"; }
+            ShortcutToolCell { action: @tr("Crop"); key: "C"; }
+            ShortcutToolCell { action: @tr("Rectangle"); key: "R"; }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            ShortcutToolCell { action: @tr("Arrow"); key: "A"; }
+            ShortcutToolCell { action: @tr("Brush"); key: "D"; }
+            ShortcutToolCell { action: @tr("Highlight"); key: "H"; }
+        }
+
+        HorizontalLayout {
+            spacing: 12px;
+            ShortcutToolCell { action: @tr("Blur"); key: "B"; }
+            ShortcutToolCell { action: @tr("Pixelate"); key: "P"; }
+            ShortcutToolCell { action: @tr("Numbered step"); key: "N"; }
+            ShortcutToolCell { action: @tr("Text"); key: "T"; }
+        }
+    }
+}
+
+export enum ShortcutContext { applications, totp, settings, clipboard, passkeys, launcher, screenshot }
+
+export component ShortcutPanel inherits Rectangle {
+    in property <ShortcutContext> context;
+    private property <bool> workspace: root.context != ShortcutContext.launcher
+        && root.context != ShortcutContext.screenshot;
+    private property <bool> list: root.context == ShortcutContext.applications
+        || root.context == ShortcutContext.totp || root.context == ShortcutContext.clipboard;
+    in property <string> global-shortcut: "Alt + Space";
+    callback dismiss();
+
+    background: OksydTheme.scrim;
+
+    TouchArea { clicked => { root.dismiss(); } }
+
+    OksydDialog {
+        init => {
+            shortcuts-close-button.focus();
+        }
+        accessible-name: @tr("Keyboard shortcuts");
+        width: min(parent.width - 24px, root.context == ShortcutContext.screenshot ? 580px : 432px);
+        height: min(parent.height - 16px, entries.preferred-height + 97px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        ModalFocusSentinel {
+            entered => {
+                shortcuts-close-button.focus();
+            }
+        }
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 8px;
+
+            HorizontalLayout {
+                height: 36px;
+
+                Text {
+                    text: @tr("Keyboard shortcuts");
+                    color: OksydTheme.on-surface;
+                    font-size: 19px;
+                    font-weight: 650;
+                    vertical-alignment: center;
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                shortcuts-close-button := OksydButton {
+                    icon: @image-url("../../assets/icons/close.svg");
+                    accessible-name: @tr("Close keyboard shortcuts");
+                    compact: true;
+                    clicked => { root.dismiss(); }
+                }
+            }
+
+            Rectangle {
+                height: 1px;
+                background: OksydTheme.outline-variant;
+            }
+
+            ScrollView {
+                content-height: entries.preferred-height;
+                content-width: self.visible-width;
+                vertical-stretch: 1;
+                entries := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    spacing: root.height < 360px ? 2px : 8px;
+                    if root.list || root.context == ShortcutContext.passkeys: ShortcutRow {
+                        action: @tr("Search this page");
+                        first: "Ctrl";
+                        second: "F";
+                    }
+                    if root.list: ShortcutRow {
+                        action: @tr("Move through results");
+                        first: root.context == ShortcutContext.applications ? "← ↑" : "↑";
+                        second: root.context == ShortcutContext.applications ? "↓ →" : "↓";
+                    }
+                    if root.list: ShortcutRow {
+                        action: root.context == ShortcutContext.applications ? @tr("Run selected result") : @tr("Copy selection");
+                        first: "Enter";
+                        second: "";
+                    }
+                    if root.context == ShortcutContext.applications: ShortcutRow {
+                        action: @tr("More actions");
+                        first: "Shift";
+                        second: "F10";
+                    }
+                    if root.context == ShortcutContext.applications: ShortcutRow {
+                        action: @tr("Rebuild application index");
+                        first: "Ctrl";
+                        second: "R";
+                    }
+                    if root.context == ShortcutContext.totp: ShortcutRow {
+                        action: @tr("Add TOTP account");
+                        first: "Ctrl";
+                        second: "N";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Pin or unpin result");
+                        first: "Ctrl";
+                        second: "P";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Edit image");
+                        first: "Ctrl";
+                        second: "E";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Remove from history");
+                        first: "Shift";
+                        second: "Delete";
+                    }
+                    if root.workspace: ShortcutRow {
+                        action: @tr("Switch pages");
+                        first: "Ctrl";
+                        second: "Tab";
+                    }
+                    if root.workspace: ShortcutRow {
+                        action: @tr("Go to page by position");
+                        first: "Ctrl";
+                        second: "1–4";
+                    }
+                    if root.workspace: ShortcutRow {
+                        action: @tr("Preferences");
+                        first: "Ctrl";
+                        second: ",";
+                    }
+                    if root.workspace: ShortcutRow {
+                        action: @tr("Open quick launcher");
+                        first: root.global-shortcut;
+                        second: "";
+                    }
+
+                    if root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Move through results");
+                        first: "↑";
+                        second: "↓";
+                    }
+                    if root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Run selected result");
+                        first: "Enter";
+                        second: "";
+                    }
+                    if root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Choose another action");
+                        first: "Tab";
+                        second: "← →";
+                    }
+                    if root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Run first alternate action");
+                        first: "Ctrl";
+                        second: "Enter";
+                    }
+                    if root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Pin or unpin result");
+                        first: "Ctrl Shift";
+                        second: "P";
+                    }
+                    if root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Focus search");
+                        first: "Ctrl";
+                        second: "L";
+                    }
+
+                    if root.context == ShortcutContext.screenshot: ShortcutRow {
+                        action: @tr("Copy selection");
+                        first: "Enter";
+                        second: "Ctrl C";
+                    }
+                    if root.context == ShortcutContext.screenshot: ShortcutRow {
+                        action: @tr("Save selection");
+                        first: "Ctrl";
+                        second: "S";
+                    }
+                    if root.context == ShortcutContext.screenshot: ScreenshotToolShortcuts {}
+                    if root.context == ShortcutContext.screenshot: ShortcutRow {
+                        action: @tr("Undo or redo");
+                        first: "Ctrl Z";
+                        second: "Ctrl Y / Ctrl Shift Z";
+                    }
+                    if root.context == ShortcutContext.screenshot: ShortcutRow {
+                        action: @tr("Zoom");
+                        first: "Ctrl + / −";
+                        second: "Ctrl Wheel";
+                    }
+                    if root.context == ShortcutContext.screenshot: ShortcutRow {
+                        action: @tr("Pan canvas");
+                        first: "Space";
+                        second: "Drag";
+                    }
+                    if root.context == ShortcutContext.screenshot: ShortcutRow {
+                        action: @tr("Select whole image");
+                        first: "Ctrl";
+                        second: "A";
+                    }
+                }
+            }
+
+        }
+
+        ModalFocusSentinel {
+            entered => {
+                shortcuts-close-button.focus();
+            }
+        }
+    }
+}

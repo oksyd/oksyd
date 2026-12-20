@@ -1,0 +1,1271 @@
+import { OksydTheme } from "../theme.slint";
+import { OksydWindow } from "../components/window.slint";
+import { ApplicationActionItem, ApplicationItem, ClipboardFilter, ClipboardItem, PasskeyItem, TotpItem } from "../models.slint";
+import { ApplicationsView } from "../views/applications.slint";
+import { ClipboardView } from "../views/clipboard.slint";
+import { TotpView } from "../views/totp.slint";
+import { SettingsView, ShortcutTarget } from "../views/settings.slint";
+import { PasskeysView } from "../views/passkeys.slint";
+import { PasskeyManagerDialog } from "../dialogs/passkey-manager.slint";
+import { ApplicationInspector } from "../views/application-inspector.slint";
+import { ShortcutPanel, ShortcutContext } from "../dialogs/shortcuts.slint";
+import { ConfigImportDialog } from "../dialogs/config-backup.slint";
+import { TotpBackupDialog, TotpBulkDeleteDialog, TotpDeleteDialog, TotpFormDialog } from "../dialogs/totp.slint";
+import { WorkspaceHeader, OksydButton } from "../components/core.slint";
+
+export component MainWindow inherits OksydWindow {
+    title: "oksyd";
+    preferred-width: 920px;
+    preferred-height: 608px;
+    min-width: 760px;
+    min-height: 520px;
+    in property <bool> opaque-surface <=> root.opaque;
+    resize-border-width: root.maximized || root.full-screen ? 0px : 6px;
+    private property <length> header-height: root.height < 575px ? 54px : 60px;
+    private property <bool> application-page-owns-status:
+        root.active-page == 0 && root.applications.length == 0
+        && (root.indexing || root.status-error);
+    private property <bool> feedback-visible: !root.modal-visible
+        && !root.application-page-owns-status && root.status-visible && root.status-text != "";
+    private property <length> error-inset: root.feedback-visible && root.status-error ? 50px : 0px;
+
+    in property <[ApplicationItem]> applications;
+    in property <[TotpItem]> totp-accounts;
+    in-out property <string> totp-query;
+    // Only a single explicitly requested code lives in the view. Invalidate
+    // outstanding keyring replies as well as an already visible code.
+    in-out property <string> totp-revealed-id;
+    in-out property <string> totp-revealed-value;
+    in-out property <string> totp-copied-id;
+    in-out property <int> totp-clock-day;
+    in-out property <int> totp-clock-second;
+    out property <int> totp-reveal-generation: 0;
+    // A Window's inherited `visible` is a layout property, not the native
+    // window lifecycle. The show/hide entry points own this flag.
+    private property <bool> presented: false;
+    private property <bool> totp-visible: root.active-page == 1 && root.presented
+        && !root.modal-visible && !root.totp-arrange-mode && root.totp-accounts.length > 0;
+    callback reveal-totp();
+    callback tick-totp();
+
+    public function conceal-totp() {
+        root.totp-revealed-id = "";
+        root.totp-revealed-value = "";
+        root.totp-reveal-generation += 1;
+    }
+
+    changed totp-visible => {
+        if root.totp-visible { root.tick-totp(); }
+        else { root.conceal-totp(); }
+    }
+    changed totp-query => { root.conceal-totp(); }
+    Timer {
+        interval: 1s;
+        running: root.totp-visible;
+        triggered => { root.tick-totp(); }
+    }
+    Timer {
+        interval: 1600ms;
+        running: root.totp-copied-id != "";
+        triggered => { root.totp-copied-id = ""; }
+    }
+    in-out property <bool> totp-arrange-mode: false;
+    in-out property <int> totp-selected-count: 0;
+    in-out property <int> active-page: 0;
+    private property <int> last-workspace-page;
+    in-out property <string> application-query;
+    in-out property <int> application-filter;
+    in property <int> application-count;
+    in property <int> application-favorite-count;
+    private property <bool> inline-inspector: root.width >= 880px;
+    private property <length> inspector-width: root.inline-inspector ? 312px : 366px;
+    in-out property <bool> busy: false;
+    out property <bool> close-blocked: root.busy
+        || root.passkey-manager-busy
+        || root.totp-backup-busy
+        || root.config-import-busy;
+    in-out property <bool> indexing: false;
+    in property <string> app-version;
+    in-out property <bool> status-error: false;
+    in-out property <string> status-text: @tr("Building application index…");
+    in-out property <bool> status-visible: false;
+    in-out property <string> hotkey-status: @tr("Connecting…");
+    in-out property <bool> hotkey-error: false;
+    in-out property <string> tray-status: @tr("Connecting…");
+    in-out property <bool> tray-connected: false;
+    in-out property <bool> tray-error: false;
+    in-out property <bool> autostart-enabled: false;
+    in-out property <int> theme-preference: 0;
+    in-out property <string> hotkey-display: "Alt + Space";
+    in-out property <string> shell-executable;
+    in-out property <string> shell-saved-executable;
+    in-out property <int> shell-timeout-seconds: 30;
+    in-out property <int> clipboard-clear-preference: 1;
+    in-out property <bool> clipboard-history-enabled: false;
+    in property <string> clipboard-shortcut;
+    in property <bool> clipboard-shortcut-error;
+    in-out property <[ClipboardItem]> clipboard-items;
+    in-out property <int> clipboard-pinned-count;
+    in-out property <string> clipboard-query;
+    in-out property <int> clipboard-selection;
+    out property <ClipboardFilter> clipboard-filter: clipboard-view.category;
+    in-out property <bool> clipboard-confirming;
+    out property <bool> clipboard-visible: root.active-page == 3 && root.presented
+        && root.clipboard-history-enabled;
+    function clear-clipboard-view() {
+        clipboard-view.reset-filter();
+        root.clipboard-query = "";
+        root.clipboard-selection = 0;
+        root.clipboard-confirming = false;
+        root.clipboard-items = [];
+        root.clipboard-pinned-count = 0;
+    }
+    changed clipboard-visible => {
+        if root.clipboard-visible { root.refresh-clipboard(false); }
+        else { root.clear-clipboard-view(); }
+    }
+    public function reveal-clipboard-selection() {
+        clipboard-view.reveal-selection();
+    }
+    in-out property <bool> file-search-enabled: false;
+    in-out property <int> file-search-root-count: 0;
+    in-out property <bool> usage-ranking: true;
+    // 0 follows the operating system; 1, 2, and 3 select English, Simplified Chinese, and German.
+    in-out property <int> language-preference: 0;
+    in-out property <bool> firefox-integration-ready: false;
+    in-out property <string> firefox-integration-status: @tr("Checking…");
+    in-out property <bool> passkey-vault-created: false;
+    in property <[PasskeyItem]> passkey-credentials;
+    in-out property <bool> show-passkey-manager: false;
+    in-out property <bool> passkey-manager-unlocked: false;
+    in-out property <bool> passkey-manager-busy: false;
+    in-out property <int> passkey-manager-mode: 0;
+    in-out property <string> passkey-manager-password;
+    in-out property <string> passkey-manager-password-confirmation;
+    in-out property <string> passkey-manager-error;
+    in-out property <bool> passkey-manager-password-visible: false;
+    in-out property <bool> passkey-manager-password-policy-valid: false;
+    in-out property <string> pending-passkey-id;
+    in-out property <string> pending-passkey-title;
+    in-out property <string> passkey-vault-delete-confirmation;
+    in-out property <string> passkey-query;
+    in-out property <string> passkey-backup-preview;
+    in-out property <int> passkey-backup-preview-total: 0;
+    in-out property <int> passkey-backup-preview-sites: 0;
+    in-out property <bool> show-totp-form: false;
+    in-out property <string> totp-edit-id;
+    in-out property <string> totp-name;
+    in-out property <string> totp-saved-name;
+    in-out property <string> totp-issuer;
+    in-out property <string> totp-saved-issuer;
+    in-out property <string> totp-secret;
+    in-out property <string> totp-form-error;
+    in-out property <int> totp-algorithm: 0;
+    in-out property <int> totp-saved-algorithm: 0;
+    in-out property <int> totp-digits: 6;
+    in-out property <int> totp-saved-digits: 6;
+    in-out property <int> totp-period: 30;
+    in-out property <int> totp-saved-period: 30;
+    out property <bool> totp-form-dirty:
+        root.totp-secret != ""
+        || root.totp-name != root.totp-saved-name
+        || root.totp-issuer != root.totp-saved-issuer
+        || root.totp-algorithm != root.totp-saved-algorithm
+        || root.totp-digits != root.totp-saved-digits
+        || root.totp-period != root.totp-saved-period;
+    in-out property <bool> show-totp-backup: false;
+    in-out property <int> totp-backup-mode: 0;
+    in-out property <string> totp-backup-password;
+    in-out property <string> totp-backup-confirmation;
+    in-out property <bool> totp-backup-password-visible: false;
+    in-out property <bool> totp-backup-busy: false;
+    in-out property <string> totp-backup-error;
+    in-out property <string> totp-backup-preview;
+    in-out property <int> totp-backup-preview-total: 0;
+    in-out property <int> totp-backup-preview-duplicates: 0;
+    in-out property <bool> show-delete-confirmation: false;
+    in-out property <string> totp-delete-error;
+    in-out property <bool> show-bulk-totp-delete: false;
+    in-out property <string> bulk-totp-delete-error;
+    in-out property <string> pending-delete-id;
+    in-out property <string> pending-delete-title;
+    in-out property <float> entrance-progress: 1;
+    in-out property <bool> show-application-details: false;
+    in-out property <ApplicationItem> selected-application;
+    in-out property <string> application-alias;
+    in-out property <string> application-saved-alias;
+    in-out property <string> application-keywords;
+    in-out property <string> application-saved-keywords;
+    in-out property <bool> application-hidden: false;
+    in-out property <bool> application-saved-hidden: false;
+    in-out property <string> application-details-error;
+    in-out property <[ApplicationActionItem]> application-actions;
+    in-out property <string> application-actions-baseline;
+    in-out property <bool> application-actions-dirty: false;
+    out property <bool> application-details-dirty:
+        root.application-alias != root.application-saved-alias
+        || root.application-keywords != root.application-saved-keywords
+        || root.application-hidden != root.application-saved-hidden
+        || root.application-actions-dirty;
+    in-out property <bool> show-shortcuts: false;
+    in-out property <bool> show-config-import: false;
+    in-out property <bool> config-import-busy: false;
+    in-out property <string> config-import-error;
+    in-out property <int> config-import-favorites: 0;
+    in-out property <int> config-import-application-preferences: 0;
+    in-out property <int> config-import-local-paths: 0;
+    in-out property <int> config-import-unavailable-paths: 0;
+    in-out property <int> settings-section;
+    private property <bool> settings-recording-shortcut: false;
+    // A freshly locked page can already own new input before an unlock
+    // request exists (for example, the confirmation field during setup).
+    private property <bool> has-vault-state: root.show-passkey-manager
+        || root.passkey-manager-password != "" || root.passkey-manager-password-confirmation != ""
+        || root.passkey-manager-password-visible;
+    private property <bool> vault-open: root.show-passkey-manager && root.passkey-manager-unlocked;
+    private property <bool> vault-dialog: root.show-passkey-manager && root.passkey-manager-mode >= 2;
+    out property <bool> modal-visible: root.vault-dialog
+        || root.show-totp-form
+        || root.show-totp-backup
+        || root.show-delete-confirmation
+        || root.show-bulk-totp-delete
+        || (root.show-application-details && (!root.inline-inspector || root.application-details-dirty))
+        || root.show-shortcuts
+        || root.show-config-import;
+
+    callback open-launcher();
+    callback capture-area();
+    callback launch-application(string);
+    callback launch-application-action(string, string);
+    callback application-query-edited(string);
+    callback save-application-preference(string, string, string, bool);
+    callback inspect-application(string);
+    callback toggle-application-action(string, bool);
+    callback prefer-application-action(string);
+    callback reveal-application-entry(string);
+    callback reindex();
+    callback copy-totp(string);
+    callback totp-query-edited(string);
+    callback toggle-favorite(string);
+    callback move-totp(string, int);
+    callback select-totp(string, bool);
+    callback totp-arrange-mode-changed(bool);
+    callback request-delete-selected-totp();
+    callback delete-selected-totp();
+    callback cancel-sensitive-action();
+    callback save-totp(string, string, string, string, int, int, int, bool);
+    callback import-totp-uri(string);
+    callback scan-totp-qr-clipboard();
+    callback scan-totp-qr-file();
+    callback delete-totp(string);
+    callback backup-totp(int, string);
+    callback cancel-totp-backup();
+    callback set-autostart(bool);
+    callback set-language(int);
+    callback set-theme(int);
+    callback set-hotkey(ShortcutTarget, string, bool, bool, bool, bool);
+    callback save-shell-executable(string);
+    callback set-shell-timeout(int);
+    callback set-clipboard-clear(int);
+    callback set-clipboard-history(bool);
+    callback open-clipboard(bool);
+    callback refresh-clipboard(bool);
+    callback copy-clipboard-item(string);
+    callback pin-clipboard-item(string);
+    callback remove-clipboard-item(string);
+    callback edit-clipboard-item(string);
+    callback clear-unpinned();
+    pure callback clipboard-preview-text(string) -> string;
+    pure callback clipboard-preview-image(string) -> image;
+    callback clear-clipboard-history();
+    callback set-file-search(bool);
+    callback choose-file-search-roots();
+    callback clear-file-search-roots();
+    callback set-usage-ranking(bool);
+    callback clear-usage();
+    callback copy-diagnostics();
+    callback open-diagnostics();
+    callback clear-diagnostics();
+    callback export-configuration();
+    callback select-configuration-import();
+    callback confirm-configuration-import();
+    callback cancel-configuration-import();
+    callback configure-firefox();
+    callback open-passkey-manager();
+    callback close-passkey-manager();
+    callback unlock-passkey-manager(string);
+    callback create-passkey-vault(string, string);
+    callback delete-passkey(string);
+    callback change-passkey-vault-password(string, string);
+    callback delete-passkey-vault();
+    callback passkey-manager-password-edited(string);
+    callback passkey-query-edited(string);
+    callback export-passkey-backup();
+    callback select-passkey-backup();
+    callback preview-passkey-backup(string);
+    callback import-passkey-backup();
+    callback cancel-passkey-backup();
+    callback dismiss();
+    callback quit();
+
+    public function end-totp-arrangement() {
+        let was-active = root.totp-arrange-mode;
+        root.totp-arrange-mode = false;
+        root.show-bulk-totp-delete = false;
+        if was-active {
+            root.totp-arrange-mode-changed(false);
+        }
+    }
+
+    // Route external launcher actions through the same draft/transaction
+    // guard as keyboard and header navigation.
+    public function navigate-to(page: int) {
+        if root.close-blocked || root.modal-visible { return; }
+        if page == 4 { root.show-vault(); }
+        else { root.active-page = page; }
+    }
+
+    changed active-page => {
+        if root.active-page != 2 { root.last-workspace-page = root.active-page; }
+        if root.active-page != 4 && root.has-vault-state {
+            root.dismiss-passkey-manager();
+        }
+        if root.active-page != 0 && root.show-application-details {
+            root.close-application-details();
+        }
+        if root.active-page != 1 {
+            root.end-totp-arrangement();
+        }
+        if root.active-page != 2 {
+            root.settings-recording-shortcut = false;
+        }
+        // A search field on the previous page may still own focus after it
+        // becomes invisible. Return focus to the window so the next shortcut
+        // is routed to the page that is actually visible.
+        if !root.modal-visible { root.restore-main-focus(); }
+    }
+
+    changed visible => {
+        if !root.visible {
+            root.prepare-for-hide();
+        }
+    }
+
+    public function prepare-entrance() {
+        root.presented = true;
+        if root.active-page == 4 && !root.show-passkey-manager { root.show-vault(); }
+        root.entrance-progress = 0;
+    }
+
+    public function play-entrance() {
+        root.entrance-progress = 1;
+    }
+
+    public function present-status(text: string, error: bool) {
+        root.status-text = text;
+        root.status-error = error;
+        root.status-visible = text != "";
+        if root.status-visible && !root.busy && !root.indexing && !error {
+            status-timeout.restart();
+        }
+    }
+
+    function restore-main-focus() {
+        if root.active-page == 4 && !root.vault-open && !root.modal-visible && root.presented {
+            passkeys-view.focus-password();
+        } else { main-key-handler.focus(); }
+    }
+
+    public function close-application-details() {
+        root.application-details-error = "";
+        root.application-saved-alias = root.application-alias;
+        root.application-saved-keywords = root.application-keywords;
+        root.application-saved-hidden = root.application-hidden;
+        root.application-actions-baseline = "";
+        root.application-actions-dirty = false;
+        root.show-application-details = false;
+        root.restore-main-focus();
+    }
+
+    public function close-totp-form() {
+        root.totp-edit-id = "";
+        root.totp-name = "";
+        root.totp-issuer = "";
+        root.totp-secret = "";
+        root.totp-form-error = "";
+        root.totp-algorithm = 0;
+        root.totp-digits = 6;
+        root.totp-period = 30;
+        root.totp-saved-name = "";
+        root.totp-saved-issuer = "";
+        root.totp-saved-algorithm = 0;
+        root.totp-saved-digits = 6;
+        root.totp-saved-period = 30;
+        root.show-totp-form = false;
+        root.restore-main-focus();
+    }
+
+    public function open-new-totp-form() {
+        root.totp-edit-id = "";
+        root.totp-name = "";
+        root.totp-saved-name = "";
+        root.totp-issuer = "";
+        root.totp-saved-issuer = "";
+        root.totp-secret = "";
+        root.totp-form-error = "";
+        root.totp-algorithm = 0;
+        root.totp-saved-algorithm = 0;
+        root.totp-digits = 6;
+        root.totp-saved-digits = 6;
+        root.totp-period = 30;
+        root.totp-saved-period = 30;
+        root.show-totp-form = true;
+    }
+
+    public function open-edit-totp-form(
+        id: string,
+        name: string,
+        issuer: string,
+        algorithm: int,
+        digits: int,
+        period: int,
+    ) {
+        root.totp-edit-id = id;
+        root.totp-name = name;
+        root.totp-saved-name = name;
+        root.totp-issuer = issuer;
+        root.totp-saved-issuer = issuer;
+        root.totp-secret = "";
+        root.totp-form-error = "";
+        root.totp-algorithm = algorithm;
+        root.totp-saved-algorithm = algorithm;
+        root.totp-digits = digits;
+        root.totp-saved-digits = digits;
+        root.totp-period = period;
+        root.totp-saved-period = period;
+        root.show-totp-form = true;
+    }
+
+    public function close-delete-confirmation() {
+        root.show-delete-confirmation = false;
+        root.totp-delete-error = "";
+        root.pending-delete-id = "";
+        root.pending-delete-title = "";
+        root.restore-main-focus();
+    }
+
+    public function close-bulk-totp-delete() {
+        root.bulk-totp-delete-error = "";
+        root.show-bulk-totp-delete = false;
+        root.restore-main-focus();
+    }
+
+    public function close-totp-backup() {
+        root.totp-backup-password = "";
+        root.totp-backup-confirmation = "";
+        root.totp-backup-password-visible = false;
+        root.totp-backup-error = "";
+        root.totp-backup-preview = "";
+        root.totp-backup-preview-total = 0;
+        root.totp-backup-preview-duplicates = 0;
+        root.totp-backup-mode = 0;
+        root.show-totp-backup = false;
+        root.restore-main-focus();
+    }
+
+    public function close-config-import() {
+        root.config-import-error = "";
+        root.config-import-favorites = 0;
+        root.config-import-application-preferences = 0;
+        root.config-import-local-paths = 0;
+        root.config-import-unavailable-paths = 0;
+        root.show-config-import = false;
+        root.restore-main-focus();
+    }
+
+    function close-shortcuts() {
+        root.show-shortcuts = false;
+        root.restore-main-focus();
+    }
+
+    public function prepare-for-hide() {
+        root.presented = false;
+        root.clear-clipboard-view();
+        root.conceal-totp();
+        if root.has-vault-state {
+            root.dismiss-passkey-manager();
+        }
+        if root.show-totp-backup {
+            root.cancel-totp-backup();
+            root.close-totp-backup();
+        }
+        if root.show-config-import {
+            root.cancel-configuration-import();
+            root.close-config-import();
+        }
+        if root.show-totp-form {
+            root.close-totp-form();
+        }
+        if root.show-delete-confirmation {
+            root.close-delete-confirmation();
+        }
+        if root.show-bulk-totp-delete {
+            root.close-bulk-totp-delete();
+        }
+        if root.show-application-details {
+            root.close-application-details();
+        }
+        if root.show-shortcuts {
+            root.close-shortcuts();
+        }
+        root.end-totp-arrangement();
+        root.settings-recording-shortcut = false;
+    }
+
+    function show-vault() {
+        if !root.show-passkey-manager {
+            root.active-page = 4;
+            root.show-passkey-manager = true;
+            root.open-passkey-manager();
+            passkeys-view.focus-password();
+        }
+    }
+
+    public function dismiss-passkey-manager() {
+        root.passkey-manager-password = "";
+        root.passkey-manager-password-confirmation = "";
+        root.passkey-vault-delete-confirmation = "";
+        root.passkey-manager-error = "";
+        root.passkey-manager-password-visible = false;
+        root.passkey-manager-password-policy-valid = false;
+        root.pending-passkey-id = "";
+        root.pending-passkey-title = "";
+        root.passkey-query = "";
+        root.passkey-backup-preview = "";
+        root.passkey-backup-preview-total = 0;
+        root.passkey-backup-preview-sites = 0;
+        root.passkey-manager-mode = 0;
+        root.passkey-manager-unlocked = false;
+        root.show-passkey-manager = false;
+        root.cancel-passkey-backup();
+        root.close-passkey-manager();
+        root.restore-main-focus();
+    }
+
+    forward-focus: main-key-handler;
+
+    main-key-handler := FocusScope {
+        y: (1 - root.entrance-progress) * 6px;
+        height: parent.height;
+        opacity: root.entrance-progress;
+
+        capture-key-pressed(event) => {
+            if root.settings-recording-shortcut && event.text != Key.Escape {
+                return reject;
+            }
+            if event.modifiers.control && event.text == "/" {
+                if root.show-shortcuts {
+                    root.close-shortcuts();
+                } else if !root.modal-visible {
+                    root.show-shortcuts = true;
+                }
+                return accept;
+            }
+            if event.text == Key.Escape {
+                if root.show-shortcuts {
+                    root.close-shortcuts();
+                    return accept;
+                }
+                if root.show-config-import && !root.config-import-busy {
+                    root.cancel-configuration-import();
+                    root.close-config-import();
+                    return accept;
+                }
+                if root.has-vault-state {
+                    if root.passkey-manager-busy {
+                        return accept;
+                    }
+                    if root.vault-open && !root.vault-dialog && root.passkey-query != "" {
+                        passkeys-view.clear-search();
+                    } else if root.vault-dialog {
+                        if root.passkey-manager-mode == 5 || root.passkey-manager-mode == 6 {
+                            root.cancel-passkey-backup();
+                            root.passkey-backup-preview = "";
+                            root.passkey-backup-preview-total = 0;
+                            root.passkey-backup-preview-sites = 0;
+                        }
+                        root.passkey-manager-password = "";
+                        root.passkey-manager-password-confirmation = "";
+                        root.passkey-manager-password-visible = false;
+                        root.passkey-manager-password-policy-valid = false;
+                        root.passkey-vault-delete-confirmation = "";
+                        root.passkey-manager-error = "";
+                        root.pending-passkey-id = "";
+                        root.pending-passkey-title = "";
+                        root.passkey-manager-mode = 1;
+                    } else if !root.vault-open && root.passkey-manager-password == ""
+                            && root.passkey-manager-password-confirmation == "" {
+                        if !root.close-blocked { root.dismiss(); }
+                    } else {
+                        root.dismiss-passkey-manager();
+                    }
+                    return accept;
+                }
+                if root.show-delete-confirmation {
+                    if root.busy {
+                        return accept;
+                    }
+                    root.close-delete-confirmation();
+                    return accept;
+                }
+                if root.show-bulk-totp-delete && !root.busy {
+                    root.close-bulk-totp-delete();
+                    return accept;
+                }
+                if root.show-totp-backup && !root.totp-backup-busy {
+                    root.cancel-totp-backup();
+                    root.close-totp-backup();
+                    return accept;
+                }
+                if root.show-totp-form {
+                    if root.busy {
+                        return accept;
+                    }
+                    root.close-totp-form();
+                    return accept;
+                }
+                if root.clipboard-confirming && root.active-page == 3 {
+                    root.clipboard-confirming = false;
+                    return accept;
+                }
+                if root.show-application-details && !root.busy {
+                    root.close-application-details();
+                    return accept;
+                }
+                if root.settings-recording-shortcut {
+                    root.settings-recording-shortcut = false;
+                    root.restore-main-focus();
+                    return accept;
+                }
+                if root.totp-arrange-mode {
+                    root.end-totp-arrangement();
+                    root.restore-main-focus();
+                    return accept;
+                }
+                if !root.modal-visible && root.active-page == 1 && root.totp-query != "" {
+                    totp-view.clear-search();
+                    return accept;
+                }
+                if !root.modal-visible && root.active-page == 3
+                        && (root.clipboard-query != "" || root.clipboard-filter != ClipboardFilter.all) {
+                    clipboard-view.clear-search();
+                    return accept;
+                }
+                if !root.modal-visible && root.active-page == 0 && root.application-query != "" {
+                    applications-view.clear-search();
+                    return accept;
+                }
+                if !root.modal-visible {
+                    if root.close-blocked {
+                        return accept;
+                    }
+                    root.dismiss();
+                    return accept;
+                }
+            }
+            // Route modal keyboard input to the active dialog and keep global
+            // navigation/actions from mutating the obscured page.
+            if root.modal-visible {
+                return reject;
+            }
+            if root.active-page == 0 && event.modifiers.shift && event.text == Key.F10 {
+                applications-view.show-actions();
+                return accept;
+            }
+            if event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta {
+                let order = [0, 3, 1, 4];
+                if event.text == Key.Tab {
+                    let page = root.active-page == 2 ? root.last-workspace-page : root.active-page;
+                    let current = page == order[0] ? 0 : page == order[1] ? 1 : page == order[2] ? 2 : 3;
+                    root.navigate-to(order[mod(current + (event.modifiers.shift ? 3 : 1), 4)]);
+                    return accept;
+                }
+                if !event.modifiers.shift && event.text == "," {
+                    root.navigate-to(2);
+                    return accept;
+                }
+                let index = event.text == "1" ? 0 : event.text == "2" ? 1
+                    : event.text == "3" ? 2 : event.text == "4" ? 3 : -1;
+                if !event.modifiers.shift && index >= 0 {
+                    root.navigate-to(order[index]);
+                    return accept;
+                }
+            }
+            if event.modifiers.control && (event.text == "f" || event.text == "F")
+                    && !root.close-blocked
+                    && !root.show-totp-form {
+                if root.active-page == 3 {
+                    clipboard-view.focus-search();
+                    return accept;
+                } else if root.active-page == 4 && root.vault-open {
+                    passkeys-view.focus-search();
+                    return accept;
+                } else if root.active-page == 0 {
+                    applications-view.focus-search();
+                    return accept;
+                } else if root.active-page == 1 {
+                    totp-view.focus-search();
+                    return accept;
+                }
+            }
+            if event.modifiers.control && (event.text == "r" || event.text == "R")
+                    && root.active-page == 0 && !root.close-blocked && !root.indexing {
+                root.reindex();
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "n" || event.text == "N")
+                    && root.active-page == 1 && !root.busy
+                    && !root.totp-arrange-mode {
+                root.open-new-totp-form();
+                return accept;
+            }
+            return reject;
+        }
+
+        key-pressed(event) => {
+            if self.has-focus && !root.modal-visible && root.active-page == 1 {
+                return totp-view.handle-key(event);
+            }
+            if self.has-focus && !root.modal-visible && root.active-page == 3 {
+                return clipboard-view.handle-key(event);
+            }
+            if self.has-focus && !root.modal-visible && root.active-page == 0 {
+                return applications-view.handle-key(event);
+            }
+            return reject;
+        }
+
+        WorkspaceHeader {
+            y: 0px;
+            height: root.header-height;
+            enabled: !root.close-blocked && !root.modal-visible;
+            can-close: !root.close-blocked;
+            page: root.active-page;
+            shortcut: root.hotkey-error ? "" : root.hotkey-display;
+            is-maximized: root.maximized;
+            minimize => { root.minimized = true; }
+            toggle-maximize => { root.maximized = !root.maximized; }
+            request-close => { root.close(); }
+            launcher => { root.open-launcher(); }
+            capture => { root.capture-area(); }
+            help => { root.show-shortcuts = true; }
+            navigate(page) => { root.navigate-to(page); }
+            leave-preferences => { root.navigate-to(root.last-workspace-page); }
+            show-updates => { root.settings-section = 6; root.navigate-to(2); }
+            quit => { root.quit(); }
+        }
+
+        Rectangle {
+            y: root.header-height;
+            height: parent.height - self.y - root.error-inset;
+            clip: true;
+
+            applications-view := ApplicationsView {
+                visible: root.active-page == 0;
+                applications: root.applications;
+                application-query <=> root.application-query;
+                filter <=> root.application-filter;
+                favorite-count: root.application-favorite-count;
+                inspected-id: root.show-application-details ? root.selected-application.id : "";
+                detail-width: root.show-application-details && root.inline-inspector ? root.inspector-width : 0px;
+                busy: root.busy || root.modal-visible;
+                favorite-toggled(id) => { root.toggle-favorite(id); }
+                indexing: root.indexing;
+                status-error: root.status-error;
+                status-text: root.status-text;
+                query-edited(query) => {
+                    root.application-query-edited(query);
+                }
+                reindex => {
+                    root.reindex();
+                }
+                run-action(id, action) => { root.launch-application-action(id, action); }
+                launch(id) => {
+                    root.launch-application(id);
+                }
+                inspect(application) => {
+                    root.inspect-application(application.id);
+                }
+            }
+
+            totp-view := TotpView {
+                visible: root.active-page == 1;
+                accounts: root.totp-accounts;
+                clock-day: root.totp-clock-day;
+                clock-second: root.totp-clock-second;
+                revealed-id: root.totp-revealed-id;
+                revealed-value: root.totp-revealed-value;
+                copied-id: root.totp-copied-id;
+                conceal-requested(id) => {
+                    if root.totp-revealed-id == id { root.conceal-totp(); }
+                }
+                reveal-requested(id) => {
+                    let hide = root.totp-revealed-id == id;
+                    root.conceal-totp();
+                    if !hide && root.totp-visible && !root.busy {
+                        root.totp-revealed-id = id;
+                        root.reveal-totp();
+                    }
+                }
+                busy: root.busy;
+                query <=> root.totp-query;
+                arrange-mode <=> root.totp-arrange-mode;
+                selected-count: root.totp-selected-count;
+                add-requested => {
+                    root.open-new-totp-form();
+                }
+                copy-requested(id) => {
+                    root.copy-totp(id);
+                }
+                edit-requested(id, name, issuer, algorithm, digits, period) => {
+                    root.open-edit-totp-form(
+                        id, name, issuer, algorithm, digits, period,
+                    );
+                }
+                remove-requested(id, title) => {
+                    root.totp-delete-error = "";
+                    root.pending-delete-id = id;
+                    root.pending-delete-title = title;
+                    root.show-delete-confirmation = true;
+                }
+                export-requested => {
+                    root.totp-backup-mode = 0;
+                    root.totp-backup-password = "";
+                    root.totp-backup-confirmation = "";
+                    root.totp-backup-error = "";
+                    root.show-totp-backup = true;
+                }
+                import-requested => {
+                    root.totp-backup-mode = 1;
+                    root.totp-backup-password = "";
+                    root.totp-backup-confirmation = "";
+                    root.totp-backup-error = "";
+                    root.totp-backup-preview = "";
+                    root.totp-backup-preview-total = 0;
+                    root.totp-backup-preview-duplicates = 0;
+                    root.show-totp-backup = true;
+                }
+                query-edited(query) => {
+                    root.totp-query-edited(query);
+                }
+                favorite-requested(id) => {
+                    root.toggle-favorite("totp:" + id);
+                }
+                move-requested(id, direction) => {
+                    root.move-totp(id, direction);
+                }
+                selection-requested(id, selected) => {
+                    root.select-totp(id, selected);
+                }
+                arrange-mode-requested(enabled) => {
+                    root.totp-arrange-mode = enabled;
+                    root.show-bulk-totp-delete = false;
+                    root.totp-arrange-mode-changed(enabled);
+                }
+                delete-selected-requested => {
+                    root.request-delete-selected-totp();
+                }
+            }
+
+            clipboard-view := ClipboardView {
+                visible: root.active-page == 3;
+                items: root.clipboard-items;
+                pinned-count: root.clipboard-pinned-count;
+                history-enabled: root.clipboard-history-enabled;
+                busy: root.busy;
+                query <=> root.clipboard-query;
+                selection <=> root.clipboard-selection;
+                confirming <=> root.clipboard-confirming;
+                enable-history => { root.set-clipboard-history(true); }
+                filter => { root.refresh-clipboard(false); }
+                copy(id) => { root.copy-clipboard-item(id); }
+                pin(id) => { root.pin-clipboard-item(id); }
+                remove(id) => { root.remove-clipboard-item(id); }
+                edit(id) => { root.edit-clipboard-item(id); }
+                clear-unpinned => { root.clear-unpinned(); }
+                preview-image(id) => { return root.clipboard-preview-image(id); }
+                preview-text(id) => { return root.clipboard-preview-text(id); }
+            }
+
+            passkeys-view := PasskeysView {
+                visible: root.active-page == 4;
+                credentials: root.passkey-credentials;
+                unlocked: root.vault-open;
+                created: root.passkey-vault-created;
+                busy: root.close-blocked;
+                error: root.passkey-manager-error;
+                query <=> root.passkey-query;
+                browser-status: root.firefox-integration-status;
+                query-edited(query) => { root.passkey-query-edited(query); }
+                browser-ready: root.firefox-integration-ready;
+                password <=> root.passkey-manager-password;
+                confirmation <=> root.passkey-manager-password-confirmation;
+                revealed <=> root.passkey-manager-password-visible;
+                password-valid: root.passkey-manager-password-policy-valid;
+                password-edited(password) => {
+                    root.show-passkey-manager = true;
+                    root.passkey-manager-error = "";
+                    root.passkey-manager-password-edited(password);
+                }
+                submit => {
+                    if !root.close-blocked && !root.modal-visible && root.active-page == 4 {
+                        root.show-passkey-manager = true;
+                        if root.passkey-vault-created { root.unlock-passkey-manager(root.passkey-manager-password); }
+                        else { root.create-passkey-vault(root.passkey-manager-password, root.passkey-manager-password-confirmation); }
+                    }
+                }
+                lock => { root.dismiss-passkey-manager(); }
+                remove(id, title) => {
+                    root.pending-passkey-id = id;
+                    root.pending-passkey-title = title;
+                    root.passkey-manager-error = "";
+                    root.passkey-manager-mode = 3;
+                }
+                manage(mode) => {
+                    root.passkey-manager-password = "";
+                    root.passkey-manager-password-confirmation = "";
+                    root.passkey-manager-password-visible = false;
+                    root.passkey-manager-password-policy-valid = false;
+                    root.passkey-vault-delete-confirmation = "";
+                    root.passkey-manager-error = "";
+                    root.passkey-manager-mode = mode;
+                }
+                import-backup => { root.select-passkey-backup(); }
+                export-backup => { root.export-passkey-backup(); }
+                browser-settings => { root.settings-section = 4; root.active-page = 2; }
+            }
+
+            if root.active-page == 2: SettingsView {
+                section <=> root.settings-section;
+                hotkey-status: root.hotkey-status;
+                hotkey-error: root.hotkey-error;
+                autostart-enabled <=> root.autostart-enabled;
+                tray-status: root.tray-status;
+                tray-connected: root.tray-connected;
+                tray-error: root.tray-error;
+                firefox-integration-ready: root.firefox-integration-ready;
+                firefox-integration-status: root.firefox-integration-status;
+                passkey-vault-created: root.passkey-vault-created;
+                language-preference: root.language-preference;
+                theme-preference: root.theme-preference;
+                hotkey-display: root.hotkey-display;
+                recording-shortcut <=> root.settings-recording-shortcut;
+                shell-executable <=> root.shell-executable;
+                shell-saved-executable: root.shell-saved-executable;
+                shell-timeout-seconds: root.shell-timeout-seconds;
+                clipboard-clear-preference: root.clipboard-clear-preference;
+                clipboard-history-enabled <=> root.clipboard-history-enabled;
+                clipboard-shortcut: root.clipboard-shortcut;
+                clipboard-shortcut-error: root.clipboard-shortcut-error;
+                file-search-enabled <=> root.file-search-enabled;
+                file-search-root-count: root.file-search-root-count;
+                usage-ranking <=> root.usage-ranking;
+                application-count: root.application-count;
+                indexing: root.indexing;
+                busy: root.close-blocked;
+                app-version: root.app-version;
+                set-autostart(enabled) => {
+                    root.set-autostart(enabled);
+                }
+                set-language(language) => {
+                    root.set-language(language);
+                }
+                set-theme(theme) => {
+                    root.set-theme(theme);
+                }
+                set-hotkey(target, key, control, alt, shift, meta) => {
+                    root.set-hotkey(target, key, control, alt, shift, meta);
+                }
+                save-shell-executable(executable) => {
+                    root.save-shell-executable(executable);
+                }
+                set-shell-timeout(timeout) => {
+                    root.set-shell-timeout(timeout);
+                }
+                set-clipboard-clear(preference) => {
+                    root.set-clipboard-clear(preference);
+                }
+                set-clipboard-history(enabled) => {
+                    root.set-clipboard-history(enabled);
+                }
+                clear-clipboard-history => {
+                    root.clear-clipboard-history();
+                }
+                set-file-search(enabled) => {
+                    root.set-file-search(enabled);
+                }
+                choose-file-search-roots => {
+                    root.choose-file-search-roots();
+                }
+                clear-file-search-roots => {
+                    root.clear-file-search-roots();
+                }
+                set-usage-ranking(enabled) => {
+                    root.set-usage-ranking(enabled);
+                }
+                clear-usage => {
+                    root.clear-usage();
+                }
+                reindex => {
+                    root.reindex();
+                }
+                copy-diagnostics => {
+                    root.copy-diagnostics();
+                }
+                open-diagnostics => {
+                    root.open-diagnostics();
+                }
+                clear-diagnostics => {
+                    root.clear-diagnostics();
+                }
+                export-configuration => {
+                    root.export-configuration();
+                }
+                import-configuration => {
+                    root.select-configuration-import();
+                }
+                configure-firefox => {
+                    root.configure-firefox();
+                }
+                manage-vault => { root.show-vault(); }
+            }
+        }
+
+        // Transient feedback floats without shifting hit targets. Errors keep
+        // their own space until dismissed so no action is ever covered.
+        if root.feedback-visible: Rectangle {
+            width: min(parent.width - 32px,
+                root.status-error ? parent.width - 32px : feedback.preferred-width + 32px);
+            height: root.status-error ? 40px : 32px;
+            y: parent.height - self.height - 9px;
+            border-radius: 10px;
+            background: root.status-error ? OksydTheme.error-container : OksydTheme.on-surface;
+            accessible-role: text;
+            accessible-label: root.status-text;
+            feedback := Text {
+                x: 14px;
+                width: parent.width - (root.status-error ? 56px : 28px);
+                text: root.status-text;
+                color: root.status-error ? OksydTheme.on-error-container : OksydTheme.surface;
+                font-size: 13px;
+                horizontal-alignment: root.status-error ? left : center;
+                vertical-alignment: center;
+                overflow: elide;
+                wrap: root.status-error ? word-wrap : no-wrap;
+            }
+            if root.status-error: OksydButton {
+                x: parent.width - 38px;
+                width: 34px;
+                icon: @image-url("../../assets/icons/close.svg");
+                accessible-name: @tr("Dismiss");
+                compact: true;
+                textual: true;
+                clicked => { root.status-visible = false; }
+            }
+        }
+
+        if root.vault-dialog: PasskeyManagerDialog {
+            passkey-manager-busy <=> root.passkey-manager-busy;
+            passkey-manager-mode <=> root.passkey-manager-mode;
+            passkey-manager-password <=> root.passkey-manager-password;
+            passkey-manager-password-confirmation <=> root.passkey-manager-password-confirmation;
+            passkey-manager-error <=> root.passkey-manager-error;
+            passkey-manager-password-visible <=> root.passkey-manager-password-visible;
+            passkey-manager-password-policy-valid <=> root.passkey-manager-password-policy-valid;
+            pending-passkey-id <=> root.pending-passkey-id;
+            pending-passkey-title <=> root.pending-passkey-title;
+            passkey-vault-delete-confirmation <=> root.passkey-vault-delete-confirmation;
+            passkey-backup-preview: root.passkey-backup-preview;
+            passkey-backup-preview-total: root.passkey-backup-preview-total;
+            passkey-backup-preview-sites: root.passkey-backup-preview-sites;
+            dismiss-passkey-manager => {
+                root.dismiss-passkey-manager();
+            }
+            delete-passkey(id) => {
+                root.delete-passkey(id);
+            }
+            change-passkey-vault-password(password, confirmation) => {
+                root.change-passkey-vault-password(password, confirmation);
+            }
+            delete-passkey-vault => {
+                root.delete-passkey-vault();
+            }
+            passkey-manager-password-edited(password) => {
+                root.passkey-manager-password-edited(password);
+            }
+            preview-passkey-backup(password) => {
+                root.preview-passkey-backup(password);
+            }
+            import-passkey-backup => {
+                root.import-passkey-backup();
+            }
+            cancel-passkey-backup => {
+                root.cancel-passkey-backup();
+            }
+        }
+
+        if root.show-application-details && !root.inline-inspector: Rectangle {
+            background: OksydTheme.scrim;
+            TouchArea {
+                clicked => {
+                    if !root.application-details-dirty && !root.busy { root.close-application-details(); }
+                }
+            }
+        }
+        if root.show-application-details: ApplicationInspector {
+            x: parent.width - self.width;
+            y: root.inline-inspector ? root.header-height : 0px;
+            width: root.inspector-width;
+            height: parent.height - self.y;
+            modal: !root.inline-inspector || root.application-details-dirty;
+            launch => { root.launch-application(root.selected-application.id); }
+            favorite-toggled => { root.toggle-favorite(root.selected-application.id); }
+            application: root.selected-application;
+            actions: root.application-actions;
+            alias <=> root.application-alias;
+            keywords <=> root.application-keywords;
+            hidden <=> root.application-hidden;
+            error <=> root.application-details-error;
+            busy: root.busy;
+            dirty: root.application-details-dirty;
+            save(id, alias, keywords, hidden) => {
+                root.save-application-preference(id, alias, keywords, hidden);
+            }
+            reveal(path) => {
+                root.reveal-application-entry(path);
+            }
+            action-visibility-changed(id, visible) => {
+                root.application-details-error = "";
+                root.application-actions-dirty = true;
+                root.toggle-application-action(id, visible);
+            }
+            preferred-action-changed(id) => {
+                root.application-details-error = "";
+                root.application-actions-dirty = true;
+                root.prefer-application-action(id);
+            }
+            dismiss => {
+                root.close-application-details();
+            }
+        }
+
+        if root.show-totp-form: TotpFormDialog {
+            busy: root.busy;
+            dirty: root.totp-form-dirty;
+            totp-edit-id <=> root.totp-edit-id;
+            totp-name <=> root.totp-name;
+            totp-issuer <=> root.totp-issuer;
+            totp-secret <=> root.totp-secret;
+            error <=> root.totp-form-error;
+            totp-algorithm <=> root.totp-algorithm;
+            totp-digits <=> root.totp-digits;
+            totp-period <=> root.totp-period;
+            save-totp(id, name, issuer, secret, algorithm, digits, period, copy-after) => {
+                root.save-totp(id, name, issuer, secret, algorithm, digits, period, copy-after);
+            }
+            import-totp-uri(uri) => {
+                root.import-totp-uri(uri);
+            }
+            scan-qr-clipboard => { root.scan-totp-qr-clipboard(); }
+            scan-qr-file => { root.scan-totp-qr-file(); }
+            dismiss => {
+                root.close-totp-form();
+            }
+        }
+
+        if root.show-delete-confirmation: TotpDeleteDialog {
+            pending-delete-id: root.pending-delete-id;
+            pending-delete-title: root.pending-delete-title;
+            busy: root.busy;
+            error: root.totp-delete-error;
+            delete-totp(id) => {
+                root.delete-totp(id);
+            }
+            dismiss => {
+                root.close-delete-confirmation();
+            }
+        }
+
+        if root.show-bulk-totp-delete: TotpBulkDeleteDialog {
+            selected-count: root.totp-selected-count;
+            busy: root.busy;
+            error: root.bulk-totp-delete-error;
+            confirmed => {
+                root.delete-selected-totp();
+            }
+            dismiss => {
+                root.close-bulk-totp-delete();
+            }
+        }
+
+        if root.show-totp-backup: TotpBackupDialog {
+            mode: root.totp-backup-mode;
+            password <=> root.totp-backup-password;
+            confirmation <=> root.totp-backup-confirmation;
+            password-visible <=> root.totp-backup-password-visible;
+            busy <=> root.totp-backup-busy;
+            error <=> root.totp-backup-error;
+            preview: root.totp-backup-preview;
+            preview-total: root.totp-backup-preview-total;
+            preview-duplicates: root.totp-backup-preview-duplicates;
+            perform(mode, password) => {
+                root.backup-totp(mode, password);
+            }
+            dismiss => {
+                root.cancel-totp-backup();
+                root.close-totp-backup();
+            }
+        }
+
+        if root.show-config-import: ConfigImportDialog {
+            favorites: root.config-import-favorites;
+            application-preferences: root.config-import-application-preferences;
+            local-paths: root.config-import-local-paths;
+            unavailable-paths: root.config-import-unavailable-paths;
+            busy: root.config-import-busy;
+            error: root.config-import-error;
+            confirm => { root.confirm-configuration-import(); }
+            dismiss => {
+                root.cancel-configuration-import();
+                root.close-config-import();
+            }
+        }
+
+        if root.show-shortcuts: ShortcutPanel {
+            context: root.active-page == 0 ? ShortcutContext.applications
+                : root.active-page == 1 ? ShortcutContext.totp
+                : root.active-page == 2 ? ShortcutContext.settings
+                : root.active-page == 3 ? ShortcutContext.clipboard
+                : ShortcutContext.passkeys;
+            global-shortcut: root.hotkey-display;
+            dismiss => {
+                root.close-shortcuts();
+            }
+        }
+
+    }
+
+    status-timeout := Timer {
+        interval: 3s;
+        running: root.status-visible && !root.busy && !root.indexing
+            && !root.status-error;
+        triggered => {
+            root.status-visible = false;
+        }
+    }
+
+    animate entrance-progress {
+        duration: OksydTheme.entrance;
+        easing: ease-out;
+    }
+}

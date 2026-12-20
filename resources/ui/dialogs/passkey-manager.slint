@@ -1,0 +1,607 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { ModalFocusSentinel, OksydButton, OksydDialog, OksydTextField } from "../components/core.slint";
+
+export component PasskeyManagerDialog inherits Rectangle {
+    in-out property <bool> passkey-manager-busy;
+    in-out property <int> passkey-manager-mode;
+    in-out property <string> passkey-manager-password;
+    in-out property <string> passkey-manager-password-confirmation;
+    in-out property <string> passkey-manager-error;
+    in-out property <bool> passkey-manager-password-visible;
+    in-out property <bool> passkey-manager-password-policy-valid;
+    in-out property <string> pending-passkey-id;
+    in-out property <string> pending-passkey-title;
+    in-out property <string> passkey-vault-delete-confirmation;
+    in property <string> passkey-backup-preview;
+    in property <int> passkey-backup-preview-total;
+    in property <int> passkey-backup-preview-sites;
+
+    callback dismiss-passkey-manager();
+    callback delete-passkey(string);
+    callback change-passkey-vault-password(string, string);
+    callback delete-passkey-vault();
+    callback passkey-manager-password-edited(string);
+    callback preview-passkey-backup(string);
+    callback import-passkey-backup();
+    callback cancel-passkey-backup();
+
+    background: OksydTheme.scrim;
+
+    TouchArea {
+        enabled: !root.passkey-manager-busy;
+        clicked => {
+            root.dismiss-passkey-manager();
+        }
+    }
+
+    OksydDialog {
+        accessible-name: @tr("Passkey vault management");
+        private property <length> desired-height: root.passkey-manager-mode == 2 ? 438px
+            : root.passkey-manager-mode == 3 ? 264px
+            : root.passkey-manager-mode == 4 ? 336px
+            : root.passkey-manager-mode == 5 ? 326px
+            : 414px;
+        width: min(540px, parent.width - 28px);
+        height: min(self.desired-height, parent.height - 24px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+
+        VerticalLayout {
+            padding: 22px;
+            spacing: 12px;
+
+            HorizontalLayout {
+                height: 48px;
+                vertical-stretch: 0;
+                spacing: 12px;
+
+                VerticalLayout {
+                    width: 40px;
+                    alignment: center;
+
+                    Rectangle {
+                        width: 40px;
+                        height: 40px;
+                        border-radius: 12px;
+                        background: OksydTheme.primary-container;
+
+                        Image {
+                            x: 9px;
+                            y: 9px;
+                            width: 22px;
+                            height: 22px;
+                            source: @image-url("../../assets/icons/passkey.svg");
+                            image-fit: contain;
+                            colorize: OksydTheme.on-primary-container;
+                        }
+                    }
+                }
+
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+
+                    Text {
+                        text: root.passkey-manager-mode == 2 ? @tr("Change vault password")
+                            : root.passkey-manager-mode == 3 ? @tr("Delete passkey")
+                            : root.passkey-manager-mode == 4 ? @tr("Delete entire vault")
+                            : root.passkey-manager-mode == 5 ? @tr("Open encrypted backup")
+                            : root.passkey-manager-mode == 6 ? @tr("Replace passkey vault")
+                            : @tr("Passkey vault");
+                        color: OksydTheme.on-surface;
+                        font-size: 19px;
+                        font-weight: 650;
+                    }
+
+                }
+            }
+
+            if root.passkey-manager-mode == 2: VerticalLayout {
+                init => {
+                    manager-new-password.focus();
+                }
+                spacing: 9px;
+
+                ModalFocusSentinel {
+                    entered => {
+                        if root.passkey-manager-password != ""
+                                && root.passkey-manager-password-policy-valid
+                                && root.passkey-manager-password-confirmation != ""
+                                && root.passkey-manager-password == root.passkey-manager-password-confirmation {
+                            manager-change-submit.focus();
+                        } else {
+                            manager-change-cancel.focus();
+                        }
+                    }
+                }
+
+                Text {
+                    text: @tr("New vault password");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+
+                HorizontalLayout {
+                    height: 48px;
+                    spacing: 8px;
+
+                    manager-new-password := OksydTextField {
+                        horizontal-stretch: 1;
+                        text <=> root.passkey-manager-password;
+                        enabled: !root.passkey-manager-busy;
+                        input-type: root.passkey-manager-password-visible ? InputType.text : InputType.password;
+                        placeholder-text: @tr("At least 12 characters");
+                        accessible-name: @tr("New passkey vault password");
+                        edited(text) => {
+                            root.passkey-manager-password-edited(text);
+                        }
+                        accepted(text) => {
+                            manager-new-password-confirmation.focus();
+                        }
+                    }
+
+                    OksydButton {
+                        height: 48px;
+                        text: root.passkey-manager-password-visible ? @tr("Hide") : @tr("Show");
+                        textual: true;
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.passkey-manager-password-visible = !root.passkey-manager-password-visible;
+                            manager-new-password.focus();
+                        }
+                    }
+                }
+
+                Text {
+                    text: @tr("Confirm new password");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+
+                manager-new-password-confirmation := OksydTextField {
+                    text <=> root.passkey-manager-password-confirmation;
+                    enabled: !root.passkey-manager-busy;
+                    input-type: root.passkey-manager-password-visible ? InputType.text : InputType.password;
+                    placeholder-text: @tr("Enter the new password again");
+                    accessible-name: @tr("Confirm new passkey vault password");
+                    accepted(text) => {
+                        if root.passkey-manager-password != "" && text == root.passkey-manager-password {
+                            root.change-passkey-vault-password(root.passkey-manager-password, text);
+                        }
+                    }
+                }
+
+                Text {
+                    height: 34px;
+                    text: root.passkey-manager-busy ? @tr("Re-encrypting vault…") :
+                        root.passkey-manager-error != "" ? root.passkey-manager-error :
+                        root.passkey-manager-password != "" && !root.passkey-manager-password-policy-valid ? @tr("The new password must contain at least 12 characters.") :
+                        @tr("The old password stops working immediately. Passkey contents don't change.");
+                    color: root.passkey-manager-error == ""
+                            && (root.passkey-manager-password == "" || root.passkey-manager-password-policy-valid)
+                        ? OksydTheme.on-surface-variant
+                        : OksydTheme.error;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 8px;
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    manager-change-cancel := OksydButton {
+                        height: 44px;
+                        text: @tr("Back");
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.passkey-manager-password = "";
+                            root.passkey-manager-password-confirmation = "";
+                            root.passkey-manager-error = "";
+                            root.passkey-manager-mode = 1;
+                        }
+                    }
+
+                    manager-change-submit := OksydButton {
+                        height: 44px;
+                        text: root.passkey-manager-busy ? @tr("Saving…") : @tr("Change password");
+                        primary: true;
+                        enabled: !root.passkey-manager-busy
+                            && root.passkey-manager-password != ""
+                            && root.passkey-manager-password-policy-valid
+                            && root.passkey-manager-password-confirmation != ""
+                            && root.passkey-manager-password == root.passkey-manager-password-confirmation;
+                        clicked => {
+                            root.change-passkey-vault-password(
+                                root.passkey-manager-password,
+                                root.passkey-manager-password-confirmation,
+                            );
+                        }
+                    }
+                }
+
+                ModalFocusSentinel {
+                    entered => {
+                        manager-new-password.focus();
+                    }
+                }
+            }
+
+            if root.passkey-manager-mode == 3: VerticalLayout {
+                spacing: 10px;
+
+                ModalFocusSentinel {
+                    entered => {
+                        manager-delete-submit.focus();
+                    }
+                }
+
+                Text {
+                    text: @tr("Delete “{}”?", root.pending-passkey-title);
+                    color: OksydTheme.on-surface;
+                    font-size: 17px;
+                    font-weight: 650;
+                    overflow: elide;
+                }
+
+                Text {
+                    text: @tr("After deletion, this passkey may no longer work on the website. This action can't be undone.");
+                    color: OksydTheme.on-surface-variant;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 8px;
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    manager-delete-cancel := OksydButton {
+                        init => {
+                            self.focus();
+                        }
+                        height: 44px;
+                        text: @tr("Cancel");
+                        clicked => {
+                            root.pending-passkey-id = "";
+                            root.pending-passkey-title = "";
+                            root.passkey-manager-mode = 1;
+                        }
+                    }
+
+                    manager-delete-submit := OksydButton {
+                        height: 44px;
+                        text: @tr("Delete permanently");
+                        destructive: true;
+                        clicked => {
+                            root.delete-passkey(root.pending-passkey-id);
+                        }
+                    }
+                }
+
+                ModalFocusSentinel {
+                    entered => {
+                        manager-delete-cancel.focus();
+                    }
+                }
+            }
+
+            if root.passkey-manager-mode == 4: VerticalLayout {
+                init => {
+                    manager-delete-confirmation.focus();
+                }
+                spacing: 10px;
+
+                ModalFocusSentinel {
+                    entered => {
+                        if root.passkey-vault-delete-confirmation == @tr("DELETE VAULT") {
+                            manager-delete-vault-submit.focus();
+                        } else {
+                            manager-delete-vault-cancel.focus();
+                        }
+                    }
+                }
+
+                Text {
+                    text: @tr("This permanently deletes every local passkey. You may lose access to the associated websites, and oksyd can't recover the data.");
+                    color: OksydTheme.error;
+                    font-size: 12px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: @tr("Enter “DELETE VAULT” to confirm");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+
+                manager-delete-confirmation := OksydTextField {
+                    text <=> root.passkey-vault-delete-confirmation;
+                    enabled: !root.passkey-manager-busy;
+                    placeholder-text: @tr("DELETE VAULT");
+                    accessible-name: @tr("Vault deletion confirmation text");
+                }
+
+                Text {
+                    height: root.passkey-manager-error == "" ? 0px : 30px;
+                    visible: root.passkey-manager-error != "";
+                    text: root.passkey-manager-error;
+                    color: OksydTheme.error;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 8px;
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    manager-delete-vault-cancel := OksydButton {
+                        height: 44px;
+                        text: @tr("Cancel");
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.passkey-vault-delete-confirmation = "";
+                            root.passkey-manager-mode = 1;
+                        }
+                    }
+
+                    manager-delete-vault-submit := OksydButton {
+                        height: 44px;
+                        text: root.passkey-manager-busy ? @tr("Deleting…") : @tr("Delete all");
+                        destructive: true;
+                        enabled: !root.passkey-manager-busy
+                            && root.passkey-vault-delete-confirmation == @tr("DELETE VAULT");
+                        clicked => {
+                            root.delete-passkey-vault();
+                        }
+                    }
+                }
+
+                ModalFocusSentinel {
+                    entered => {
+                        manager-delete-confirmation.focus();
+                    }
+                }
+            }
+
+            if root.passkey-manager-mode == 5: VerticalLayout {
+                init => {
+                    backup-password.focus();
+                }
+                spacing: 10px;
+
+                ModalFocusSentinel {
+                    entered => {
+                        if root.passkey-manager-password != "" {
+                            manager-backup-review.focus();
+                        } else {
+                            manager-backup-cancel.focus();
+                        }
+                    }
+                }
+
+                Text {
+                    text: @tr("Backup password");
+                    color: OksydTheme.on-surface;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+
+                HorizontalLayout {
+                    height: 48px;
+                    spacing: 8px;
+
+                    backup-password := OksydTextField {
+                        horizontal-stretch: 1;
+                        text <=> root.passkey-manager-password;
+                        enabled: !root.passkey-manager-busy;
+                        input-type: root.passkey-manager-password-visible ? InputType.text : InputType.password;
+                        placeholder-text: @tr("Enter the backup password");
+                        accessible-name: @tr("Encrypted passkey backup password");
+                        accepted(text) => {
+                            if text != "" {
+                                root.preview-passkey-backup(text);
+                            }
+                        }
+                    }
+
+                    OksydButton {
+                        text: root.passkey-manager-password-visible ? @tr("Hide") : @tr("Show");
+                        textual: true;
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.passkey-manager-password-visible = !root.passkey-manager-password-visible;
+                            backup-password.focus();
+                        }
+                    }
+                }
+
+                Text {
+                    height: 34px;
+                    text: root.passkey-manager-busy ? @tr("Opening encrypted backup…")
+                        : root.passkey-manager-error;
+                    color: root.passkey-manager-error == ""
+                        ? OksydTheme.on-surface-variant
+                        : OksydTheme.error;
+                    font-size: 11px;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 8px;
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    manager-backup-cancel := OksydButton {
+                        text: @tr("Cancel");
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.cancel-passkey-backup();
+                            root.passkey-manager-password = "";
+                            root.passkey-manager-error = "";
+                            root.passkey-manager-mode = 1;
+                        }
+                    }
+
+                    manager-backup-review := OksydButton {
+                        text: @tr("Review");
+                        primary: true;
+                        enabled: !root.passkey-manager-busy && root.passkey-manager-password != "";
+                        clicked => {
+                            root.preview-passkey-backup(root.passkey-manager-password);
+                        }
+                    }
+                }
+
+                ModalFocusSentinel {
+                    entered => {
+                        backup-password.focus();
+                    }
+                }
+            }
+
+            if root.passkey-manager-mode == 6: VerticalLayout {
+                init => {
+                    manager-replace-cancel.focus();
+                }
+                spacing: 10px;
+
+                ModalFocusSentinel {
+                    entered => {
+                        manager-replace-submit.focus();
+                    }
+                }
+
+                Rectangle {
+                    height: 64px;
+                    vertical-stretch: 0;
+                    border-radius: 12px;
+                    background: OksydTheme.primary-container;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        padding-top: 12px;
+                        padding-bottom: 12px;
+                        spacing: 20px;
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: root.passkey-backup-preview-total;
+                                color: OksydTheme.on-primary-container;
+                                font-size: 18px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: @tr("Passkeys");
+                                color: OksydTheme.on-primary-container;
+                                font-size: 10px;
+                            }
+                        }
+
+                        VerticalLayout {
+                            spacing: 2px;
+                            Text {
+                                text: root.passkey-backup-preview-sites;
+                                color: OksydTheme.on-primary-container;
+                                font-size: 18px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: @tr("Sites");
+                                color: OksydTheme.on-primary-container;
+                                font-size: 10px;
+                            }
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                }
+
+                Text {
+                    text: @tr("Importing replaces the current vault. Export it first if you may need to restore it.");
+                    color: OksydTheme.error;
+                    font-size: 11px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 10px;
+                    background: OksydTheme.surface-container;
+                    clip: true;
+
+                    ScrollView {
+                        width: parent.width;
+                        height: parent.height;
+
+                        VerticalLayout {
+                            width: parent.width;
+                            padding: 10px;
+
+                            Text {
+                                width: parent.width;
+                                text: root.passkey-backup-preview;
+                                color: OksydTheme.on-surface-variant;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 44px;
+                    spacing: 8px;
+
+                    Rectangle { horizontal-stretch: 1; }
+
+                    manager-replace-cancel := OksydButton {
+                        text: @tr("Cancel");
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.cancel-passkey-backup();
+                            root.passkey-manager-mode = 1;
+                        }
+                    }
+
+                    manager-replace-submit := OksydButton {
+                        text: root.passkey-manager-busy ? @tr("Importing…") : @tr("Replace vault");
+                        destructive: true;
+                        enabled: !root.passkey-manager-busy;
+                        clicked => {
+                            root.import-passkey-backup();
+                        }
+                    }
+                }
+
+                ModalFocusSentinel {
+                    entered => {
+                        manager-replace-cancel.focus();
+                    }
+                }
+            }
+        }
+
+    }
+}

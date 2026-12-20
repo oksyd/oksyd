@@ -1,0 +1,695 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { Updates, UpdateStatus } from "../updates.slint";
+import { BrandMark, BrandWordmark, KeyHint, LanguageOption, MenuButton, OksydButton, OksydSwitch, OksydTextField } from "../components/core.slint";
+
+component SectionLabel inherits Text {
+    height: 44px;
+    color: OksydTheme.on-surface;
+    font-size: 14px;
+    font-weight: 650;
+    vertical-alignment: center;
+}
+
+component ClearAction inherits HorizontalLayout {
+    in property <string> text;
+    in property <int> id;
+    in-out property <int> confirm;
+    in property <bool> enabled;
+    callback confirmed();
+    spacing: 6px;
+    if root.confirm == root.id: OksydButton {
+        text: @tr("Cancel");
+        enabled: root.enabled;
+        clicked => { root.confirm = 0; }
+    }
+    OksydButton {
+        text: root.confirm == root.id ? @tr("Confirm") : root.text;
+        destructive: root.confirm == root.id;
+        enabled: root.enabled;
+        clicked => {
+            if root.confirm == root.id {
+                root.confirm = 0;
+                root.confirmed();
+            } else { root.confirm = root.id; }
+        }
+    }
+}
+
+component SettingsRow inherits Rectangle {
+    in property <string> label;
+    in property <string> detail;
+    in property <bool> error;
+    in property <bool> last;
+    in property <bool> compact;
+    height: root.compact ? (self.detail == "" ? 42px : 58px) : (self.detail == "" ? 54px : 66px);
+    HorizontalLayout {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.label;
+                font-size: 14px;
+                color: OksydTheme.on-surface;
+                overflow: elide;
+            }
+            if root.detail != "": Text {
+                text: root.detail;
+                font-size: 12px;
+                color: root.error ? OksydTheme.error : OksydTheme.muted;
+                wrap: word-wrap;
+                overflow: elide;
+            }
+        }
+        @children
+    }
+    if !root.last: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: OksydTheme.divider;
+    }
+}
+
+export enum ShortcutTarget { launcher, clipboard }
+
+component ShortcutRow inherits SettingsRow {
+    in property <string> automation-id;
+    in property <string> shortcut;
+    in property <bool> recording;
+    in property <bool> enabled;
+    callback record();
+    KeyHint { text: root.recording ? @tr("Press shortcut") : root.shortcut; }
+    OksydButton {
+        compact: true;
+        textual: true;
+        enabled: root.enabled;
+        accessible-id: root.automation-id;
+        accessible-name: root.recording ? @tr("Cancel") : @tr("Change shortcut for {}", root.label);
+        icon: root.recording ? @image-url("../../assets/icons/close.svg") : @image-url("../../assets/icons/edit.svg");
+        clicked => { root.record(); }
+    }
+}
+
+component OptionStrip inherits Rectangle {
+    in property <string> group-id;
+    in property <[string]> options;
+    in property <int> selected;
+    in property <bool> enabled;
+    callback chosen(int);
+    height: OksydTheme.control-height;
+    border-radius: OksydTheme.corner + 1px;
+    background: OksydTheme.surface-container-high;
+
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for option[index] in root.options: LanguageOption {
+            accessible-id: root.group-id + "-" + index;
+            compact: true;
+            height: 28px;
+            horizontal-stretch: 1;
+            border-width: 0px;
+            border-radius: OksydTheme.corner - 1px;
+            text: option;
+            selected: root.selected == index;
+            enabled: root.enabled;
+            background: self.selected ? OksydTheme.surface : transparent;
+            chosen => { root.chosen(index); }
+        }
+    }
+}
+
+export component SettingsView inherits Rectangle {
+    in property <string> hotkey-status;
+    in property <bool> hotkey-error;
+    in-out property <bool> autostart-enabled;
+    in property <string> tray-status;
+    in property <bool> tray-connected;
+    in property <bool> tray-error;
+    in property <bool> firefox-integration-ready;
+    in property <string> firefox-integration-status;
+    in property <bool> passkey-vault-created;
+    in property <int> language-preference;
+    in property <int> theme-preference;
+    in property <string> hotkey-display;
+    in-out property <string> shell-executable;
+    in property <string> shell-saved-executable;
+    in property <int> shell-timeout-seconds;
+    in-out property <bool> usage-ranking;
+    in property <int> clipboard-clear-preference;
+    in-out property <bool> clipboard-history-enabled;
+    in property <string> clipboard-shortcut;
+    in property <bool> clipboard-shortcut-error;
+    in-out property <bool> file-search-enabled;
+    in property <int> file-search-root-count;
+    in property <int> application-count;
+    in property <bool> indexing;
+    in property <bool> busy;
+    in property <string> app-version;
+    callback set-autostart(bool);
+    callback set-language(int);
+    callback set-theme(int);
+    callback set-hotkey(ShortcutTarget, string, bool, bool, bool, bool);
+    in-out property <bool> recording-shortcut: false;
+    callback save-shell-executable(string);
+    callback set-shell-timeout(int);
+    callback set-clipboard-clear(int);
+    callback set-clipboard-history(bool);
+    callback clear-clipboard-history();
+    callback set-file-search(bool);
+    callback choose-file-search-roots();
+    callback clear-file-search-roots();
+    callback set-usage-ranking(bool);
+    callback clear-usage();
+    callback reindex();
+    callback copy-diagnostics();
+    callback open-diagnostics();
+    callback clear-diagnostics();
+    callback export-configuration();
+    callback import-configuration();
+    callback configure-firefox();
+    callback manage-vault();
+    private property <bool> shell-path-dirty:
+        root.shell-executable != root.shell-saved-executable;
+    in-out property <int> section;
+    private property <[string]> labels: [
+        @tr("General"), @tr("Search"), @tr("Clipboard"), @tr("Commands"),
+        @tr("Browser"), @tr("Data"), @tr("About")
+    ];
+    private property <bool> compact: root.height < 612px;
+    private property <int> confirm-clear: 0;
+    private property <ShortcutTarget> recording-target;
+
+    function record(target: ShortcutTarget) {
+        root.recording-shortcut = !root.recording-shortcut || root.recording-target != target;
+        root.recording-target = target;
+        if root.recording-shortcut { shortcut-recorder.focus(); }
+    }
+
+    shortcut-recorder := FocusScope {
+        width: 0px;
+        height: 0px;
+        enabled: root.recording-shortcut;
+        focus-lost => { root.recording-shortcut = false; }
+        key-pressed(event) => {
+            if !root.recording-shortcut { return reject; }
+            if event.text == Key.Control || event.text == Key.ControlR
+                || event.text == Key.Alt || event.text == Key.AltGr
+                || event.text == Key.Shift || event.text == Key.ShiftR
+                || event.text == Key.Meta || event.text == Key.MetaR
+                || event.text == Key.CapsLock { return accept; }
+            root.recording-shortcut = false;
+            if event.text != Key.Escape {
+                root.set-hotkey(root.recording-target, event.text, event.modifiers.control,
+                    event.modifiers.alt, event.modifiers.shift, event.modifiers.meta);
+            }
+            return accept;
+        }
+    }
+
+    changed section => {
+        root.recording-shortcut = false;
+        root.confirm-clear = 0;
+        settings-scroll.content-y = 0px;
+    }
+
+    VerticalLayout {
+        x: 0px;
+        Rectangle { height: 1px; background: OksydTheme.divider; }
+        Rectangle {
+            height: 52px;
+            Rectangle {
+                x: 28px;
+                width: parent.width - 56px;
+                y: parent.height - 1px;
+                height: 1px;
+                background: OksydTheme.divider;
+            }
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 16px;
+                alignment: center;
+                spacing: 4px;
+                cross-axis-alignment: center;
+                for label[index] in root.labels: OksydButton {
+                    text: label;
+                    accessible-id: "settings-section-" + index;
+                    textual: true;
+                    accented: root.section == index;
+                    enabled: !root.busy;
+                    min-width: tab-text.preferred-width + 20px;
+                    clicked => { root.section = index; }
+                    tab-text := Text {
+                        text: label;
+                        font-size: 13px;
+                        visible: false;
+                    }
+                    if root.section == index: Rectangle {
+                        x: 10px;
+                        y: parent.height + 7px;
+                        width: parent.width - 20px;
+                        height: 2px;
+                        background: OksydTheme.primary;
+                    }
+                }
+            }
+        }
+        settings-scroll := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: settings-content.preferred-height;
+
+            settings-content := VerticalLayout {
+                x: (parent.width - self.width) / 2;
+                y: 0;
+                width: min(840px, parent.width);
+                height: self.preferred-height;
+                padding-left: 28px;
+                padding-right: 28px;
+                padding-top: root.compact ? 8px : 16px;
+                padding-bottom: root.compact ? 8px : 20px;
+
+                if root.section == 0: VerticalLayout {
+                    SectionLabel { height: root.compact ? 32px : 44px; text: @tr("Appearance & language"); }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Appearance");
+                        OptionStrip {
+                            width: 252px;
+                            group-id: "theme";
+                            options: [@tr("System"), @tr("Light"), @tr("Dark")];
+                            selected: root.theme-preference;
+                            enabled: !root.busy;
+                            chosen(index) => { root.set-theme(index); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Language");
+                        last: true;
+                        MenuButton {
+                            entries: [@tr("System"), @tr("English"), @tr("Simplified Chinese"), @tr("German")];
+                            accessible-id: "settings-language";
+                            current: root.language-preference;
+                            min-width: 180px;
+                            menu-width: 210px;
+                            text: self.entries[self.current];
+                            enabled: !root.busy;
+                            chosen(index) => { root.set-language(index); }
+                            Image {
+                                x: parent.width - 26px;
+                                width: 14px;
+                                height: 14px;
+                                source: @image-url("../../assets/icons/chevron.svg");
+                                colorize: OksydTheme.muted;
+                            }
+                        }
+                    }
+
+                    Rectangle { height: root.compact ? 8px : 18px; }
+                    SectionLabel { height: root.compact ? 32px : 44px; text: @tr("Startup & window"); }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Launch at login");
+                        OksydSwitch {
+                            accessible-name: @tr("Launch at login");
+                            checked <=> root.autostart-enabled;
+                            enabled: !root.busy;
+                            toggled => { root.set-autostart(self.checked); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("System tray");
+                        last: true;
+                        Rectangle {
+                            width: 7px;
+                            height: 7px;
+                            border-radius: 4px;
+                            background: root.tray-error ? OksydTheme.error : root.tray-connected ? OksydTheme.success : OksydTheme.muted;
+                        }
+                        Text {
+                            color: root.tray-error ? OksydTheme.error : OksydTheme.on-surface-variant;
+                            font-size: 13px;
+                            max-width: 360px;
+                            wrap: word-wrap;
+                            text: root.tray-status;
+                        }
+                    }
+
+                    Rectangle { height: root.compact ? 8px : 18px; }
+                    SectionLabel { height: root.compact ? 32px : 44px; text: @tr("Global shortcuts"); }
+                    ShortcutRow {
+                        compact: root.compact;
+                        label: @tr("Quick launcher");
+                        shortcut: root.hotkey-display;
+                        detail: root.hotkey-error ? root.hotkey-status : "";
+                        error: root.hotkey-error;
+                        automation-id: "settings-hotkey";
+                        enabled: !root.busy;
+                        recording: root.recording-shortcut && root.recording-target == ShortcutTarget.launcher;
+                        record => { root.record(ShortcutTarget.launcher); }
+                    }
+                    ShortcutRow {
+                        compact: root.compact;
+                        label: @tr("Clipboard history");
+                        shortcut: root.clipboard-shortcut;
+                        detail: root.clipboard-shortcut-error ? @tr("Global shortcut unavailable") : "";
+                        error: root.clipboard-shortcut-error;
+                        automation-id: "settings-clipboard-hotkey";
+                        enabled: !root.busy;
+                        recording: root.recording-shortcut && root.recording-target == ShortcutTarget.clipboard;
+                        record => { root.record(ShortcutTarget.clipboard); }
+                        last: true;
+                    }
+                }
+
+                if root.section == 1: VerticalLayout {
+                    SectionLabel { text: @tr("Search & history"); }
+                    SettingsRow {
+                        label: @tr("Application index");
+                        detail: root.indexing ? @tr("Refreshing applications…")
+                            : @tr("{n} indexed application" | "{n} indexed applications" % root.application-count);
+                        OksydButton {
+                            accessible-id: "settings-refresh";
+                            text: @tr("Rebuild index");
+                            icon: @image-url("../../assets/icons/refresh.svg");
+                            show-icon-and-text: true;
+                            enabled: !root.busy && !root.indexing;
+                            clicked => { root.reindex(); }
+                        }
+                    }
+                    SettingsRow {
+                        label: @tr("File search");
+                        detail: root.file-search-root-count == 0 ? @tr("No folders")
+                            : @tr("{n} folder" | "{n} folders" % root.file-search-root-count);
+                        OksydButton {
+                            text: @tr("Choose");
+                            enabled: !root.busy;
+                            clicked => { root.choose-file-search-roots(); }
+                        }
+                        OksydButton {
+                            text: @tr("Clear");
+                            enabled: !root.busy && root.file-search-root-count > 0;
+                            clicked => { root.clear-file-search-roots(); }
+                        }
+                        OksydSwitch {
+                            enabled: !root.busy;
+                            accessible-name: @tr("File search");
+                            checked <=> root.file-search-enabled;
+                            toggled => { root.set-file-search(self.checked); }
+                        }
+                    }
+                    SettingsRow {
+                        label: @tr("Personalized ranking");
+                        last: true;
+                        ClearAction {
+                            text: @tr("Clear history");
+                            id: 1;
+                            confirm <=> root.confirm-clear;
+                            enabled: !root.busy;
+                            confirmed => { root.clear-usage(); }
+                        }
+                        OksydSwitch {
+                            accessible-name: @tr("Personalized ranking");
+                            enabled: !root.busy;
+                            checked <=> root.usage-ranking;
+                            toggled => { root.set-usage-ranking(self.checked); }
+                        }
+                    }
+                }
+
+                if root.section == 2: VerticalLayout {
+                    SectionLabel { text: @tr("History"); }
+                    SettingsRow {
+                        label: @tr("Clipboard history");
+                        detail: @tr("Text and images stay in memory until you quit.");
+                        OksydSwitch {
+                            enabled: !root.busy;
+                            accessible-name: @tr("Clipboard history");
+                            checked <=> root.clipboard-history-enabled;
+                            toggled => { root.set-clipboard-history(self.checked); }
+                        }
+                    }
+                    SettingsRow {
+                        label: @tr("Clear all history");
+                        detail: @tr("Includes pinned items");
+                        last: true;
+                        ClearAction {
+                            text: @tr("Clear");
+                            id: 2;
+                            confirm <=> root.confirm-clear;
+                            enabled: !root.busy && root.clipboard-history-enabled;
+                            confirmed => { root.clear-clipboard-history(); }
+                        }
+                    }
+                    Rectangle { height: 18px; }
+                    SectionLabel { text: @tr("Verification codes"); }
+                    SettingsRow {
+                        label: @tr("Clear copied codes after");
+                        last: true;
+                        OptionStrip {
+                            group-id: "clipboard-clear";
+                            width: 302px;
+                            options: [@tr("15 sec"), @tr("30 sec"), @tr("60 sec"), @tr("Never")];
+                            selected: root.clipboard-clear-preference;
+                            enabled: !root.busy;
+                            chosen(index) => { root.set-clipboard-clear(index); }
+                        }
+                    }
+                }
+
+                if root.section == 3: VerticalLayout {
+                    SectionLabel { text: @tr("Command shell"); }
+                    HorizontalLayout {
+                        height: 54px;
+                        spacing: 12px;
+                        cross-axis-alignment: center;
+                        OksydTextField {
+                            automation-id: "settings-shell-path";
+                            horizontal-stretch: 1;
+                            enabled: !root.busy;
+                            text <=> root.shell-executable;
+                            placeholder-text: @tr("Use the login shell");
+                            accessible-name: @tr("Shell executable");
+                            accepted(text) => {
+                                if root.shell-path-dirty { root.save-shell-executable(text); }
+                            }
+                        }
+                        if root.shell-path-dirty: OksydButton {
+                            text: @tr("Cancel");
+                            enabled: !root.busy;
+                            clicked => { root.shell-executable = root.shell-saved-executable; }
+                        }
+                        OksydButton {
+                            accessible-id: "shell-save";
+                            text: @tr("Save");
+                            primary: root.shell-path-dirty;
+                            enabled: !root.busy && root.shell-path-dirty;
+                            clicked => { root.save-shell-executable(root.shell-executable); }
+                        }
+                    }
+                    Rectangle { height: 1px; background: OksydTheme.divider; }
+                    SettingsRow {
+                        label: @tr("Timeout");
+                        last: true;
+                        OptionStrip {
+                            group-id: "shell-timeout";
+                            width: 242px;
+                            options: [@tr("15 sec"), @tr("30 sec"), @tr("60 sec")];
+                            selected: root.shell-timeout-seconds == 15 ? 0 : root.shell-timeout-seconds == 30 ? 1 : 2;
+                            enabled: !root.busy;
+                            chosen(index) => { root.set-shell-timeout(index == 0 ? 15 : index == 1 ? 30 : 60); }
+                        }
+                    }
+                }
+
+                if root.section == 4: VerticalLayout {
+                    SectionLabel { text: @tr("Browser integration"); }
+                    SettingsRow {
+                        label: @tr("Firefox passkeys");
+                        detail: root.firefox-integration-status;
+                        error: !root.firefox-integration-ready;
+                        OksydButton {
+                            text: root.firefox-integration-ready ? @tr("Reconfigure") : @tr("Configure");
+                            primary: !root.firefox-integration-ready;
+                            enabled: !root.busy;
+                            clicked => { root.configure-firefox(); }
+                        }
+                    }
+                    SettingsRow {
+                        label: @tr("Passkey vault");
+                        last: true;
+                        OksydButton {
+                            text: root.passkey-vault-created ? @tr("Manage vault") : @tr("Create vault");
+                            enabled: !root.busy;
+                            clicked => { root.manage-vault(); }
+                        }
+                    }
+                }
+
+                if root.section == 5: VerticalLayout {
+                    SectionLabel { text: @tr("Configuration"); }
+                    SettingsRow {
+                        label: @tr("Configuration backup");
+                        last: true;
+                        OksydButton {
+                            text: @tr("Import");
+                            enabled: !root.busy;
+                            clicked => { root.import-configuration(); }
+                        }
+                        OksydButton {
+                            text: @tr("Export");
+                            enabled: !root.busy;
+                            clicked => { root.export-configuration(); }
+                        }
+                    }
+                    Rectangle { height: 18px; }
+                    SectionLabel { text: @tr("Diagnostics"); }
+                    SettingsRow {
+                        label: @tr("Application logs");
+                        OksydButton {
+                            text: @tr("Copy summary");
+                            enabled: !root.busy;
+                            clicked => { root.copy-diagnostics(); }
+                        }
+                        OksydButton {
+                            text: @tr("Open logs");
+                            enabled: !root.busy;
+                            clicked => { root.open-diagnostics(); }
+                        }
+                    }
+                    SettingsRow {
+                        label: @tr("Clear logs");
+                        last: true;
+                        ClearAction {
+                            text: @tr("Clear");
+                            id: 3;
+                            confirm <=> root.confirm-clear;
+                            enabled: !root.busy;
+                            confirmed => { root.clear-diagnostics(); }
+                        }
+                    }
+                }
+
+                if root.section == 6: VerticalLayout {
+                    HorizontalLayout {
+                        height: 112px;
+                        spacing: 16px;
+                        alignment: start;
+                        cross-axis-alignment: center;
+                        BrandMark { size: 56px; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 4px;
+                            BrandWordmark { size: 28px; }
+                            Text {
+                                text: @tr("Version {}", root.app-version);
+                                color: OksydTheme.muted;
+                                font-size: 13px;
+                            }
+                            Text {
+                                text: "Apache-2.0";
+                                color: OksydTheme.muted;
+                                font-size: 12px;
+                            }
+                        }
+                    }
+                    Rectangle { height: 1px; background: OksydTheme.divider; }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: Updates.available ? @tr("Version {} available", Updates.version) : @tr("Software updates");
+                        error: Updates.status == UpdateStatus.failed || Updates.status == UpdateStatus.download-failed
+                            || Updates.status == UpdateStatus.open-failed;
+                        detail: Updates.status == UpdateStatus.checking ? @tr("Checking…")
+                            : Updates.status == UpdateStatus.current ? @tr("You're up to date")
+                            : Updates.status == UpdateStatus.unpublished ? @tr("No public release found")
+                            : Updates.status == UpdateStatus.failed ? @tr("Couldn't check for updates")
+                            : Updates.status == UpdateStatus.downloading ? @tr("Downloading… {}%", Updates.progress)
+                            : Updates.status == UpdateStatus.download-failed ? @tr("Download or verification failed")
+                            : Updates.status == UpdateStatus.opening ? @tr("Opening…")
+                            : Updates.status == UpdateStatus.open-failed ? @tr("Couldn't open the update")
+                            : Updates.status == UpdateStatus.opened ? @tr("Restart oksyd after installation")
+                            : "";
+                        if !Updates.busy && Updates.available: OksydButton {
+                            accessible-id: "updates-release";
+                            text: @tr("View release");
+                            enabled: !root.busy;
+                            primary: !Updates.can-install;
+                            clicked => { Updates.view-release(); }
+                        }
+                        if Updates.status == UpdateStatus.downloading: OksydButton {
+                            accessible-id: "updates-cancel";
+                            text: @tr("Cancel");
+                            clicked => { Updates.cancel(); }
+                        }
+                        if !Updates.busy && Updates.can-install: OksydButton {
+                            accessible-id: "updates-download";
+                            text: @tr("Download update");
+                            primary: true;
+                            enabled: !root.busy && !Updates.proxy-dirty;
+                            clicked => { Updates.download(); }
+                        }
+                        if Updates.status != UpdateStatus.downloading: OksydButton {
+                            accessible-id: "updates-check";
+                            accessible-name: @tr("Check for updates");
+                            text: Updates.available ? "" : @tr("Check for updates");
+                            icon: Updates.available ? @image-url("../../assets/icons/refresh.svg") : @image-url("");
+                            compact: Updates.available;
+                            enabled: !root.busy && !Updates.busy && !Updates.proxy-dirty;
+                            clicked => { Updates.check(); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Check for updates automatically");
+                        OksydSwitch {
+                            accessible-name: @tr("Check for updates automatically");
+                            checked <=> Updates.automatic;
+                            enabled: !root.busy && !Updates.proxy-dirty;
+                            toggled => { Updates.set-automatic(self.checked); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("HTTP proxy for updates");
+                        last: true;
+                        detail: Updates.proxy-invalid ? @tr("Use host:port without credentials") : "";
+                        error: Updates.proxy-invalid;
+                        OksydTextField {
+                            automation-id: "updates-proxy";
+                            accessible-name: @tr("HTTP proxy for updates");
+                            width: 240px;
+                            text <=> Updates.proxy-draft;
+                            placeholder-text: @tr("Use environment settings");
+                            clearable: true;
+                            search: false;
+                            clear-label: @tr("Clear proxy");
+                            enabled: !root.busy && !Updates.busy;
+                            edited(_) => { Updates.proxy-invalid = false; }
+                            accepted(value) => {
+                                if Updates.proxy-dirty { Updates.save-proxy(value); }
+                            }
+                        }
+                        if Updates.proxy-dirty: OksydButton {
+                            accessible-id: "updates-proxy-cancel";
+                            text: @tr("Cancel");
+                            enabled: !root.busy;
+                            clicked => { Updates.reset-proxy(); }
+                        }
+                        OksydButton {
+                            accessible-id: "updates-proxy-save";
+                            text: @tr("Save");
+                            primary: Updates.proxy-dirty;
+                            enabled: !root.busy && !Updates.busy && Updates.proxy-dirty;
+                            clicked => { Updates.save-proxy(Updates.proxy-draft); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,2512 @@
+import { OksydTheme } from "../theme.slint";
+import { AnnotationDraftPreview, AnnotationSelection } from "../models.slint";
+import { BrandMark, OksydButton, OksydTextField } from "../components/core.slint";
+import { ShortcutPanel, ShortcutContext } from "../dialogs/shortcuts.slint";
+
+import { ResizeHandles, CaptureLoupe, EditorToolButton, EditorToolStrip, StyleColorButton, StyleWeightButton } from "../components/screenshot-tools.slint";
+
+struct EditorBounds {
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+}
+
+export component ScreenshotEditorWindow inherits Window {
+    title: @tr("Screenshot editor");
+    icon: OksydTheme.window-icon;
+    preferred-width: 1280px;
+    preferred-height: 800px;
+    min-width: root.capture-mode ? 472px : 900px;
+    min-height: root.capture-mode ? 320px : 480px;
+    background: #0c0d12;
+    always-on-top: true;
+    no-frame: true;
+
+    // Live captures keep the screen in place. Imported images use the
+    // separate zoomable workspace and its persistent controls.
+    in property <bool> capture-mode: false;
+    in property <bool> window-capture: false;
+    in-out property <image> screenshot-image;
+    in-out property <int> source-width: 1;
+    in-out property <int> source-height: 1;
+    in-out property <float> selection-x: 0;
+    in-out property <float> selection-y: 0;
+    in-out property <float> selection-width: 1;
+    in-out property <float> selection-height: 1;
+    in-out property <bool> busy: false;
+    in-out property <bool> busy-cancelable: false;
+    in-out property <bool> show-busy-overlay: true;
+    in-out property <bool> can-undo: false;
+    in-out property <bool> can-redo: false;
+    in-out property <int> active-tool: 0;
+    in-out property <string> annotation-text;
+    in-out property <int> annotation-color: 0;
+    in-out property <int> annotation-weight: 1;
+    in-out property <float> canvas-zoom: 1;
+    in-out property <length> canvas-pan-x: 0px;
+    in-out property <length> canvas-pan-y: 0px;
+    in-out property <int> selected-annotation-index: -1;
+    in-out property <float> selected-annotation-x: 0;
+    in-out property <float> selected-annotation-y: 0;
+    in-out property <float> selected-annotation-width: 0;
+    in-out property <float> selected-annotation-height: 0;
+    in-out property <bool> selected-annotation-supports-color: false;
+    in-out property <bool> selected-annotation-supports-weight: false;
+    in-out property <bool> selected-annotation-supports-text: false;
+    in-out property <bool> selected-annotation-resizable: false;
+    in-out property <int> selected-annotation-tool: 0;
+    in-out property <string> selected-annotation-text;
+    in-out property <bool> selected-annotation-drag-ready: false;
+    in-out property <bool> selected-annotation-drag-preparing: false;
+    in-out property <bool> selected-annotation-drag-layer-visible: false;
+    in-out property <image> selected-annotation-drag-base;
+    in-out property <image> selected-annotation-drag-layer;
+    in-out property <image> selected-annotation-drag-overlay;
+    in-out property <float> selected-annotation-layer-x: 0;
+    in-out property <float> selected-annotation-layer-y: 0;
+    in-out property <float> selected-annotation-layer-width: 0;
+    in-out property <float> selected-annotation-layer-height: 0;
+    in-out property <bool> status-error: false;
+    in-out property <bool> status-visible: false;
+    in-out property <string> status-text: @tr("Drag to crop, then copy or save");
+    in-out property <bool> show-shortcuts: false;
+
+    private property <float> drag-start-x: 0;
+    private property <float> drag-start-y: 0;
+    private property <bool> dragging: false;
+    private property <bool> copy-on-release: false;
+    private property <bool> selection-visible: true;
+    private property <bool> selection-finalized: true;
+    private property <bool> original-selection-visible: true;
+    private property <bool> original-selection-finalized: true;
+    private property <bool> selection-covers-image:
+        root.selection-visible
+        && root.selection-x <= 0.000001 && root.selection-y <= 0.000001
+        && root.selection-width >= 0.999999 && root.selection-height >= 0.999999;
+    // A draft remains visible after pointer-up until Rust installs the
+    // committed image. This prevents a one-frame disappearance while the
+    // non-destructive document is rendered off the UI thread.
+    private property <bool> annotation-draft-visible: false;
+    private property <float> gesture-current-x: 0;
+    private property <float> gesture-current-y: 0;
+    private property <image> raster-draft-image;
+    private property <float> raster-draft-x: 0;
+    private property <float> raster-draft-y: 0;
+    private property <float> raster-draft-width: 0;
+    private property <float> raster-draft-height: 0;
+    private property <bool> raster-draft-valid: false;
+    private property <bool> effect-draft-dirty: false;
+    private property <bool> brush-draft-dirty: false;
+    // 0 creates a crop; 1 moves it; 2–9 resize an edge or corner.
+    private property <int> crop-drag-mode: 0;
+    private property <float> original-selection-x: 0;
+    private property <float> original-selection-y: 0;
+    private property <float> original-selection-width: 1;
+    private property <float> original-selection-height: 1;
+    private property <int> annotation-drag-mode: 0;
+    private property <bool> annotation-drag-pending: false;
+    private property <bool> annotation-transform-pending: false;
+    private property <float> original-annotation-x: 0;
+    private property <float> original-annotation-y: 0;
+    private property <float> original-annotation-width: 0;
+    private property <float> original-annotation-height: 0;
+    private property <string> original-selected-text;
+    private property <bool> selected-text-dirty:
+        root.selected-annotation-supports-text
+        && root.selected-annotation-text != root.original-selected-text;
+    private property <bool> text-placement-pending: false;
+    private property <float> text-placement-x: 0;
+    private property <float> text-placement-y: 0;
+    private property <float> text-placement-width: 0;
+    private property <float> text-placement-height: 0;
+    private property <bool> space-panning: false;
+    private property <bool> panning: false;
+    private property <length> pan-drag-start-x: 0px;
+    private property <length> pan-drag-start-y: 0px;
+    private property <length> original-pan-x: 0px;
+    private property <length> original-pan-y: 0px;
+    private property <bool> interaction-in-progress:
+        root.dragging || root.panning || root.annotation-draft-visible
+        || root.annotation-drag-pending || root.annotation-transform-pending;
+    private property <bool> text-edit-in-progress:
+        root.text-placement-pending || root.selected-text-dirty;
+    private property <bool> tool-switch-available:
+        !root.busy && !root.interaction-in-progress && !root.text-edit-in-progress;
+    private property <bool> export-available:
+        !root.busy && !root.interaction-in-progress
+        && !root.text-edit-in-progress && root.selection-finalized;
+    private property <bool> history-available:
+        !root.busy && !root.interaction-in-progress
+        && !root.text-edit-in-progress && root.selection-finalized;
+    private property <float> source-aspect: root.source-height > 0
+        ? root.source-width / root.source-height : 1;
+    private property <color> active-annotation-color: root.annotation-color == 1
+        ? #ff5c6c : root.annotation-color == 2 ? #ffda5c : #bec2ff;
+    private property <color> active-highlight-color: root.annotation-color == 1
+        ? #ff5c6c52 : root.annotation-color == 2 ? #ffda5c52 : #bec2ff52;
+    private property <image> displayed-screenshot-image:
+        (root.dragging || root.annotation-transform-pending)
+            && root.active-tool == 8
+            && root.selected-annotation-index >= 0
+            && root.selected-annotation-drag-ready
+        ? root.selected-annotation-drag-base : root.screenshot-image;
+    // Match the raster used by the edit worker, including rounded import sizes.
+    private property <float> preview-pixel-width: max(1, root.screenshot-image.width);
+    private property <float> preview-pixel-height: max(1, root.screenshot-image.height);
+    private property <float> preview-scale: min(1,
+        root.preview-pixel-width / max(1, root.source-width),
+        root.preview-pixel-height / max(1, root.source-height));
+    private property <float> preview-brush-radius:
+        max(
+            1,
+            round(
+                max(
+                    min(root.preview-pixel-width, root.preview-pixel-height) / 420,
+                    2 * root.preview-scale,
+                ),
+            ),
+        )
+        * (root.annotation-weight + 1);
+    private property <float> preview-step-radius:
+        max(
+            1,
+            round(
+                max(
+                    min(root.preview-pixel-width, root.preview-pixel-height) / 48,
+                    14 * root.preview-scale,
+                ),
+            ),
+        );
+    private property <length> preview-stroke-width:
+        max(
+            2px,
+            (root.preview-brush-radius * 2 + 1)
+            * canvas.image-width / root.preview-pixel-width,
+        );
+
+    pure callback sample-loupe(int, int) -> image;
+    callback copy-selection(float, float, float, float);
+    callback save-selection(float, float, float, float);
+    callback apply-tool(int, int, int, string, float, float, float, float);
+    callback begin-brush(int, int, float, float, float, float) -> bool;
+    callback extend-brush(float, float, float, float);
+    callback request-brush-preview();
+    callback commit-brush();
+    callback cancel-brush();
+    callback request-effect-preview(int, float, float, float, float);
+    callback discard-effect-preview();
+    callback select-annotation(float, float, float, float) -> AnnotationSelection;
+    callback prepare-annotation-drag(int);
+    callback commit-selection(float, float, float, float);
+    callback transform-annotation(int, float, float, float, float);
+    callback restyle-annotation(int, int, int);
+    callback edit-annotation-text(int, string);
+    callback delete-annotation(int);
+    callback copy-recognized-text(float, float, float, float);
+    callback scan-qr(float, float, float, float);
+    callback undo();
+    callback redo();
+    callback cancel-busy-operation();
+    callback cancel();
+
+    public function clear-editor-session() {
+        root.clear-annotation-draft();
+        root.screenshot-image = @image-url("");
+        root.source-width = 1;
+        root.source-height = 1;
+        root.selection-x = 0;
+        root.selection-y = 0;
+        root.selection-width = 0;
+        root.selection-height = 0;
+        root.selection-visible = false;
+        root.selection-finalized = false;
+        root.original-selection-x = 0;
+        root.original-selection-y = 0;
+        root.original-selection-width = 0;
+        root.original-selection-height = 0;
+        root.original-selection-visible = false;
+        root.original-selection-finalized = false;
+        root.crop-drag-mode = 0;
+        root.annotation-drag-mode = 0;
+        root.annotation-drag-pending = false;
+        root.annotation-transform-pending = false;
+        root.original-annotation-x = 0;
+        root.original-annotation-y = 0;
+        root.original-annotation-width = 0;
+        root.original-annotation-height = 0;
+        root.drag-start-x = 0;
+        root.drag-start-y = 0;
+        root.gesture-current-x = 0;
+        root.gesture-current-y = 0;
+        root.dragging = false;
+        root.panning = false;
+        root.space-panning = false;
+        root.pan-drag-start-x = 0px;
+        root.pan-drag-start-y = 0px;
+        root.original-pan-x = 0px;
+        root.original-pan-y = 0px;
+        root.text-placement-pending = false;
+        root.text-placement-x = 0;
+        root.text-placement-y = 0;
+        root.text-placement-width = 0;
+        root.text-placement-height = 0;
+        root.annotation-text = "";
+        root.annotation-color = 0;
+        root.annotation-weight = 1;
+        root.active-tool = 0;
+        root.canvas-zoom = 1;
+        root.canvas-pan-x = 0px;
+        root.canvas-pan-y = 0px;
+        root.clear-annotation-selection();
+        root.can-undo = false;
+        root.can-redo = false;
+        root.busy = false;
+        root.busy-cancelable = false;
+        root.show-busy-overlay = true;
+        root.status-error = false;
+        root.status-visible = false;
+        root.status-text = "";
+        root.show-shortcuts = false;
+    }
+
+    public function reset-editor() {
+        root.selection-x = 0;
+        root.selection-y = 0;
+        root.selection-width = 1;
+        root.selection-height = 1;
+        root.selection-visible = true;
+        root.selection-finalized = true;
+        root.dragging = false;
+        root.clear-annotation-draft();
+        root.panning = false;
+        root.space-panning = false;
+        root.text-placement-pending = false;
+        root.text-placement-x = 0;
+        root.text-placement-y = 0;
+        root.text-placement-width = 0;
+        root.text-placement-height = 0;
+        root.active-tool = 0;
+        root.annotation-text = "";
+        root.annotation-color = 0;
+        root.annotation-weight = 1;
+        root.canvas-zoom = 1;
+        root.canvas-pan-x = 0px;
+        root.canvas-pan-y = 0px;
+        root.clear-annotation-selection();
+        root.can-undo = false;
+        root.can-redo = false;
+        root.busy = false;
+        root.busy-cancelable = false;
+        root.show-busy-overlay = true;
+        root.status-error = false;
+        root.status-visible = false;
+        root.status-text = @tr("Drag to crop, then copy or save");
+        root.show-shortcuts = false;
+        editor-focus.focus();
+    }
+
+    public function begin-area-selection() {
+        if root.busy || root.dragging || root.panning {
+            return;
+        }
+        if root.text-placement-pending {
+            if root.annotation-text != "" {
+                root.commit-text-placement();
+                return;
+            }
+            root.cancel-text-placement();
+        }
+        if root.selected-text-dirty {
+            if root.selected-annotation-text != "" {
+                root.commit-selected-text();
+                return;
+            }
+            root.revert-selected-text();
+        }
+        root.clear-annotation-draft();
+        root.clear-annotation-selection();
+        root.selection-x = 0;
+        root.selection-y = 0;
+        root.selection-width = 0;
+        root.selection-height = 0;
+        root.selection-visible = false;
+        root.selection-finalized = false;
+        root.active-tool = 0;
+        root.status-error = false;
+        root.status-visible = !root.capture-mode;
+        root.status-text = @tr("Drag to crop, then copy or save");
+        status-timeout.restart();
+        editor-focus.focus();
+    }
+
+    public function restore-text-placement(
+        text: string,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+    ) {
+        root.annotation-text = text;
+        root.text-placement-x = x;
+        root.text-placement-y = y;
+        root.text-placement-width = width;
+        root.text-placement-height = height;
+        root.text-placement-pending = true;
+        if root.capture-mode {
+            inline-text-input.focus();
+        } else {
+            text-placement-input.focus();
+        }
+    }
+
+    public function reset-selection() {
+        root.selection-x = 0;
+        root.selection-y = 0;
+        root.selection-width = 1;
+        root.selection-height = 1;
+        root.selection-visible = true;
+        root.selection-finalized = true;
+    }
+
+    function select-whole-image() {
+        if !root.selection-finalized
+                || root.selection-x != 0 || root.selection-y != 0
+                || root.selection-width != 1 || root.selection-height != 1 {
+            root.reset-selection();
+            root.commit-selection(0, 0, 1, 1);
+        }
+    }
+
+    public function present-status(text: string, error: bool) {
+        root.status-text = text;
+        root.status-visible = text != "";
+        root.status-error = root.status-visible && error;
+        if root.status-visible && !root.busy && !root.status-error {
+            status-timeout.restart();
+        }
+    }
+
+    public function dismiss-status() {
+        root.status-visible = false;
+        root.status-error = false;
+        root.status-text = "";
+    }
+
+    public function finish-busy-cancellation() {
+        root.busy = false;
+        root.busy-cancelable = false;
+        root.show-busy-overlay = true;
+        root.status-error = false;
+        root.status-visible = false;
+        editor-focus.focus();
+    }
+
+    function step-back() {
+        if root.busy {
+            if root.busy-cancelable {
+                root.cancel-busy-operation();
+            }
+            return;
+        }
+        if root.status-visible && root.status-error {
+            root.dismiss-status();
+            return;
+        }
+        if root.dragging || root.panning {
+            root.cancel-current-gesture();
+            return;
+        }
+        if root.text-placement-pending {
+            root.cancel-text-placement();
+            editor-focus.focus();
+            return;
+        }
+        if root.selected-text-dirty {
+            root.revert-selected-text();
+            return;
+        }
+        if root.selected-annotation-index >= 0 {
+            root.clear-annotation-selection();
+            return;
+        }
+        if root.active-tool != 0 && (root.capture-mode || root.active-tool != 8) {
+            root.select-tool(root.capture-mode ? 0 : 8);
+            return;
+        }
+        if root.active-tool == 0 && root.selection-finalized
+                && (!root.capture-mode || !root.selection-covers-image) {
+            root.begin-area-selection();
+            return;
+        }
+        root.cancel();
+    }
+
+    function copy-current-selection() {
+        if root.export-available {
+            root.copy-selection(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+        }
+    }
+
+    function select-tool(tool: int) {
+        if root.busy || root.interaction-in-progress {
+            return;
+        }
+        if root.text-placement-pending {
+            if root.annotation-text == "" {
+                root.cancel-text-placement();
+            } else {
+                root.commit-text-placement();
+                return;
+            }
+        }
+        if root.selected-text-dirty {
+            if root.selected-annotation-text == "" {
+                root.selected-annotation-text = root.original-selected-text;
+            } else {
+                root.commit-selected-text();
+                return;
+            }
+        }
+        if tool != 0 && !root.selection-finalized {
+            return;
+        }
+        if tool == 0 && root.active-tool == 0 && root.selection-finalized {
+            root.begin-area-selection();
+            return;
+        }
+        root.clear-annotation-draft();
+        root.active-tool = root.capture-mode && root.active-tool == tool ? 0 : tool;
+        if root.active-tool != 8 {
+            root.clear-annotation-selection();
+        }
+        root.status-error = false;
+        root.status-visible = false;
+        root.status-text = tool == 0 ? @tr("Drag to crop, then copy or save")
+            : tool == 8 ? @tr("Select an annotation to edit")
+            : tool == 6 ? @tr("Click to place a numbered step")
+            : tool == 7 ? @tr("Drag a box for text")
+            : @tr("Drag to apply the selected tool");
+        editor-focus.focus();
+    }
+
+    public function clear-annotation-selection() {
+        root.selected-annotation-index = -1;
+        root.selected-annotation-x = 0;
+        root.selected-annotation-y = 0;
+        root.selected-annotation-width = 0;
+        root.selected-annotation-height = 0;
+        root.selected-annotation-supports-color = false;
+        root.selected-annotation-supports-weight = false;
+        root.selected-annotation-supports-text = false;
+        root.selected-annotation-resizable = false;
+        root.selected-annotation-tool = 0;
+        root.selected-annotation-text = "";
+        root.original-selected-text = "";
+        root.selected-annotation-drag-ready = false;
+        root.selected-annotation-drag-preparing = false;
+        root.selected-annotation-drag-layer-visible = false;
+        root.annotation-drag-mode = 0;
+        root.annotation-drag-pending = false;
+        root.annotation-transform-pending = false;
+        root.original-annotation-x = 0;
+        root.original-annotation-y = 0;
+        root.original-annotation-width = 0;
+        root.original-annotation-height = 0;
+        root.selected-annotation-drag-base = @image-url("");
+        root.selected-annotation-drag-layer = @image-url("");
+        root.selected-annotation-drag-overlay = @image-url("");
+        root.selected-annotation-layer-x = 0;
+        root.selected-annotation-layer-y = 0;
+        root.selected-annotation-layer-width = 0;
+        root.selected-annotation-layer-height = 0;
+    }
+
+    public function finish-annotation-commit(
+        selection: AnnotationSelection,
+        select-created: bool,
+    ) {
+        root.clear-annotation-draft();
+        root.dragging = false;
+        root.annotation-transform-pending = false;
+        if select-created && !root.capture-mode {
+            root.active-tool = 8;
+            root.apply-annotation-selection(selection);
+        }
+    }
+
+    public function apply-effect-draft(preview: AnnotationDraftPreview) {
+        if !root.annotation-draft-visible
+                || (root.active-tool != 4 && root.active-tool != 5)
+                || !preview.valid {
+            return;
+        }
+        root.raster-draft-image = preview.image;
+        root.raster-draft-x = preview.x;
+        root.raster-draft-y = preview.y;
+        root.raster-draft-width = preview.width;
+        root.raster-draft-height = preview.height;
+        root.raster-draft-valid = true;
+    }
+
+    public function apply-brush-draft(preview: AnnotationDraftPreview) {
+        if !root.annotation-draft-visible || root.active-tool != 9 || !preview.valid {
+            return;
+        }
+        root.raster-draft-image = preview.image;
+        root.raster-draft-x = preview.x;
+        root.raster-draft-y = preview.y;
+        root.raster-draft-width = preview.width;
+        root.raster-draft-height = preview.height;
+        root.raster-draft-valid = true;
+    }
+
+    function clear-annotation-draft() {
+        root.discard-effect-preview();
+        root.cancel-brush();
+        root.annotation-draft-visible = false;
+        root.raster-draft-image = @image-url("");
+        root.raster-draft-x = 0;
+        root.raster-draft-y = 0;
+        root.raster-draft-width = 0;
+        root.raster-draft-height = 0;
+        root.raster-draft-valid = false;
+        root.effect-draft-dirty = false;
+        root.brush-draft-dirty = false;
+    }
+
+    function refresh-effect-draft() {
+        if !root.annotation-draft-visible
+                || (root.active-tool != 4 && root.active-tool != 5) {
+            return;
+        }
+        root.request-effect-preview(
+            root.active-tool,
+            root.drag-start-x,
+            root.drag-start-y,
+            root.gesture-current-x,
+            root.gesture-current-y,
+        );
+        root.effect-draft-dirty = false;
+    }
+
+    function apply-annotation-selection(selection: AnnotationSelection) {
+        root.annotation-drag-pending = false;
+        root.selected-annotation-index = selection.index;
+        root.selected-annotation-x = selection.x;
+        root.selected-annotation-y = selection.y;
+        root.selected-annotation-width = selection.width;
+        root.selected-annotation-height = selection.height;
+        root.selected-annotation-supports-color = selection.supports-color;
+        root.selected-annotation-supports-weight = selection.supports-weight;
+        root.selected-annotation-supports-text = selection.supports-text;
+        root.selected-annotation-resizable = selection.resizable;
+        root.selected-annotation-tool = selection.tool;
+        root.selected-annotation-text = selection.text;
+        root.original-selected-text = selection.text;
+        root.selected-annotation-drag-ready = selection.drag-ready;
+        root.selected-annotation-drag-preparing = false;
+        root.selected-annotation-drag-layer-visible = selection.drag-layer-visible;
+        root.selected-annotation-drag-base = selection.drag-base;
+        root.selected-annotation-drag-layer = selection.drag-layer;
+        root.selected-annotation-drag-overlay = selection.drag-overlay;
+        root.selected-annotation-layer-x = selection.drag-layer-x;
+        root.selected-annotation-layer-y = selection.drag-layer-y;
+        root.selected-annotation-layer-width = selection.drag-layer-width;
+        root.selected-annotation-layer-height = selection.drag-layer-height;
+        if selection.index >= 0 {
+            root.annotation-color = selection.color;
+            root.annotation-weight = selection.weight;
+        }
+    }
+
+    public function apply-prepared-annotation-selection(selection: AnnotationSelection) {
+        if selection.index != root.selected-annotation-index
+                || !selection.drag-ready || root.dragging {
+            return;
+        }
+        root.apply-annotation-selection(selection);
+    }
+
+    public function apply-annotation-drag-preview(selection: AnnotationSelection) {
+        if selection.index != root.selected-annotation-index
+                || !selection.drag-ready || root.dragging {
+            return;
+        }
+        root.selected-annotation-drag-ready = true;
+        root.selected-annotation-drag-preparing = false;
+        root.selected-annotation-drag-layer-visible = selection.drag-layer-visible;
+        root.selected-annotation-drag-base = selection.drag-base;
+        root.selected-annotation-drag-layer = selection.drag-layer;
+        root.selected-annotation-drag-overlay = selection.drag-overlay;
+        root.selected-annotation-layer-x = selection.drag-layer-x;
+        root.selected-annotation-layer-y = selection.drag-layer-y;
+        root.selected-annotation-layer-width = selection.drag-layer-width;
+        root.selected-annotation-layer-height = selection.drag-layer-height;
+        root.resume-pending-annotation-drag();
+    }
+
+    function resume-pending-annotation-drag() {
+        if !root.annotation-drag-pending
+                || !root.selected-annotation-drag-ready
+                || !canvas-touch.pressed {
+            return;
+        }
+        let current-x = root.clamp-selection-x(
+            root.normalized-canvas-x(canvas-touch.mouse-x),
+        );
+        let current-y = root.clamp-selection-y(
+            root.normalized-canvas-y(canvas-touch.mouse-y),
+        );
+        let moved-x = abs(current-x - root.drag-start-x) * canvas.image-width / 1px;
+        let moved-y = abs(current-y - root.drag-start-y) * canvas.image-height / 1px;
+        if max(moved-x, moved-y) < 2 {
+            return;
+        }
+        root.begin-annotation-gesture(
+            root.drag-start-x,
+            root.drag-start-y,
+            canvas.image-width / 1px,
+            canvas.image-height / 1px,
+        );
+        root.annotation-drag-pending = false;
+        root.dragging = true;
+        root.gesture-current-x = current-x;
+        root.gesture-current-y = current-y;
+        root.update-annotation-gesture(current-x, current-y);
+    }
+
+    function choose-annotation-color(color: int) {
+        if root.busy || root.selected-text-dirty
+                || root.annotation-color == color {
+            return;
+        }
+        root.annotation-color = color;
+        if root.active-tool == 8 && root.selected-annotation-index >= 0 {
+            root.restyle-annotation(
+                root.selected-annotation-index,
+                root.annotation-color,
+                root.annotation-weight,
+            );
+        }
+    }
+
+    function choose-annotation-weight(weight: int) {
+        if root.busy || root.selected-text-dirty
+                || root.annotation-weight == weight {
+            return;
+        }
+        root.annotation-weight = weight;
+        if root.active-tool == 8 && root.selected-annotation-index >= 0 {
+            root.restyle-annotation(
+                root.selected-annotation-index,
+                root.annotation-color,
+                root.annotation-weight,
+            );
+        }
+    }
+
+    function place-text() {
+        let width = abs(root.gesture-current-x - root.drag-start-x);
+        let height = abs(root.gesture-current-y - root.drag-start-y);
+        if width >= 0.004 && height >= 0.004 {
+            root.restore-text-placement("",
+                min(root.drag-start-x, root.gesture-current-x),
+                min(root.drag-start-y, root.gesture-current-y), width, height,
+            );
+        } else if root.capture-mode {
+            // A click starts a label. Keep it inside the crop even when the
+            // pointer is very close to the bottom or right edge.
+            let w = min(root.selection-width, 240px / canvas.image-width);
+            let h = min(root.selection-height, 60px / canvas.image-height);
+            root.restore-text-placement("",
+                min(root.drag-start-x, root.selection-x + root.selection-width - w),
+                min(root.drag-start-y, root.selection-y + root.selection-height - h), w, h,
+            );
+        }
+    }
+
+    function cancel-text-placement() {
+        root.text-placement-pending = false;
+        root.annotation-text = "";
+        root.text-placement-x = 0;
+        root.text-placement-y = 0;
+        root.text-placement-width = 0;
+        root.text-placement-height = 0;
+    }
+
+    function commit-text-placement() {
+        if root.busy || !root.text-placement-pending || root.annotation-text == "" {
+            return;
+        }
+        let text = root.annotation-text;
+        let x = root.text-placement-x;
+        let y = root.text-placement-y;
+        let width = root.text-placement-width;
+        let height = root.text-placement-height;
+        root.cancel-text-placement();
+        root.apply-tool(
+            7,
+            root.annotation-color,
+            root.annotation-weight,
+            text,
+            x,
+            y,
+            x + width,
+            y + height,
+        );
+        editor-focus.focus();
+    }
+
+    function commit-selected-text() {
+        if root.busy || root.selected-annotation-index < 0
+                || root.selected-annotation-text == ""
+                || root.selected-annotation-text == root.original-selected-text {
+            return;
+        }
+        root.edit-annotation-text(
+            root.selected-annotation-index,
+            root.selected-annotation-text,
+        );
+        editor-focus.focus();
+    }
+
+    function revert-selected-text() {
+        root.selected-annotation-text = root.original-selected-text;
+        editor-focus.focus();
+    }
+
+    function change-zoom(delta: float) {
+        root.change-zoom-at(delta, canvas.width / 2, canvas.workspace-height / 2);
+    }
+
+    function change-zoom-at(delta: float, focus-x: length, focus-y: length) {
+        let old-zoom = root.canvas-zoom;
+        let new-zoom = max(1, min(4, old-zoom + delta));
+        if new-zoom == old-zoom {
+            return;
+        }
+        if new-zoom <= 1 {
+            root.reset-view();
+            return;
+        }
+        let old-width = canvas.fit-width * old-zoom;
+        let old-height = canvas.fit-height * old-zoom;
+        let old-x = (canvas.width - old-width) / 2 + root.canvas-pan-x;
+        let old-y = (canvas.workspace-height - old-height) / 2 + root.canvas-pan-y;
+        let relative-x = max(0, min(1, (focus-x - old-x) / old-width));
+        let relative-y = max(0, min(1, (focus-y - old-y) / old-height));
+        let new-width = canvas.fit-width * new-zoom;
+        let new-height = canvas.fit-height * new-zoom;
+        root.canvas-zoom = new-zoom;
+        root.canvas-pan-x = focus-x - relative-x * new-width - (canvas.width - new-width) / 2;
+        root.canvas-pan-y = focus-y - relative-y * new-height
+            - (canvas.workspace-height - new-height) / 2;
+        root.clamp-pan();
+    }
+
+    function reset-view() {
+        root.canvas-zoom = 1;
+        root.canvas-pan-x = 0px;
+        root.canvas-pan-y = 0px;
+    }
+
+    function clamp-pan() {
+        let maximum-x = max(0px, (canvas.image-width - canvas.width) / 2 + 32px);
+        let maximum-y = max(0px, (canvas.image-height - canvas.workspace-height) / 2 + 32px);
+        root.canvas-pan-x = max(-maximum-x, min(maximum-x, root.canvas-pan-x));
+        root.canvas-pan-y = max(-maximum-y, min(maximum-y, root.canvas-pan-y));
+    }
+
+    function cancel-current-gesture() {
+        root.copy-on-release = false;
+        if root.dragging && root.active-tool == 0 {
+            root.restore-original-crop();
+        } else if root.dragging && root.active-tool == 8 {
+            root.selected-annotation-x = root.original-annotation-x;
+            root.selected-annotation-y = root.original-annotation-y;
+            root.selected-annotation-width = root.original-annotation-width;
+            root.selected-annotation-height = root.original-annotation-height;
+        }
+        root.dragging = false;
+        root.panning = false;
+        root.annotation-drag-pending = false;
+        root.annotation-transform-pending = false;
+        root.clear-annotation-draft();
+    }
+
+    pure function pixel-edge(value: float, extent: int) -> float {
+        let edge = value * extent;
+        // Match the two f32 rounding steps in Selection::pixel_bounds.
+        return abs(edge - round(edge)) <= 0.000000238418579 * extent ? round(edge) : edge;
+    }
+
+    function point-inside-image(x: length, y: length) -> bool {
+        return x >= canvas.image-x && x <= canvas.image-x + canvas.image-width
+            && y >= canvas.image-y && y <= canvas.image-y + canvas.image-height;
+    }
+
+    function normalized-canvas-x(x: length) -> float {
+        return max(0, min(1, (x - canvas.image-x) / canvas.image-width));
+    }
+
+    function normalized-canvas-y(y: length) -> float {
+        return max(0, min(1, (y - canvas.image-y) / canvas.image-height));
+    }
+
+    function inside-selection(x: float, y: float) -> bool {
+        return root.selection-finalized
+            && x >= root.selection-x && x <= root.selection-x + root.selection-width
+            && y >= root.selection-y && y <= root.selection-y + root.selection-height;
+    }
+
+    function clamp-selection-x(x: float) -> float {
+        return max(root.selection-x, min(root.selection-x + root.selection-width, x));
+    }
+
+    function clamp-selection-y(y: float) -> float {
+        return max(root.selection-y, min(root.selection-y + root.selection-height, y));
+    }
+
+    // Coordinates relative to the rectangle, in displayed pixels. Reserve
+    // at least the middle half of each side for moving small objects.
+    pure function rectangle-hit(x: float, y: float, w: float, h: float, radius: float) -> int {
+        let hit-x = min(radius, w / 4);
+        let hit-y = min(radius, h / 4);
+        if x < -hit-x || x > w + hit-x || y < -hit-y || y > h + hit-y {
+            return 0;
+        }
+        if radius == 0 {
+            return 1;
+        }
+        let left = abs(x) <= hit-x;
+        let right = abs(x - w) <= hit-x;
+        let top = abs(y) <= hit-y;
+        let bottom = abs(y - h) <= hit-y;
+        return left && top ? 6 : right && top ? 7
+            : left && bottom ? 8 : right && bottom ? 9
+            : left ? 2 : right ? 3 : top ? 4 : bottom ? 5 : 1;
+    }
+
+    // Always apply deltas to the press-time geometry. A pointer can be
+    // several pixels off the real edge, so snapping to it causes a jump.
+    pure function drag-rectangle(
+        original: EditorBounds, bounds: EditorBounds, mode: int,
+        dx: float, dy: float, min-w: float, min-h: float,
+    ) -> EditorBounds {
+        let max-x = bounds.x + bounds.width;
+        let max-y = bounds.y + bounds.height;
+        if mode == 1 {
+            return {
+                x: max(bounds.x, min(max-x - original.width, original.x + dx)),
+                y: max(bounds.y, min(max-y - original.height, original.y + dy)),
+                width: original.width, height: original.height,
+            };
+        }
+        let right = original.x + original.width;
+        let bottom = original.y + original.height;
+        let left = mode == 2 || mode == 6 || mode == 8
+            ? max(bounds.x, min(right - min-w, original.x + dx)) : original.x;
+        let top = mode == 4 || mode == 6 || mode == 7
+            ? max(bounds.y, min(bottom - min-h, original.y + dy)) : original.y;
+        return {
+            x: left,
+            y: top,
+            width: mode == 3 || mode == 7 || mode == 9
+                ? min(max-x - left, max(min-w, original.width + dx)) : right - left,
+            height: mode == 5 || mode == 8 || mode == 9
+                ? min(max-y - top, max(min-h, original.height + dy)) : bottom - top,
+        };
+    }
+
+    function crop-hit-mode(x: float, y: float, width: float, height: float) -> int {
+        if !root.selection-finalized || root.selection-covers-image {
+            return 0;
+        }
+        return root.rectangle-hit((x - root.selection-x) * width, (y - root.selection-y) * height,
+            root.selection-width * width, root.selection-height * height, 7);
+    }
+
+    function begin-crop-gesture(x: float, y: float, width: float, height: float) {
+        root.original-selection-x = root.selection-x;
+        root.original-selection-y = root.selection-y;
+        root.original-selection-width = root.selection-width;
+        root.original-selection-height = root.selection-height;
+        root.original-selection-visible = root.selection-visible;
+        root.original-selection-finalized = root.selection-finalized;
+        root.crop-drag-mode = root.crop-hit-mode(x, y, width, height);
+        // Keep the original pixels visible until a drag actually starts.
+        root.selection-finalized = false;
+    }
+
+    function restore-original-crop() {
+        root.selection-x = root.original-selection-x;
+        root.selection-y = root.original-selection-y;
+        root.selection-width = root.original-selection-width;
+        root.selection-height = root.original-selection-height;
+        root.selection-visible = root.original-selection-visible;
+        root.selection-finalized = root.original-selection-finalized;
+    }
+
+    function finish-crop-gesture() {
+        let dx = abs(root.gesture-current-x - root.drag-start-x) * canvas.image-width;
+        let dy = abs(root.gesture-current-y - root.drag-start-y) * canvas.image-height;
+        if (root.crop-drag-mode == 0 && (dx < 2px || dy < 2px))
+                || (dx == 0px && dy == 0px) {
+            root.restore-original-crop();
+            return;
+        }
+        root.selection-visible = true;
+        root.selection-finalized = true;
+        root.commit-selection(
+            root.selection-x, root.selection-y, root.selection-width, root.selection-height,
+        );
+    }
+
+    function update-crop-gesture(x: float, y: float) {
+        let dx = x - root.drag-start-x;
+        let dy = y - root.drag-start-y;
+        if root.crop-drag-mode == 0 {
+            root.selection-x = min(root.drag-start-x, x);
+            root.selection-y = min(root.drag-start-y, y);
+            root.selection-width = abs(dx);
+            root.selection-height = abs(dy);
+            root.selection-visible = abs(dx) * canvas.image-width >= 2px && abs(dy) * canvas.image-height >= 2px;
+            return;
+        }
+        let rect = root.drag-rectangle({
+            x: root.original-selection-x, y: root.original-selection-y,
+            width: root.original-selection-width, height: root.original-selection-height,
+        }, { x: 0, y: 0, width: 1, height: 1 }, root.crop-drag-mode,
+            dx, dy, 1 / max(1, root.source-width), 1 / max(1, root.source-height));
+        root.selection-x = rect.x;
+        root.selection-y = rect.y;
+        root.selection-width = rect.width;
+        root.selection-height = rect.height;
+    }
+
+    function nudge-selection(x-direction: float, y-direction: float, resize: bool) {
+        if !root.selection-finalized {
+            return;
+        }
+        let step-x = 1 / root.source-width;
+        let step-y = 1 / root.source-height;
+        if resize {
+            root.selection-width = max(step-x, min(1 - root.selection-x, root.selection-width + x-direction * step-x));
+            root.selection-height = max(step-y, min(1 - root.selection-y, root.selection-height + y-direction * step-y));
+        } else {
+            root.selection-x = max(0, min(1 - root.selection-width, root.selection-x + x-direction * step-x));
+            root.selection-y = max(0, min(1 - root.selection-height, root.selection-y + y-direction * step-y));
+        }
+        root.commit-selection(
+            root.selection-x,
+            root.selection-y,
+            root.selection-width,
+            root.selection-height,
+        );
+    }
+
+    function nudge-annotation(x-direction: float, y-direction: float, resize: bool) {
+        if root.selected-annotation-index < 0 || root.busy
+                || root.text-edit-in-progress || root.interaction-in-progress {
+            return;
+        }
+        if resize && !root.selected-annotation-resizable {
+            return;
+        }
+        root.original-annotation-x = root.selected-annotation-x;
+        root.original-annotation-y = root.selected-annotation-y;
+        root.original-annotation-width = root.selected-annotation-width;
+        root.original-annotation-height = root.selected-annotation-height;
+        root.annotation-transform-pending = root.selected-annotation-drag-ready;
+        let step-x = 1 / root.source-width;
+        let step-y = 1 / root.source-height;
+        if resize {
+            root.selected-annotation-width = max(
+                step-x,
+                min(
+                    root.selection-x + root.selection-width - root.selected-annotation-x,
+                    root.selected-annotation-width + x-direction * step-x,
+                ),
+            );
+            root.selected-annotation-height = max(
+                step-y,
+                min(
+                    root.selection-y + root.selection-height - root.selected-annotation-y,
+                    root.selected-annotation-height + y-direction * step-y,
+                ),
+            );
+        } else {
+            root.selected-annotation-x = max(
+                root.selection-x,
+                min(
+                    root.selection-x + root.selection-width - root.selected-annotation-width,
+                    root.selected-annotation-x + x-direction * step-x,
+                ),
+            );
+            root.selected-annotation-y = max(
+                root.selection-y,
+                min(
+                    root.selection-y + root.selection-height - root.selected-annotation-height,
+                    root.selected-annotation-y + y-direction * step-y,
+                ),
+            );
+        }
+        root.transform-annotation(
+            root.selected-annotation-index,
+            root.selected-annotation-x,
+            root.selected-annotation-y,
+            root.selected-annotation-width,
+            root.selected-annotation-height,
+        );
+    }
+
+    function begin-annotation-gesture(x: float, y: float, width: float, height: float) {
+        root.original-annotation-x = root.selected-annotation-x;
+        root.original-annotation-y = root.selected-annotation-y;
+        root.original-annotation-width = root.selected-annotation-width;
+        root.original-annotation-height = root.selected-annotation-height;
+        root.annotation-drag-mode = max(1, root.annotation-hit-mode(x, y, width, height));
+    }
+
+    function annotation-hit-mode(x: float, y: float, width: float, height: float) -> int {
+        if root.selected-annotation-index < 0 {
+            return 0;
+        }
+        return root.rectangle-hit(
+            (x - root.selected-annotation-x) * width, (y - root.selected-annotation-y) * height,
+            root.selected-annotation-width * width, root.selected-annotation-height * height,
+            root.selected-annotation-resizable ? 7 : 0,
+        );
+    }
+
+    function update-annotation-gesture(x: float, y: float) {
+        let rect = root.drag-rectangle({
+            x: root.original-annotation-x, y: root.original-annotation-y,
+            width: root.original-annotation-width, height: root.original-annotation-height,
+        }, {
+            x: root.selection-x, y: root.selection-y,
+            width: root.selection-width, height: root.selection-height,
+        }, root.annotation-drag-mode, x - root.drag-start-x, y - root.drag-start-y,
+            max(0.004, 2 / root.source-width), max(0.004, 2 / root.source-height));
+        root.selected-annotation-x = rect.x;
+        root.selected-annotation-y = rect.y;
+        root.selected-annotation-width = rect.width;
+        root.selected-annotation-height = rect.height;
+    }
+
+    function annotation-geometry-changed() -> bool {
+        return abs(root.selected-annotation-x - root.original-annotation-x) > 0.000001
+            || abs(root.selected-annotation-y - root.original-annotation-y) > 0.000001
+            || abs(root.selected-annotation-width - root.original-annotation-width) > 0.000001
+            || abs(root.selected-annotation-height - root.original-annotation-height) > 0.000001;
+    }
+
+    status-timeout := Timer {
+        interval: 3s;
+        running: root.status-visible && !root.busy && !root.status-error;
+        triggered => {
+            root.dismiss-status();
+        }
+    }
+
+    effect-preview-timer := Timer {
+        interval: 33ms;
+        running: root.annotation-draft-visible
+            && root.effect-draft-dirty
+            && (root.active-tool == 4 || root.active-tool == 5);
+        triggered => {
+            root.refresh-effect-draft();
+        }
+    }
+
+    brush-preview-timer := Timer {
+        interval: 16ms;
+        running: root.annotation-draft-visible
+            && root.brush-draft-dirty
+            && root.active-tool == 9;
+        triggered => {
+            root.request-brush-preview();
+            root.brush-draft-dirty = false;
+        }
+    }
+
+    forward-focus: editor-focus;
+
+    editor-focus := FocusScope {
+        capture-key-pressed(event) => {
+            if event.modifiers.control && event.text == "/"
+                    && root.tool-switch-available {
+                root.show-shortcuts = !root.show-shortcuts;
+                return accept;
+            }
+            if root.show-shortcuts && event.text == Key.Escape {
+                root.show-shortcuts = false;
+                return accept;
+            }
+            if root.show-shortcuts {
+                return accept;
+            }
+            if root.text-placement-pending && (text-placement-input.has-focus || inline-text-input.has-focus) {
+                if inline-text-input.has-focus && event.text == "\n" && !event.modifiers.shift {
+                    root.commit-text-placement();
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    root.cancel-text-placement();
+                    editor-focus.focus();
+                    return accept;
+                }
+                return reject;
+            }
+            if root.active-tool == 8
+                    && root.selected-annotation-supports-text
+                    && selected-text-input.has-focus {
+                if event.text == Key.Escape {
+                    if root.selected-text-dirty {
+                        root.revert-selected-text();
+                    } else {
+                        root.clear-annotation-selection();
+                        editor-focus.focus();
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+            return reject;
+        }
+
+        key-pressed(event) => {
+            if event.text == Key.Escape {
+                root.step-back();
+                return accept;
+            }
+            if text-placement-input.has-focus || inline-text-input.has-focus || selected-text-input.has-focus {
+                return reject;
+            }
+            if (event.text == "\n"
+                    || (event.modifiers.control && (event.text == "c" || event.text == "C")))
+                    && root.export-available {
+                root.copy-selection(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "s" || event.text == "S")
+                    && root.export-available {
+                root.save-selection(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "a" || event.text == "A")
+                    && root.tool-switch-available {
+                root.select-whole-image();
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "+" || event.text == "=")
+                    && !root.busy && !root.interaction-in-progress {
+                root.change-zoom(0.25);
+                return accept;
+            }
+            if event.modifiers.control && event.text == "-"
+                    && !root.busy && !root.interaction-in-progress {
+                root.change-zoom(-0.25);
+                return accept;
+            }
+            if event.modifiers.control && event.text == "0"
+                    && !root.busy && !root.interaction-in-progress {
+                root.reset-view();
+                return accept;
+            }
+            if root.active-tool == 8
+                    && root.selected-annotation-index >= 0
+                    && event.text == Key.Delete
+                    && root.history-available {
+                let index = root.selected-annotation-index;
+                root.clear-annotation-selection();
+                root.delete-annotation(index);
+                return accept;
+            }
+            if root.active-tool == 0 && root.selection-finalized
+                    && root.history-available && event.text == Key.LeftArrow {
+                root.nudge-selection(-1, 0, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 0 && root.selection-finalized
+                    && root.history-available && event.text == Key.RightArrow {
+                root.nudge-selection(1, 0, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 0 && root.selection-finalized
+                    && root.history-available && event.text == Key.UpArrow {
+                root.nudge-selection(0, -1, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 0 && root.selection-finalized
+                    && root.history-available && event.text == Key.DownArrow {
+                root.nudge-selection(0, 1, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 8 && root.selected-annotation-index >= 0
+                    && root.history-available && event.text == Key.LeftArrow {
+                root.nudge-annotation(-1, 0, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 8 && root.selected-annotation-index >= 0
+                    && root.history-available && event.text == Key.RightArrow {
+                root.nudge-annotation(1, 0, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 8 && root.selected-annotation-index >= 0
+                    && root.history-available && event.text == Key.UpArrow {
+                root.nudge-annotation(0, -1, event.modifiers.shift);
+                return accept;
+            }
+            if root.active-tool == 8 && root.selected-annotation-index >= 0
+                    && root.history-available && event.text == Key.DownArrow {
+                root.nudge-annotation(0, 1, event.modifiers.shift);
+                return accept;
+            }
+            if event.modifiers.control && !event.modifiers.shift
+                    && (event.text == "z" || event.text == "Z")
+                    && root.can-undo && root.history-available {
+                root.undo();
+                return accept;
+            }
+            if event.modifiers.control
+                    && (
+                        (event.modifiers.shift
+                            && (event.text == "z" || event.text == "Z"))
+                        || event.text == "y" || event.text == "Y"
+                    )
+                    && root.can-redo && root.history-available {
+                root.redo();
+                return accept;
+            }
+            if event.text == " " && root.tool-switch-available {
+                root.space-panning = true;
+                return accept;
+            }
+            if !event.modifiers.control && !event.modifiers.alt
+                    && !event.modifiers.meta && root.tool-switch-available {
+                if event.text == "v" || event.text == "V" {
+                    root.select-tool(8);
+                    return accept;
+                }
+                if event.text == "c" || event.text == "C" {
+                    root.select-tool(0);
+                    return accept;
+                }
+                if event.text == "r" || event.text == "R" {
+                    root.select-tool(1);
+                    return accept;
+                }
+                if event.text == "a" || event.text == "A" {
+                    root.select-tool(2);
+                    return accept;
+                }
+                if event.text == "d" || event.text == "D" {
+                    root.select-tool(9);
+                    return accept;
+                }
+                if event.text == "h" || event.text == "H" {
+                    root.select-tool(3);
+                    return accept;
+                }
+                if event.text == "b" || event.text == "B" {
+                    root.select-tool(4);
+                    return accept;
+                }
+                if event.text == "p" || event.text == "P" {
+                    root.select-tool(5);
+                    return accept;
+                }
+                if event.text == "n" || event.text == "N" {
+                    root.select-tool(6);
+                    return accept;
+                }
+                if event.text == "t" || event.text == "T" {
+                    root.select-tool(7);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+
+        capture-key-released(event) => {
+            if event.text == " " {
+                root.space-panning = false;
+                root.panning = false;
+                return accept;
+            }
+            return reject;
+        }
+
+        focus-lost(_) => {
+            root.space-panning = false;
+            root.panning = false;
+            if root.dragging {
+                root.cancel-current-gesture();
+            }
+        }
+
+        VerticalLayout {
+            spacing: 0px;
+
+            if !root.capture-mode: Rectangle {
+                height: 60px;
+                vertical-stretch: 0;
+                background: #171820;
+                border-width: 0px;
+
+                VerticalLayout {
+                    spacing: 0px;
+
+                    HorizontalLayout {
+                        height: 60px;
+                        padding-left: 20px;
+                        padding-right: 20px;
+                        padding-top: 8px;
+                        padding-bottom: 8px;
+                        spacing: 10px;
+                        cross-axis-alignment: center;
+
+                        BrandMark {
+                            size: 28px;
+                            dark: true;
+                        }
+
+                        Text {
+                            text: @tr("Screenshot");
+                            color: #f4f2fb;
+                            font-size: 15px;
+                            font-weight: 650;
+                            vertical-alignment: center;
+                        }
+
+                        Rectangle { horizontal-stretch: 1; }
+
+                        OksydButton {
+                            text: "−";
+                            accessible-name: @tr("Zoom out");
+                            textual: true;
+                            compact: true;
+                            enabled: root.canvas-zoom > 1 && !root.busy;
+                            clicked => { root.change-zoom(-0.25); }
+                        }
+
+                        OksydButton {
+                            width: 62px;
+                            text: "\{round(root.canvas-zoom * 100)}%";
+                            accessible-name: @tr("Reset zoom");
+                            textual: true;
+                            compact: true;
+                            enabled: !root.busy;
+                            clicked => { root.reset-view(); }
+                        }
+
+                        OksydButton {
+                            text: "+";
+                            accessible-name: @tr("Zoom in");
+                            textual: true;
+                            compact: true;
+                            enabled: root.canvas-zoom < 4 && !root.busy;
+                            clicked => { root.change-zoom(0.25); }
+                        }
+
+                        OksydButton {
+                            icon: @image-url("../../assets/icons/help.svg");
+                            textual: true;
+                            compact: true;
+                            accessible-name: @tr("Keyboard shortcuts");
+                            enabled: root.tool-switch-available;
+                            clicked => { root.show-shortcuts = true; }
+                        }
+
+                        OksydButton {
+                            text: @tr("Save");
+                            icon: @image-url("../../assets/icons/save.svg");
+                            show-icon-and-text: true;
+                            enabled: root.export-available;
+                            clicked => {
+                                root.save-selection(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                            }
+                        }
+
+                        OksydButton {
+                            text: @tr("Copy");
+                            icon: @image-url("../../assets/icons/copy.svg");
+                            show-icon-and-text: true;
+                            primary: true;
+                            enabled: root.export-available;
+                            clicked => {
+                                root.copy-selection(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                            }
+                        }
+
+                        OksydButton {
+                            icon: @image-url("../../assets/icons/close.svg");
+                            accessible-name: @tr("Discard screenshot");
+                            compact: true;
+                            enabled: !root.busy || root.busy-cancelable;
+                            clicked => {
+                                root.cancel();
+                            }
+                        }
+                    }
+
+                }
+
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: #2c2d38;
+                }
+            }
+
+            canvas := Rectangle {
+                vertical-stretch: 1;
+                background: #0c0d12;
+                clip: true;
+
+                // Keep the strip outside the selection where possible. Reserve
+                // room for styles upfront so picking a tool never moves its button.
+                private property <length> selection-left: self.image-x + root.selection-x * self.image-width;
+                private property <length> selection-right: self.selection-left + root.selection-width * self.image-width;
+                private property <length> selection-top: self.image-y + root.selection-y * self.image-height;
+                private property <length> selection-bottom: self.selection-top + root.selection-height * self.image-height;
+                private property <bool> controls-visible: !root.capture-mode
+                    || (root.selection-finalized && !root.dragging && !root.panning && !root.space-panning
+                        && !root.text-placement-pending && !root.annotation-drag-pending
+                        && !(root.busy && root.show-busy-overlay));
+                private property <bool> tools-above: self.height - self.selection-bottom < 112px
+                    && (self.selection-top >= 112px
+                        || (self.selection-top >= 60px && self.height - self.selection-bottom < 60px));
+                private property <bool> tools-inside: self.height - self.selection-bottom < 60px
+                    && self.selection-top < 60px;
+                private property <length> tools-y: self.tools-inside ? self.height - 56px
+                    : self.tools-above ? self.selection-top - 54px : self.selection-bottom + 10px;
+                private property <bool> styles-above: self.tools-y + 100px > self.height - 8px
+                    || self.tools-above || self.tools-inside;
+
+                private property <bool> contextual-tools-visible:
+                    root.active-tool == 1 || root.active-tool == 2
+                    || root.active-tool == 3 || root.active-tool == 6
+                    || root.active-tool == 9
+                    || root.active-tool == 7
+                    || (root.active-tool == 8 && root.selected-annotation-index >= 0);
+                private property <bool> compact-workspace: self.height < 520px;
+                // Keep geometry stable when tools change. In a short window the
+                // contextual palette may overlap the image edge slightly instead
+                // of permanently consuming almost half of the editing canvas.
+                private property <length> workspace-height: root.capture-mode ? self.height : max(
+                    1px,
+                    self.height - (self.compact-workspace ? 108px : 140px),
+                );
+                private property <length> available-width: root.capture-mode ? self.width : max(
+                    1px,
+                    self.width - (self.compact-workspace ? 40px : 56px),
+                );
+                private property <length> available-height: root.capture-mode ? self.height : max(
+                    1px,
+                    self.workspace-height - (self.compact-workspace ? 32px : 48px),
+                );
+                // A captured window can be smaller than the desktop. Keep it
+                // at 1:1 physical pixels unless the user explicitly zooms.
+                private property <length> native-width: root.source-width * 1phx;
+                private property <length> fit-width: min(
+                    self.available-width, self.available-height * root.source-aspect,
+                    root.window-capture ? self.native-width : self.available-width,
+                );
+                private property <length> fit-height: self.fit-width / root.source-aspect;
+                private property <length> image-width: self.fit-width * root.canvas-zoom;
+                private property <length> image-height: self.fit-height * root.canvas-zoom;
+                private property <length> image-x: (self.width - self.image-width) / 2 + root.canvas-pan-x;
+                private property <length> image-y: (self.workspace-height - self.image-height) / 2 + root.canvas-pan-y;
+
+                Rectangle {
+                    x: canvas.image-x - 1px;
+                    y: canvas.image-y - 1px;
+                    width: canvas.image-width + 2px;
+                    height: canvas.image-height + 2px;
+                    background: #050507;
+                    border-width: 1px;
+                    border-color: #363744;
+
+                    Image {
+                        x: 1px;
+                        y: 1px;
+                        width: parent.width - 2px;
+                        height: parent.height - 2px;
+                        source: root.displayed-screenshot-image;
+                        image-fit: fill;
+                    }
+                }
+
+                selection-layer := Rectangle {
+                    x: canvas.image-x;
+                    y: canvas.image-y;
+                    width: canvas.image-width;
+                    height: canvas.image-height;
+                    background: transparent;
+                    clip: true;
+
+                    // Dim once, then restore the selected pixels by painting
+                    // the same image at the same global coordinates through a
+                    // clipped viewport. This avoids both four-panel seams and
+                    // renderer-dependent path fill holes.
+                    Rectangle {
+                        visible: root.selection-visible && !root.selection-covers-image;
+                        width: parent.width;
+                        height: parent.height;
+                        background: #00000084;
+                    }
+
+                    selection-reveal := Rectangle {
+                        visible: root.selection-visible && !root.selection-covers-image;
+                        x: root.selection-x * parent.width;
+                        y: root.selection-y * parent.height;
+                        width: root.selection-width * parent.width;
+                        height: root.selection-height * parent.height;
+                        clip: true;
+
+                        Image {
+                            x: -selection-reveal.x;
+                            y: -selection-reveal.y;
+                            width: selection-layer.width;
+                            height: selection-layer.height;
+                            source: root.displayed-screenshot-image;
+                            image-fit: fill;
+                        }
+                    }
+
+                    selection-outline := Rectangle {
+                        visible: root.selection-visible && !(root.capture-mode && root.selection-covers-image);
+                        x: root.selection-x * parent.width;
+                        y: root.selection-y * parent.height;
+                        width: root.selection-width * parent.width;
+                        height: root.selection-height * parent.height;
+                        border-width: root.capture-mode ? 1px : root.active-tool == 0 ? 2px : 0px;
+                        border-color: OksydTheme.brand-focus;
+                        background: transparent;
+
+                        if root.active-tool == 0 && root.selection-finalized && !root.dragging: ResizeHandles {
+                            capture-mode: root.capture-mode;
+                        }
+                    }
+
+                    if root.active-tool == 0 && root.selection-visible
+                            && (!root.capture-mode || !root.selection-covers-image)
+                            && root.selection-width * parent.width >= 4px
+                            && root.selection-height * parent.height >= 4px: Rectangle {
+                        private property <int> selected-pixel-width:
+                            ceil(root.pixel-edge(root.selection-x + root.selection-width, root.source-width))
+                            - floor(root.pixel-edge(root.selection-x, root.source-width));
+                        private property <int> selected-pixel-height:
+                            ceil(root.pixel-edge(root.selection-y + root.selection-height, root.source-height))
+                            - floor(root.pixel-edge(root.selection-y, root.source-height));
+                        private property <length> preferred-x:
+                            (root.selection-x + root.selection-width) * parent.width + 10px;
+                        private property <length> below-y:
+                            (root.selection-y + root.selection-height) * parent.height + 10px;
+                        x: root.capture-mode
+                            ? max(4px, min(parent.width - self.width - 4px, root.selection-x * parent.width))
+                            : max(8px, min(parent.width - self.width - 8px, self.preferred-x));
+                        y: root.capture-mode
+                            ? (canvas.tools-above && root.selection-finalized
+                                ? max(4px, canvas.tools-y - canvas.image-y - self.height - 6px)
+                                : max(4px, root.selection-y * parent.height - self.height - 6px))
+                            : self.below-y + self.height <= parent.height - 8px
+                            ? self.below-y
+                            : max(8px, root.selection-y * parent.height - self.height - 10px);
+                        width: root.capture-mode ? 96px : 112px;
+                        height: root.capture-mode ? 23px : 28px;
+                        border-radius: root.capture-mode ? 5px : 8px;
+                        background: #1b1c24d9;
+                        border-width: 1px;
+                        border-color: #4f516159;
+
+                        Text {
+                            text: "\{parent.selected-pixel-width} × \{parent.selected-pixel-height}";
+                            color: #f4f2fb;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if root.annotation-draft-visible && root.active-tool == 1: Rectangle {
+                        x: min(root.drag-start-x, root.gesture-current-x) * parent.width;
+                        y: min(root.drag-start-y, root.gesture-current-y) * parent.height;
+                        width: abs(root.gesture-current-x - root.drag-start-x) * parent.width;
+                        height: abs(root.gesture-current-y - root.drag-start-y) * parent.height;
+                        border-width: root.preview-stroke-width;
+                        border-color: root.active-annotation-color;
+                        background: transparent;
+                    }
+
+                    if root.annotation-draft-visible && root.active-tool == 3: Rectangle {
+                        x: min(root.drag-start-x, root.gesture-current-x) * parent.width;
+                        y: min(root.drag-start-y, root.gesture-current-y) * parent.height;
+                        width: abs(root.gesture-current-x - root.drag-start-x) * parent.width;
+                        height: abs(root.gesture-current-y - root.drag-start-y) * parent.height;
+                        background: root.active-highlight-color;
+                    }
+
+                    if root.annotation-draft-visible
+                            && root.active-tool == 9
+                            && root.raster-draft-valid: Image {
+                        x: root.raster-draft-x * parent.width;
+                        y: root.raster-draft-y * parent.height;
+                        width: root.raster-draft-width * parent.width;
+                        height: root.raster-draft-height * parent.height;
+                        source: root.raster-draft-image;
+                        image-fit: fill;
+                    }
+
+                    if root.annotation-draft-visible
+                            && (root.active-tool == 4 || root.active-tool == 5)
+                            && root.raster-draft-valid: Image {
+                        x: root.raster-draft-x * parent.width;
+                        y: root.raster-draft-y * parent.height;
+                        width: root.raster-draft-width * parent.width;
+                        height: root.raster-draft-height * parent.height;
+                        source: root.raster-draft-image;
+                        image-fit: fill;
+                    }
+
+                    if root.annotation-draft-visible
+                            && (root.active-tool == 4 || root.active-tool == 5): Rectangle {
+                        x: min(root.drag-start-x, root.gesture-current-x) * parent.width;
+                        y: min(root.drag-start-y, root.gesture-current-y) * parent.height;
+                        width: abs(root.gesture-current-x - root.drag-start-x) * parent.width;
+                        height: abs(root.gesture-current-y - root.drag-start-y) * parent.height;
+                        border-width: 2px;
+                        border-color: #f4f2fbd9;
+                        background: transparent;
+                    }
+
+                    if root.dragging && root.active-tool == 7: Rectangle {
+                        x: min(root.drag-start-x, root.gesture-current-x) * parent.width;
+                        y: min(root.drag-start-y, root.gesture-current-y) * parent.height;
+                        width: abs(root.gesture-current-x - root.drag-start-x) * parent.width;
+                        height: abs(root.gesture-current-y - root.drag-start-y) * parent.height;
+                        border-width: 2px;
+                        border-color: root.active-annotation-color;
+                        background: #1516218a;
+                    }
+
+                    if root.text-placement-pending: Rectangle {
+                        x: root.text-placement-x * parent.width;
+                        y: root.text-placement-y * parent.height;
+                        width: root.text-placement-width * parent.width;
+                        height: root.text-placement-height * parent.height;
+                        border-width: 2px;
+                        border-color: root.active-annotation-color;
+                        background: #151621b8;
+                    }
+
+                    if root.active-tool == 6 && !root.dragging
+                            && root.point-inside-image(canvas-touch.mouse-x, canvas-touch.mouse-y)
+                            && root.inside-selection(
+                                root.normalized-canvas-x(canvas-touch.mouse-x),
+                                root.normalized-canvas-y(canvas-touch.mouse-y),
+                            ): Rectangle {
+                        private property <length> radius:
+                            root.preview-step-radius
+                            * parent.width / root.preview-pixel-width;
+                        width: self.radius * 2;
+                        height: self.radius * 2;
+                        x: root.normalized-canvas-x(canvas-touch.mouse-x) * parent.width
+                            - self.width / 2;
+                        y: root.normalized-canvas-y(canvas-touch.mouse-y) * parent.height
+                            - self.height / 2;
+                        border-radius: self.radius;
+                        background: root.active-annotation-color;
+                        border-width: 2px;
+                        border-color: #ffffffb8;
+
+                        Text {
+                            text: "+";
+                            color: #101118;
+                            font-size: 16px;
+                            font-weight: 700;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    if root.annotation-draft-visible && root.active-tool == 2: arrow-preview := Path {
+                        private property <float> delta-x:
+                            (root.gesture-current-x - root.drag-start-x)
+                            * parent.width / 1px;
+                        private property <float> delta-y:
+                            (root.gesture-current-y - root.drag-start-y)
+                            * parent.height / 1px;
+                        private property <float> line-length:
+                            sqrt(self.delta-x * self.delta-x + self.delta-y * self.delta-y);
+                        private property <float> brush-size:
+                            root.preview-stroke-width / 1px;
+                        private property <float> head-length:
+                            min(
+                                self.brush-size * 9,
+                                max(self.brush-size * 4, self.line-length * 0.22),
+                            );
+                        private property <float> unit-x:
+                            self.line-length > 0 ? self.delta-x / self.line-length : 0;
+                        private property <float> unit-y:
+                            self.line-length > 0 ? self.delta-y / self.line-length : 0;
+                        private property <float> wing: self.head-length * 0.48;
+                        width: parent.width;
+                        height: parent.height;
+                        viewbox-width: parent.width / 1px;
+                        viewbox-height: parent.height / 1px;
+                        stroke: root.active-annotation-color;
+                        stroke-width: root.preview-stroke-width;
+                        stroke-line-cap: round;
+                        stroke-line-join: round;
+
+                        MoveTo {
+                            x: root.drag-start-x * parent.width / 1px;
+                            y: root.drag-start-y * parent.height / 1px;
+                        }
+                        LineTo {
+                            x: root.gesture-current-x * parent.width / 1px;
+                            y: root.gesture-current-y * parent.height / 1px;
+                        }
+                        MoveTo {
+                            x: root.gesture-current-x * parent.width / 1px;
+                            y: root.gesture-current-y * parent.height / 1px;
+                        }
+                        LineTo {
+                            x: root.gesture-current-x * parent.width / 1px
+                                - arrow-preview.unit-x * arrow-preview.head-length
+                                + arrow-preview.unit-y * arrow-preview.wing;
+                            y: root.gesture-current-y * parent.height / 1px
+                                - arrow-preview.unit-y * arrow-preview.head-length
+                                - arrow-preview.unit-x * arrow-preview.wing;
+                        }
+                        MoveTo {
+                            x: root.gesture-current-x * parent.width / 1px;
+                            y: root.gesture-current-y * parent.height / 1px;
+                        }
+                        LineTo {
+                            x: root.gesture-current-x * parent.width / 1px
+                                - arrow-preview.unit-x * arrow-preview.head-length
+                                - arrow-preview.unit-y * arrow-preview.wing;
+                            y: root.gesture-current-y * parent.height / 1px
+                                - arrow-preview.unit-y * arrow-preview.head-length
+                                + arrow-preview.unit-x * arrow-preview.wing;
+                        }
+                    }
+
+                    if (root.dragging || root.annotation-transform-pending)
+                            && root.active-tool == 8
+                            && root.selected-annotation-index >= 0
+                            && root.selected-annotation-drag-layer-visible
+                            && root.selected-annotation-drag-ready: Image {
+                        private property <float> scale-x:
+                            root.original-annotation-width > 0
+                            ? root.selected-annotation-width / root.original-annotation-width : 1;
+                        private property <float> scale-y:
+                            root.original-annotation-height > 0
+                            ? root.selected-annotation-height / root.original-annotation-height : 1;
+                        x: (
+                            root.selected-annotation-x
+                            + (root.selected-annotation-layer-x - root.original-annotation-x)
+                                * self.scale-x
+                        ) * parent.width;
+                        y: (
+                            root.selected-annotation-y
+                            + (root.selected-annotation-layer-y - root.original-annotation-y)
+                                * self.scale-y
+                        ) * parent.height;
+                        width: root.selected-annotation-layer-width * self.scale-x * parent.width;
+                        height: root.selected-annotation-layer-height * self.scale-y * parent.height;
+                        source: root.selected-annotation-drag-layer;
+                        image-fit: fill;
+                    }
+
+                    if (root.dragging || root.annotation-transform-pending)
+                            && root.active-tool == 8
+                            && root.selected-annotation-index >= 0
+                            && root.selected-annotation-drag-ready: Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.selected-annotation-drag-overlay;
+                        image-fit: fill;
+                    }
+
+                    if root.active-tool == 8 && root.selected-annotation-index >= 0: Rectangle {
+                        x: root.selected-annotation-x * parent.width;
+                        y: root.selected-annotation-y * parent.height;
+                        width: root.selected-annotation-width * parent.width;
+                        height: root.selected-annotation-height * parent.height;
+                        border-width: 2px;
+                        border-color: OksydTheme.brand-focus;
+                        background: transparent;
+
+                        if root.selected-annotation-resizable: ResizeHandles {
+                            annotation: true;
+                            capture-mode: root.capture-mode;
+                        }
+                    }
+
+                }
+
+                canvas-touch := TouchArea {
+                    y: 0px;
+                    width: canvas.width;
+                    height: canvas.workspace-height;
+                    enabled: !root.busy && (root.capture-mode || !root.text-edit-in-progress);
+                    private property <float> hover-x: root.normalized-canvas-x(self.mouse-x);
+                    private property <float> hover-y: root.normalized-canvas-y(self.mouse-y);
+                    private property <int> hover-mode: root.active-tool == 0
+                        ? root.crop-hit-mode(
+                            self.hover-x,
+                            self.hover-y,
+                            canvas.image-width / 1px,
+                            canvas.image-height / 1px,
+                        )
+                        : root.active-tool == 8 && root.selected-annotation-index >= 0
+                            ? root.annotation-hit-mode(
+                                self.hover-x,
+                                self.hover-y,
+                                canvas.image-width / 1px,
+                                canvas.image-height / 1px,
+                            )
+                        : 0;
+                    private property <int> pointer-mode:
+                        root.active-tool == 0 && root.dragging
+                        ? root.crop-drag-mode : self.hover-mode;
+                    mouse-cursor: root.selected-annotation-drag-preparing ? progress
+                        : root.panning ? grabbing
+                        : root.space-panning && root.canvas-zoom > 1 ? grab
+                        : !root.point-inside-image(self.mouse-x, self.mouse-y) ? default
+                        : self.pointer-mode == 1 ? move
+                        : self.pointer-mode == 2 || self.pointer-mode == 3 ? ew-resize
+                        : self.pointer-mode == 4 || self.pointer-mode == 5 ? ns-resize
+                        : self.pointer-mode == 6 || self.pointer-mode == 9 ? nwse-resize
+                        : self.pointer-mode == 7 || self.pointer-mode == 8 ? nesw-resize
+                        : root.active-tool == 8 ? default
+                        : crosshair;
+
+                    scroll-event(event) => {
+                        if event.modifiers.control && event.delta-y != 0px
+                                && !root.interaction-in-progress {
+                            root.change-zoom-at(
+                                event.delta-y < 0px ? 0.25 : -0.25,
+                                self.mouse-x,
+                                self.mouse-y,
+                            );
+                            return accept;
+                        }
+                        return reject;
+                    }
+
+                    double-clicked => {
+                        // Slint reports the double click *before* pointer-up.
+                        // An in-progress crop is not exportable until release.
+                        if root.capture-mode && root.active-tool == 0 && root.dragging
+                                && root.original-selection-finalized
+                                && (root.crop-drag-mode == 1
+                                    || (root.original-selection-width == 1 && root.original-selection-height == 1)) {
+                            root.copy-on-release = true;
+                        } else if root.capture-mode && root.active-tool == 8
+                                && root.selected-annotation-index < 0
+                                && root.point-inside-image(self.mouse-x, self.mouse-y)
+                                && root.inside-selection(self.hover-x, self.hover-y) {
+                            root.copy-current-selection();
+                        }
+                    }
+
+                    pointer-event(event) => {
+                        if root.capture-mode && event.kind == PointerEventKind.down
+                                && event.button == PointerEventButton.right {
+                            root.step-back();
+                            return;
+                        }
+                        if root.text-edit-in-progress {
+                            if root.capture-mode && root.text-placement-pending
+                                    && event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                                if root.annotation-text == "" {
+                                    root.cancel-text-placement();
+                                    editor-focus.focus();
+                                } else {
+                                    root.commit-text-placement();
+                                }
+                            }
+                            return;
+                        }
+                        if (event.kind == PointerEventKind.down
+                                || event.kind == PointerEventKind.up)
+                                && event.button != PointerEventButton.left {
+                            return;
+                        }
+                        if event.kind == PointerEventKind.down {
+                            root.copy-on-release = false;
+                            if !root.point-inside-image(self.mouse-x, self.mouse-y) {
+                                return;
+                            }
+                            root.dismiss-status();
+                            if root.space-panning && root.canvas-zoom > 1 {
+                                root.panning = true;
+                                root.dragging = false;
+                                root.pan-drag-start-x = self.mouse-x;
+                                root.pan-drag-start-y = self.mouse-y;
+                                root.original-pan-x = root.canvas-pan-x;
+                                root.original-pan-y = root.canvas-pan-y;
+                                return;
+                            }
+                            root.drag-start-x = root.normalized-canvas-x(self.mouse-x);
+                            root.drag-start-y = root.normalized-canvas-y(self.mouse-y);
+                            root.gesture-current-x = root.drag-start-x;
+                            root.gesture-current-y = root.drag-start-y;
+                            if root.active-tool == 0 {
+                                root.begin-crop-gesture(
+                                    root.drag-start-x,
+                                    root.drag-start-y,
+                                    canvas.image-width / 1px,
+                                    canvas.image-height / 1px,
+                                );
+                                root.dragging = true;
+                            } else if root.active-tool == 8 {
+                                if !root.inside-selection(root.drag-start-x, root.drag-start-y) {
+                                    root.clear-annotation-selection();
+                                    return;
+                                }
+                                let current-mode = root.annotation-hit-mode(
+                                    root.drag-start-x,
+                                    root.drag-start-y,
+                                    canvas.image-width / 1px,
+                                    canvas.image-height / 1px,
+                                );
+                                if current-mode > 0 {
+                                    if root.selected-annotation-drag-ready {
+                                        root.begin-annotation-gesture(
+                                            root.drag-start-x,
+                                            root.drag-start-y,
+                                            canvas.image-width / 1px,
+                                            canvas.image-height / 1px,
+                                        );
+                                        root.dragging = true;
+                                    } else {
+                                        root.annotation-drag-pending = true;
+                                        root.selected-annotation-drag-preparing = true;
+                                        root.prepare-annotation-drag(
+                                            root.selected-annotation-index
+                                        );
+                                    }
+                                } else {
+                                    let selection = root.select-annotation(
+                                        root.drag-start-x,
+                                        root.drag-start-y,
+                                        canvas.image-width / 1px,
+                                        canvas.image-height / 1px,
+                                    );
+                                    let selection-index = selection.index;
+                                    root.apply-annotation-selection(selection);
+                                    if selection-index >= 0 {
+                                        root.annotation-drag-pending = true;
+                                        root.selected-annotation-drag-preparing = true;
+                                        root.prepare-annotation-drag(selection-index);
+                                    }
+                                }
+                            } else if !root.inside-selection(root.drag-start-x, root.drag-start-y) {
+                                return;
+                            } else if root.active-tool == 6 {
+                                root.apply-tool(
+                                    6,
+                                    root.annotation-color,
+                                    root.annotation-weight,
+                                    "",
+                                    root.drag-start-x,
+                                    root.drag-start-y,
+                                    root.drag-start-x,
+                                    root.drag-start-y,
+                                );
+                            } else if root.active-tool == 9 {
+                                if root.begin-brush(
+                                        root.annotation-color,
+                                        root.annotation-weight,
+                                        root.drag-start-x,
+                                        root.drag-start-y,
+                                        canvas.image-width / 1px,
+                                        canvas.image-height / 1px,
+                                    ) {
+                                    root.dragging = true;
+                                    root.annotation-draft-visible = true;
+                                    root.raster-draft-valid = false;
+                                    root.effect-draft-dirty = false;
+                                    root.brush-draft-dirty = true;
+                                }
+                            } else {
+                                root.dragging = true;
+                                root.annotation-draft-visible = true;
+                                root.raster-draft-valid = false;
+                                root.effect-draft-dirty =
+                                    root.active-tool == 4 || root.active-tool == 5;
+                                root.brush-draft-dirty = false;
+                            }
+                        } else if event.kind == PointerEventKind.up {
+                            if root.panning {
+                                root.panning = false;
+                                return;
+                            }
+                            if !root.dragging {
+                                root.annotation-drag-pending = false;
+                                return;
+                            }
+                            root.gesture-current-x = root.active-tool == 0
+                                ? root.normalized-canvas-x(self.mouse-x)
+                                : root.clamp-selection-x(root.normalized-canvas-x(self.mouse-x));
+                            root.gesture-current-y = root.active-tool == 0
+                                ? root.normalized-canvas-y(self.mouse-y)
+                                : root.clamp-selection-y(root.normalized-canvas-y(self.mouse-y));
+                            // A release can arrive after the last move was coalesced.
+                            if root.active-tool == 0 {
+                                root.update-crop-gesture(root.gesture-current-x, root.gesture-current-y);
+                            } else if root.active-tool == 8 {
+                                root.update-annotation-gesture(root.gesture-current-x, root.gesture-current-y);
+                            }
+                            if root.active-tool == 0 {
+                                root.finish-crop-gesture();
+                            } else if root.active-tool == 8
+                                    && root.selected-annotation-index >= 0
+                                    && root.annotation-geometry-changed() {
+                                root.annotation-transform-pending =
+                                    root.selected-annotation-drag-ready;
+                                root.transform-annotation(
+                                    root.selected-annotation-index,
+                                    root.selected-annotation-x,
+                                    root.selected-annotation-y,
+                                    root.selected-annotation-width,
+                                    root.selected-annotation-height,
+                                );
+                            } else if root.active-tool == 7 {
+                                root.clear-annotation-draft();
+                                root.place-text();
+                            } else if root.active-tool == 9 {
+                                root.extend-brush(
+                                    root.gesture-current-x,
+                                    root.gesture-current-y,
+                                    canvas.image-width / 1px,
+                                    canvas.image-height / 1px,
+                                );
+                                root.commit-brush();
+                            } else if root.active-tool > 0 && root.active-tool != 8 {
+                                if root.active-tool == 4 || root.active-tool == 5 {
+                                    root.refresh-effect-draft();
+                                }
+                                root.apply-tool(
+                                    root.active-tool,
+                                    root.annotation-color,
+                                    root.annotation-weight,
+                                    "",
+                                    root.drag-start-x,
+                                    root.drag-start-y,
+                                    root.gesture-current-x,
+                                    root.gesture-current-y,
+                                );
+                            }
+                            root.dragging = false;
+                            if root.copy-on-release {
+                                root.copy-on-release = false;
+                                if abs(root.gesture-current-x - root.drag-start-x) * canvas.image-width < 2px
+                                        && abs(root.gesture-current-y - root.drag-start-y) * canvas.image-height < 2px {
+                                    root.copy-current-selection();
+                                }
+                            }
+                        } else if event.kind == PointerEventKind.cancel {
+                            root.cancel-current-gesture();
+                        }
+                    }
+
+                    moved => {
+                        root.resume-pending-annotation-drag();
+                        if root.panning {
+                            root.canvas-pan-x = root.original-pan-x
+                                + self.mouse-x - root.pan-drag-start-x;
+                            root.canvas-pan-y = root.original-pan-y
+                                + self.mouse-y - root.pan-drag-start-y;
+                            root.clamp-pan();
+                        } else if root.dragging {
+                            root.gesture-current-x = root.active-tool == 0
+                                ? root.normalized-canvas-x(self.mouse-x)
+                                : root.clamp-selection-x(root.normalized-canvas-x(self.mouse-x));
+                            root.gesture-current-y = root.active-tool == 0
+                                ? root.normalized-canvas-y(self.mouse-y)
+                                : root.clamp-selection-y(root.normalized-canvas-y(self.mouse-y));
+                            if root.active-tool == 0 {
+                                root.update-crop-gesture(
+                                    root.gesture-current-x,
+                                    root.gesture-current-y,
+                                );
+                            } else if root.active-tool == 8 {
+                                root.update-annotation-gesture(
+                                    root.gesture-current-x,
+                                    root.gesture-current-y,
+                                );
+                            } else if root.active-tool == 9 {
+                                root.extend-brush(
+                                    root.gesture-current-x,
+                                    root.gesture-current-y,
+                                    canvas.image-width / 1px,
+                                    canvas.image-height / 1px,
+                                );
+                                root.brush-draft-dirty = true;
+                            } else if root.active-tool == 4 || root.active-tool == 5 {
+                                root.effect-draft-dirty = true;
+                                if !root.raster-draft-valid {
+                                    root.refresh-effect-draft();
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if root.active-tool == 0 && !root.busy && (root.capture-mode || root.dragging)
+                        && !root.selection-finalized && !root.panning && !root.show-shortcuts
+                        && (!root.dragging || root.crop-drag-mode != 1)
+                        && canvas-touch.has-hover
+                        && root.point-inside-image(canvas-touch.mouse-x, canvas-touch.mouse-y): CaptureLoupe {
+                    source: root.screenshot-image;
+                    sample(x, y) => { return root.sample-loupe(x, y); }
+                    normalized-x: root.normalized-canvas-x(canvas-touch.mouse-x);
+                    normalized-y: root.normalized-canvas-y(canvas-touch.mouse-y);
+                    source-width: root.source-width;
+                    source-height: root.source-height;
+                    x: canvas-touch.mouse-x + self.width + 26px < canvas.width
+                        ? canvas-touch.mouse-x + 18px : canvas-touch.mouse-x - self.width - 18px;
+                    y: canvas-touch.mouse-y + self.height + 26px < canvas.height
+                        ? canvas-touch.mouse-y + 18px : canvas-touch.mouse-y - self.height - 18px;
+                }
+
+                inline-text-input := TextInput {
+                    private property <length> short-edge: min(canvas.image-width, canvas.image-height);
+                    private property <length> inset: max(3px, self.short-edge / 360);
+                    visible: root.capture-mode && root.text-placement-pending;
+                    enabled: self.visible && !root.busy;
+                    x: canvas.image-x + root.text-placement-x * canvas.image-width + self.inset;
+                    y: canvas.image-y + root.text-placement-y * canvas.image-height + self.inset;
+                    width: max(1px, root.text-placement-width * canvas.image-width - 2 * self.inset);
+                    height: max(1px, root.text-placement-height * canvas.image-height - 2 * self.inset);
+                    text <=> root.annotation-text;
+                    color: root.active-annotation-color;
+                    font-size: max(12px, min(self.short-edge / 42, self.height / 1.45));
+                    single-line: false;
+                    wrap: word-wrap;
+                    accessible-label: @tr("Annotation text");
+                }
+
+                text-entry := Rectangle {
+                    visible: !root.capture-mode && root.text-placement-pending;
+                    width: min(480px, canvas.width - 32px);
+                    height: 54px;
+                    x: max(
+                        16px,
+                        min(
+                            canvas.width - self.width - 16px,
+                            canvas.image-x + root.text-placement-x * canvas.image-width,
+                        ),
+                    );
+                    private property <length> below-y:
+                        canvas.image-y
+                        + (root.text-placement-y + root.text-placement-height) * canvas.image-height
+                        + 10px;
+                    y: self.below-y + self.height <= canvas.workspace-height - 12px
+                        ? self.below-y
+                        : max(
+                            12px,
+                            canvas.image-y + root.text-placement-y * canvas.image-height
+                                - self.height - 10px,
+                        );
+                    border-radius: 16px;
+                    background: #171820f7;
+                    border-width: 1px;
+                    border-color: #5a5c6b;
+
+                    TouchArea { }
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 6px;
+
+                        text-placement-input := OksydTextField {
+                            horizontal-stretch: 1;
+                            text <=> root.annotation-text;
+                            placeholder-text: @tr("Annotation text");
+                            accessible-name: @tr("Annotation text");
+                            compact: true;
+                            enabled: !root.busy;
+                            accepted => { root.commit-text-placement(); }
+                        }
+
+                        OksydButton {
+                            text: @tr("Cancel");
+                            textual: true;
+                            enabled: !root.busy;
+                            clicked => {
+                                root.cancel-text-placement();
+                                editor-focus.focus();
+                            }
+                        }
+
+                        OksydButton {
+                            text: @tr("Done");
+                            primary: true;
+                            enabled: !root.busy && root.annotation-text != "";
+                            clicked => { root.commit-text-placement(); }
+                        }
+                    }
+                }
+
+                tool-palette := EditorToolStrip {
+                    visible: canvas.controls-visible;
+                    x: root.capture-mode
+                        ? max(8px, min(parent.width - self.width - 8px, canvas.selection-right - self.width))
+                        : (parent.width - self.width) / 2;
+                    y: root.capture-mode ? canvas.tools-y : parent.height - self.height - 18px;
+                    capture-mode: root.capture-mode;
+                    active-tool: root.active-tool;
+                    tool-switch-available: root.tool-switch-available;
+                    selection-finalized: root.selection-finalized;
+                    export-available: root.export-available;
+                    can-undo: root.can-undo && root.history-available;
+                    can-redo: root.can-redo && root.history-available;
+                    busy: root.busy;
+                    select-tool(tool) => { root.select-tool(tool); }
+                    undo => { root.undo(); }
+                    redo => { root.redo(); }
+                    copy-recognized-text => {
+                        root.copy-recognized-text(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                    }
+                    scan-qr => {
+                        root.scan-qr(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                    }
+                    save-selection => {
+                        root.save-selection(root.selection-x, root.selection-y, root.selection-width, root.selection-height);
+                    }
+                    copy-current-selection => { root.copy-current-selection(); }
+                    cancel => { root.cancel(); }
+                }
+
+                context-palette := Rectangle {
+                    visible: canvas.controls-visible && canvas.contextual-tools-visible;
+                    width: root.active-tool == 8 && root.selected-annotation-supports-text ? 450px
+                        : root.active-tool == 1 || root.active-tool == 2
+                            || root.active-tool == 9 ? 280px
+                        : root.active-tool == 3 || root.active-tool == 6
+                            || root.active-tool == 7 ? 148px
+                        : root.selected-annotation-supports-color
+                            && root.selected-annotation-supports-weight ? 312px
+                        : root.selected-annotation-supports-color ? 184px
+                        : 58px;
+                    height: 52px;
+                    x: root.capture-mode
+                        ? max(8px, min(parent.width - self.width - 8px, tool-palette.x + 34px))
+                        : (parent.width - self.width) / 2;
+                    y: !root.capture-mode ? tool-palette.y - self.height - 8px
+                        : canvas.styles-above ? max(8px, tool-palette.y - self.height - 4px)
+                        : tool-palette.y + tool-palette.height + 4px;
+                    border-radius: root.capture-mode ? 11px : 16px;
+                    background: OksydTheme.tool-surface;
+                    border-width: 1px;
+                    border-color: OksydTheme.tool-border;
+
+                    TouchArea { }
+                    HorizontalLayout {
+                        padding: 6px;
+                        spacing: 4px;
+
+                        selected-text-input := OksydTextField {
+                            visible: root.active-tool == 8
+                                && root.selected-annotation-supports-text;
+                            width: self.visible ? 184px : 0px;
+                            text <=> root.selected-annotation-text;
+                            placeholder-text: @tr("Annotation text");
+                            accessible-name: @tr("Annotation text");
+                            compact: true;
+                            enabled: !root.busy;
+                            accepted => {
+                                root.commit-selected-text();
+                            }
+                        }
+
+                        OksydButton {
+                            visible: root.active-tool == 8
+                                && root.selected-annotation-supports-text;
+                            width: self.visible ? 72px : 0px;
+                            text: @tr("Done");
+                            textual: true;
+                            enabled: !root.busy
+                                && root.selected-annotation-text != ""
+                                && root.selected-text-dirty;
+                            clicked => { root.commit-selected-text(); }
+                        }
+
+                        if root.active-tool == 1 || root.active-tool == 2
+                            || root.active-tool == 3 || root.active-tool == 6
+                            || root.active-tool == 9
+                            || root.active-tool == 7
+                            || (root.active-tool == 8
+                                && root.selected-annotation-supports-color): HorizontalLayout {
+                            width: 120px;
+                            spacing: 0px;
+
+                            StyleColorButton {
+                                swatch: #bec2ff;
+                                label: @tr("Lavender");
+                                selected: root.annotation-color == 0;
+                                enabled: !root.busy && !root.selected-text-dirty;
+                                chosen => { root.choose-annotation-color(0); }
+                            }
+                            StyleColorButton {
+                                swatch: #ff5c6c;
+                                label: @tr("Red");
+                                selected: root.annotation-color == 1;
+                                enabled: !root.busy && !root.selected-text-dirty;
+                                chosen => { root.choose-annotation-color(1); }
+                            }
+                            StyleColorButton {
+                                swatch: #ffda5c;
+                                label: @tr("Yellow");
+                                selected: root.annotation-color == 2;
+                                enabled: !root.busy && !root.selected-text-dirty;
+                                chosen => { root.choose-annotation-color(2); }
+                            }
+                        }
+
+                        if root.active-tool == 1 || root.active-tool == 2
+                            || root.active-tool == 9
+                            || (root.active-tool == 8
+                                && root.selected-annotation-supports-weight): HorizontalLayout {
+                            width: 120px;
+                            spacing: 0px;
+
+                            StyleWeightButton {
+                                weight: 0;
+                                label: @tr("Thin");
+                                selected: root.annotation-weight == 0;
+                                enabled: !root.busy && !root.selected-text-dirty;
+                                chosen => { root.choose-annotation-weight(0); }
+                            }
+                            StyleWeightButton {
+                                weight: 1;
+                                label: @tr("Medium");
+                                selected: root.annotation-weight == 1;
+                                enabled: !root.busy && !root.selected-text-dirty;
+                                chosen => { root.choose-annotation-weight(1); }
+                            }
+                            StyleWeightButton {
+                                weight: 2;
+                                label: @tr("Thick");
+                                selected: root.annotation-weight == 2;
+                                enabled: !root.busy && !root.selected-text-dirty;
+                                chosen => { root.choose-annotation-weight(2); }
+                            }
+                        }
+
+                        if root.active-tool == 8 && root.selected-annotation-index >= 0: EditorToolButton {
+                            icon: @image-url("../../assets/icons/delete.svg");
+                            label: @tr("Delete annotation");
+                            enabled: !root.busy && !root.selected-text-dirty;
+                            chosen => {
+                                let index = root.selected-annotation-index;
+                                root.clear-annotation-selection();
+                                root.delete-annotation(index);
+                            }
+                        }
+                    }
+                }
+
+                if root.status-visible && (!root.busy || !root.show-busy-overlay): Rectangle {
+                    x: 20px;
+                    y: 20px;
+                    width: min(440px, parent.width - 40px);
+                    height: 44px;
+                    border-radius: 13px;
+                    background: #1b1c24f2;
+                    border-width: 1px;
+                    border-color: root.status-error ? #ff8f988c : #464754;
+                    accessible-role: text;
+                    accessible-label: root.status-text;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            border-radius: 4px;
+                            background: root.status-error ? OksydTheme.error
+                                : root.busy ? OksydTheme.brand-focus
+                                : OksydTheme.success;
+                        }
+
+                        Text {
+                            horizontal-stretch: 1;
+                            text: root.status-text;
+                            color: root.status-error ? #ffadb3 : #d6d4de;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+
+                        if root.status-error && !root.busy: OksydButton {
+                            icon: @image-url("../../assets/icons/close.svg");
+                            accessible-name: @tr("Dismiss error message");
+                            textual: true;
+                            compact: true;
+                            clicked => { root.dismiss-status(); }
+                        }
+                    }
+
+                    Tooltip { text: @markdown("\{root.status-text}"); }
+                }
+
+                if root.busy && root.show-busy-overlay: Rectangle {
+                    background: #00000072;
+
+                    Rectangle {
+                        width: 220px;
+                        height: root.busy-cancelable ? 88px : 52px;
+                        x: (parent.width - self.width) / 2;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 14px;
+                        background: #292a35;
+                        border-width: 1px;
+                        border-color: #464754;
+
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 4px;
+
+                            Text {
+                                vertical-stretch: 1;
+                                text: root.status-text;
+                                color: #f4f2fb;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+
+                            if root.busy-cancelable: OksydButton {
+                                text: @tr("Cancel");
+                                textual: true;
+                                compact: true;
+                                clicked => { root.cancel-busy-operation(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+        }
+
+        if root.show-shortcuts: ShortcutPanel {
+            context: ShortcutContext.screenshot;
+            dismiss => { root.show-shortcuts = false; }
+        }
+    }
+}
