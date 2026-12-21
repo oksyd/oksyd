@@ -1,8 +1,17 @@
+## [0.1.10] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- Show update progress and explain skipped automatic downloads
 ## [0.1.9] - 2026-12-21
 
 ### 🚀 Features
 
 - Add encrypted storage and retention limits for clipboard history
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.9
 ## [0.1.8] - 2026-12-21
 
 ### 🚀 Features
