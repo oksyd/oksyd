@@ -1,8 +1,17 @@
+## [0.1.7] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- Stabilize Wayland shortcuts and improve runtime failure recovery
 ## [0.1.6] - 2026-12-21
 
 ### 🐛 Bug Fixes
 
 - Ci
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.6
 ## [0.1.5] - 2026-12-21
 
 ### 🐛 Bug Fixes
