@@ -222,7 +222,7 @@ impl Controller {
             },
         );
         passkeys::wire(main);
-        updates::wire(main, &preferences);
+        updates::wire(main, &windows, &preferences);
 
         launcher::refresh(launcher, &state, &totp, "");
         refresh_dashboard(main, &state, &totp);

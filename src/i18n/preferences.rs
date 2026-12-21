@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::LanguagePreference;
 
-const PREFERENCES_VERSION: u32 = 6;
+const PREFERENCES_VERSION: u32 = 7;
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -55,6 +55,7 @@ pub enum HotkeyPreference {
 pub struct ShortcutPreferences {
     pub launcher: HotkeyPreference,
     pub clipboard: HotkeyPreference,
+    pub screenshot: Option<HotkeyPreference>,
 }
 
 impl Default for ShortcutPreferences {
@@ -62,17 +63,41 @@ impl Default for ShortcutPreferences {
         Self {
             launcher: HotkeyPreference::default(),
             clipboard: HotkeyPreference::CLIPBOARD,
+            screenshot: Some(HotkeyPreference::SCREENSHOT),
         }
     }
 }
 
 impl ShortcutPreferences {
+    pub(crate) const fn bindings(self) -> [Option<HotkeyPreference>; 3] {
+        [Some(self.launcher), Some(self.clipboard), self.screenshot]
+    }
+
+    // Never take a shortcut already assigned before screenshots had their own binding.
+    pub(crate) fn suggested_screenshot(
+        launcher: HotkeyPreference,
+        clipboard: HotkeyPreference,
+    ) -> Option<HotkeyPreference> {
+        let suggested = HotkeyPreference::SCREENSHOT;
+        [launcher, clipboard]
+            .into_iter()
+            .all(|key| key.binding() != suggested.binding())
+            .then_some(suggested)
+    }
+
     pub(crate) fn validate(self) -> Result<()> {
-        if !self.launcher.is_valid() || !self.clipboard.is_valid() {
-            bail!("invalid global shortcut");
-        }
-        if self.launcher.binding() == self.clipboard.binding() {
-            bail!("global shortcuts must be distinct");
+        let mut keys = self
+            .bindings()
+            .into_iter()
+            .flatten()
+            .map(HotkeyPreference::binding);
+        while let Some(key) = keys.next() {
+            if !key.is_valid() {
+                bail!("invalid global shortcut");
+            }
+            if keys.clone().any(|other| key == other) {
+                bail!("global shortcuts must be distinct");
+            }
         }
         Ok(())
     }
@@ -123,6 +148,10 @@ impl HotkeyPreference {
     pub const CLIPBOARD: Self = Self::Custom(HotkeyBinding {
         modifiers: HotkeyModifiers(HotkeyModifiers::SUPER | HotkeyModifiers::SHIFT),
         key: 'V',
+    });
+    pub const SCREENSHOT: Self = Self::Custom(HotkeyBinding {
+        modifiers: HotkeyModifiers(HotkeyModifiers::SUPER | HotkeyModifiers::SHIFT),
+        key: 'S',
     });
 
     #[must_use]
@@ -253,10 +282,6 @@ impl HotkeyPreference {
         });
         parts.join("+")
     }
-
-    fn is_valid(self) -> bool {
-        self.binding().is_valid()
-    }
 }
 
 impl HotkeyBinding {
@@ -358,6 +383,7 @@ pub(crate) struct PortablePreferences {
     pub hotkey: HotkeyPreference,
     #[serde(default = "default_clipboard_hotkey")]
     pub clipboard_hotkey: HotkeyPreference,
+    pub screenshot_hotkey: Option<HotkeyPreference>,
     pub shell_executable: Option<PathBuf>,
     pub shell_timeout_seconds: u32,
     pub clipboard_clear: ClipboardClearPreference,
@@ -372,6 +398,7 @@ impl PortablePreferences {
         ShortcutPreferences {
             launcher: self.hotkey,
             clipboard: self.clipboard_hotkey,
+            screenshot: self.screenshot_hotkey,
         }
     }
 }
@@ -387,6 +414,7 @@ struct PreferencesFile {
     hotkey: HotkeyPreference,
     #[serde(default = "default_clipboard_hotkey")]
     clipboard_hotkey: HotkeyPreference,
+    screenshot_hotkey: Option<HotkeyPreference>,
     #[serde(default)]
     shell_executable: Option<PathBuf>,
     #[serde(default = "default_shell_timeout_seconds")]
@@ -436,7 +464,7 @@ impl Preferences {
     pub(super) fn load_from(path: PathBuf) -> Result<Self> {
         let Some(file) = crate::persistence::read_state::<PreferencesFile>(
             &path,
-            &[1, 2, 3, 4, 5, PREFERENCES_VERSION],
+            &[1, 2, 3, 4, 5, 6, PREFERENCES_VERSION],
         )?
         else {
             return Ok(Self::defaults(path));
@@ -446,6 +474,11 @@ impl Preferences {
         let shortcuts = ShortcutPreferences {
             launcher: file.hotkey,
             clipboard: file.clipboard_hotkey,
+            screenshot: if file.version < 7 {
+                ShortcutPreferences::suggested_screenshot(file.hotkey, file.clipboard_hotkey)
+            } else {
+                file.screenshot_hotkey
+            },
         };
         shortcuts.validate()?;
         let (update_proxy, update_checks) = if let Ok(address) =
@@ -566,6 +599,7 @@ impl Preferences {
             theme: self.theme,
             hotkey: self.shortcuts.launcher,
             clipboard_hotkey: self.shortcuts.clipboard,
+            screenshot_hotkey: self.shortcuts.screenshot,
             shell_executable: self.shell_executable.clone(),
             shell_timeout_seconds: self.shell_timeout_seconds,
             clipboard_clear: self.clipboard_clear,
@@ -729,6 +763,7 @@ impl Preferences {
             theme: self.theme,
             hotkey: self.shortcuts.launcher,
             clipboard_hotkey: self.shortcuts.clipboard,
+            screenshot_hotkey: self.shortcuts.screenshot,
             shell_executable: self.shell_executable.clone(),
             shell_timeout_seconds: self.shell_timeout_seconds,
             clipboard_clear: self.clipboard_clear,

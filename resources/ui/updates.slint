@@ -1,5 +1,6 @@
 export enum UpdateStatus {
-    idle, checking, current, unpublished, failed, downloading, download-failed, opening, opened, open-failed
+    idle, checking, current, unpublished, failed, opening, open-failed,
+    downloading, download-failed, ready, installing, install-failed, install-cancelled, restart-required
 }
 
 export global Updates {
@@ -11,10 +12,15 @@ export global Updates {
     out property <bool> proxy-dirty: self.proxy != self.proxy-draft;
     in-out property <string> version;
     in-out property <bool> can-install;
+    in-out property <bool> restart-requested;
     in-out property <int> progress;
     out property <bool> available: self.version != "";
     out property <bool> busy: self.status == UpdateStatus.checking
-        || self.status == UpdateStatus.downloading || self.status == UpdateStatus.opening;
+        || self.status == UpdateStatus.downloading || self.status == UpdateStatus.opening
+        || self.status == UpdateStatus.installing;
+    out property <bool> ready-to-install: self.can-install && (self.status == UpdateStatus.ready
+        || self.status == UpdateStatus.install-failed || self.status == UpdateStatus.install-cancelled);
+    out property <bool> restart-pending: self.status == UpdateStatus.restart-required;
     callback set-automatic(bool);
     callback save-proxy(string);
     public function reset-proxy() {
@@ -25,4 +31,6 @@ export global Updates {
     callback view-release();
     callback download();
     callback cancel();
+    callback install();
+    callback restart();
 }

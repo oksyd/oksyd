@@ -6,6 +6,7 @@ pub mod file_dialog;
 pub mod hotkey;
 pub mod instance;
 pub mod open;
+pub(crate) mod packagekit;
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) mod paste;
 #[cfg(not(all(unix, not(target_os = "macos"))))]

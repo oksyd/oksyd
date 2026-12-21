@@ -1,6 +1,6 @@
 use slint::ComponentHandle;
 
-use crate::ui::{LauncherWindow, MainWindow, runtime};
+use crate::ui::{LauncherWindow, MainWindow, UpdateStatus, Updates, runtime};
 
 pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow) {
     let weak = launcher.as_weak();
@@ -59,27 +59,7 @@ pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow) {
         }
     });
 
-    let quit_launcher = launcher.as_weak();
-    launcher.on_quit(move || {
-        if let Some(launcher) = quit_launcher.upgrade() {
-            if launcher.get_close_blocked() {
-                return;
-            }
-            launcher.invoke_cancel_shell();
-            launcher.invoke_cancel_sensitive_action();
-        }
-        let _ = slint::quit_event_loop();
-    });
-    let quit_main = main.as_weak();
-    main.on_quit(move || {
-        if let Some(main) = quit_main.upgrade() {
-            if main.get_close_blocked() {
-                return;
-            }
-            main.invoke_cancel_sensitive_action();
-        }
-        let _ = slint::quit_event_loop();
-    });
+    wire_quit(main, launcher);
     let close_launcher = launcher.as_weak();
     launcher.window().on_close_requested(move || {
         if let Some(launcher) = close_launcher.upgrade() {
@@ -106,4 +86,63 @@ pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow) {
         }
         slint::CloseRequestResponse::HideWindow
     });
+}
+
+fn wire_quit(main: &MainWindow, launcher: &LauncherWindow) {
+    let quit_main = main.as_weak();
+    launcher.on_quit(move || {
+        if let Some(main) = quit_main.upgrade() {
+            main.invoke_quit();
+        }
+    });
+    let quit_main = main.as_weak();
+    let quit_launcher = launcher.as_weak();
+    main.on_quit(move || {
+        let Some(main) = quit_main.upgrade() else {
+            return;
+        };
+        let launcher = quit_launcher.upgrade();
+        if main.global::<Updates>().get_status() == UpdateStatus::Installing
+            || main.get_close_blocked()
+            || launcher
+                .as_ref()
+                .is_some_and(LauncherWindow::get_close_blocked)
+        {
+            return;
+        }
+        if let Some(launcher) = launcher {
+            launcher.invoke_cancel_shell();
+            launcher.invoke_cancel_sensitive_action();
+        }
+        main.invoke_cancel_sensitive_action();
+        let _ = slint::quit_event_loop();
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn installing_an_update_blocks_quit_from_both_windows() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let launcher = LauncherWindow::new().unwrap();
+        wire_quit(&main, &launcher);
+        let cancelled = Rc::new(Cell::new(false));
+        let observed = cancelled.clone();
+        launcher.on_cancel_shell(move || observed.set(true));
+
+        let updates = main.global::<Updates>();
+        updates.set_status(UpdateStatus::Installing);
+        main.invoke_quit();
+        launcher.invoke_quit();
+        assert!(!cancelled.get());
+
+        updates.set_status(UpdateStatus::InstallCancelled);
+        launcher.invoke_quit();
+        assert!(cancelled.get());
+        assert!(!updates.get_restart_requested());
+    }
 }

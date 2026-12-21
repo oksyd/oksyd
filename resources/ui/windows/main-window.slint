@@ -100,8 +100,10 @@ export component MainWindow inherits OksydWindow {
     in-out property <bool> shortcuts-pending;
     in-out property <bool> launcher-managed;
     in-out property <bool> clipboard-managed;
+    in-out property <bool> screenshot-managed;
     in-out property <string> launcher-suggestion;
     in-out property <string> clipboard-suggestion;
+    in-out property <string> screenshot-suggestion;
     in-out property <string> hotkey-display: "Alt + Space";
     in-out property <string> shell-executable;
     in-out property <string> shell-saved-executable;
@@ -110,6 +112,9 @@ export component MainWindow inherits OksydWindow {
     in-out property <bool> clipboard-history-enabled: false;
     in property <string> clipboard-shortcut;
     in property <bool> clipboard-shortcut-error;
+    in property <bool> screenshot-shortcut-supported: true;
+    in property <string> screenshot-shortcut;
+    in property <bool> screenshot-shortcut-error;
     in-out property <[ClipboardItem]> clipboard-items;
     in-out property <int> clipboard-pinned-count;
     in-out property <string> clipboard-query;
@@ -222,7 +227,7 @@ export component MainWindow inherits OksydWindow {
     in-out property <int> config-import-local-paths: 0;
     in-out property <int> config-import-unavailable-paths: 0;
     in-out property <int> settings-section;
-    private property <bool> settings-recording-shortcut: false;
+    in-out property <bool> settings-recording-shortcut: false;
     // A freshly locked page can already own new input before an unlock
     // request exists (for example, the confirmation field during setup).
     private property <bool> has-vault-state: root.show-passkey-manager
@@ -241,6 +246,7 @@ export component MainWindow inherits OksydWindow {
 
     callback open-launcher();
     callback capture-area();
+    callback capture-area-shortcut();
     callback launch-application(string);
     callback launch-application-action(string, string);
     callback application-query-edited(string);
@@ -271,6 +277,7 @@ export component MainWindow inherits OksydWindow {
     callback set-theme(int);
     callback configure-shortcuts();
     callback authorize-shortcut(ShortcutTarget);
+    callback disable-screenshot-shortcut();
     callback set-hotkey(ShortcutTarget, string, bool, bool, bool, bool);
     callback save-shell-executable(string);
     callback set-shell-timeout(int);
@@ -970,8 +977,10 @@ export component MainWindow inherits OksydWindow {
                 shortcuts-pending: root.shortcuts-pending;
                 launcher-managed: root.launcher-managed;
                 clipboard-managed: root.clipboard-managed;
+                screenshot-managed: root.screenshot-managed;
                 launcher-suggestion: root.launcher-suggestion;
                 clipboard-suggestion: root.clipboard-suggestion;
+                screenshot-suggestion: root.screenshot-suggestion;
                 hotkey-display: root.hotkey-display;
                 recording-shortcut <=> root.settings-recording-shortcut;
                 shell-executable <=> root.shell-executable;
@@ -981,6 +990,9 @@ export component MainWindow inherits OksydWindow {
                 clipboard-history-enabled <=> root.clipboard-history-enabled;
                 clipboard-shortcut: root.clipboard-shortcut;
                 clipboard-shortcut-error: root.clipboard-shortcut-error;
+                screenshot-shortcut-supported: root.screenshot-shortcut-supported;
+                screenshot-shortcut: root.screenshot-shortcut;
+                screenshot-shortcut-error: root.screenshot-shortcut-error;
                 file-search-enabled <=> root.file-search-enabled;
                 file-search-root-count: root.file-search-root-count;
                 usage-ranking <=> root.usage-ranking;
@@ -999,6 +1011,7 @@ export component MainWindow inherits OksydWindow {
                 }
                 configure-shortcuts => { root.configure-shortcuts(); }
                 authorize-shortcut(target) => { root.authorize-shortcut(target); }
+                disable-screenshot-shortcut => { root.disable-screenshot-shortcut(); }
                 set-hotkey(target, key, control, alt, shift, meta) => {
                     root.set-hotkey(target, key, control, alt, shift, meta);
                 }
@@ -1264,6 +1277,7 @@ export component MainWindow inherits OksydWindow {
                 : root.active-page == 3 ? ShortcutContext.clipboard
                 : ShortcutContext.passkeys;
             global-shortcut: root.hotkey-display;
+            screenshot-shortcut: root.screenshot-shortcut-error ? "" : root.screenshot-shortcut;
             dismiss => {
                 root.close-shortcuts();
             }

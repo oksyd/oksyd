@@ -128,10 +128,26 @@ fn run_desktop(preferences: Preferences, preferences_warning: Option<anyhow::Err
     diagnostics::info("lifecycle", "desktop event loop started");
     slint::run_event_loop_until_quit().context("the Slint event loop exited unexpectedly")?;
 
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let restart = main_window
+        .global::<oksyd::ui::Updates>()
+        .get_restart_requested();
     #[cfg(all(unix, not(target_os = "macos")))]
     drop(tray);
     drop(controller);
+    drop((screenshot_editor, launcher, main_window));
     drop(instance);
+
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    if restart {
+        use std::{os::unix::process::CommandExt, process::Command};
+
+        // Replace this process only after releasing its desktop services and
+        // instance lock. The previous executable may already be unlinked.
+        diagnostics::info("lifecycle", "restarting after update");
+        return Err(Command::new("/usr/bin/oksyd").exec())
+            .context("failed to restart oksyd after update");
+    }
     Ok(())
 }
 

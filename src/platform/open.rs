@@ -14,29 +14,6 @@ pub fn open(path: &Path) -> Result<()> {
     run(path, false)
 }
 
-pub(crate) fn installer(path: &Path) -> Result<()> {
-    // The Snap-provided App Center may be absent from the session's MIME cache.
-    #[cfg(target_os = "linux")]
-    {
-        use std::process::{Command, Stdio};
-        let center = Path::new("/var/lib/snapd/desktop/applications/snap-store_snap-store.desktop");
-        if center.is_file()
-            && Command::new("gio")
-                .arg("launch")
-                .arg(center)
-                .arg(path)
-                .stdin(Stdio::null())
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .is_ok_and(|status| status.success())
-        {
-            return Ok(());
-        }
-    }
-    open(path)
-}
-
 /// Reveals a file in its containing directory.
 ///
 /// # Errors

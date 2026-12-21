@@ -36,6 +36,10 @@ msgstr ""
 msgid "Couldn't save the setting"
 msgstr ""
 
+#: resources/ui/i18n.slint:260
+msgid "Finish your current task before restarting oksyd"
+msgstr ""
+
 #: resources/ui/i18n.slint:255 resources/ui/dialogs/totp.slint:733
 msgid "Working…"
 msgstr ""
@@ -2248,8 +2252,32 @@ msgstr ""
 msgid "Couldn't open the update"
 msgstr ""
 
-#: resources/ui/views/settings.slint:623
-msgid "Restart oksyd after installation"
+#: resources/ui/views/settings.slint:671
+msgid "Version {} installed"
+msgstr ""
+
+#: resources/ui/views/settings.slint:672
+msgid "Version {} ready to install"
+msgstr ""
+
+#: resources/ui/views/settings.slint:684
+msgid "Installing update…"
+msgstr ""
+
+#: resources/ui/views/settings.slint:685
+msgid "Installation failed"
+msgstr ""
+
+#: resources/ui/views/settings.slint:686
+msgid "Installation cancelled"
+msgstr ""
+
+#: resources/ui/views/settings.slint:709
+msgid "Update and restart"
+msgstr ""
+
+#: resources/ui/views/settings.slint:716
+msgid "Restart now"
 msgstr ""
 
 #: resources/ui/views/settings.slint:627
@@ -2264,8 +2292,8 @@ msgstr ""
 msgid "Check for updates"
 msgstr ""
 
-#: resources/ui/views/settings.slint:656 resources/ui/views/settings.slint:658
-msgid "Check for updates automatically"
+#: resources/ui/views/settings.slint:734 resources/ui/views/settings.slint:737
+msgid "Automatically check for and download updates"
 msgstr ""
 
 #: resources/ui/views/settings.slint:666 resources/ui/views/settings.slint:671
@@ -2572,6 +2600,12 @@ msgid "Suggested: {}"
 msgstr ""
 
 msgid "Enable"
+msgstr ""
+
+msgid "Disable"
+msgstr ""
+
+msgid "Disabled"
 msgstr ""
 
 msgid "Retry"

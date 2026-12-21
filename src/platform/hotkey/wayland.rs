@@ -17,18 +17,29 @@ mod trigger;
 
 const LAUNCHER: &str = "toggle";
 const CLIPBOARD: &str = "clipboard";
+const SCREENSHOT: &str = "screenshot";
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 struct Actions {
     launcher: bool,
     clipboard: bool,
+    screenshot: bool,
 }
 
 impl Actions {
+    fn contains(self, target: ShortcutTarget) -> bool {
+        match target {
+            ShortcutTarget::Launcher => self.launcher,
+            ShortcutTarget::Clipboard => self.clipboard,
+            ShortcutTarget::Screenshot => self.screenshot,
+        }
+    }
+
     fn with(mut self, target: ShortcutTarget) -> Self {
         match target {
             ShortcutTarget::Launcher => self.launcher = true,
             ShortcutTarget::Clipboard => self.clipboard = true,
+            ShortcutTarget::Screenshot => self.screenshot = true,
         }
         self
     }
@@ -37,24 +48,35 @@ impl Actions {
         Self {
             launcher: self.launcher || other.launcher,
             clipboard: self.clipboard || other.clipboard,
+            screenshot: self.screenshot || other.screenshot,
         }
     }
 
-    fn shortcuts(self, hints: ShortcutPreferences) -> Vec<NewShortcut> {
-        let mut shortcuts = Vec::with_capacity(2);
-        if self.launcher {
-            shortcuts.push(
-                NewShortcut::new(LAUNCHER, native_text(NativeText::ShowOksyd))
-                    .preferred_trigger(Some(hints.launcher.portal_trigger().as_str())),
-            );
-        }
-        if self.clipboard {
-            shortcuts.push(
-                NewShortcut::new(CLIPBOARD, native_text(NativeText::OpenClipboard))
-                    .preferred_trigger(Some(hints.clipboard.portal_trigger().as_str())),
-            );
-        }
-        shortcuts
+    fn shortcuts(self, request: Option<Authorization>) -> Vec<NewShortcut> {
+        // Restoring the session must not replace an existing or explicitly
+        // cleared system binding with the application's last suggestion.
+        [
+            (ShortcutTarget::Launcher, LAUNCHER, NativeText::ShowOksyd),
+            (
+                ShortcutTarget::Clipboard,
+                CLIPBOARD,
+                NativeText::OpenClipboard,
+            ),
+            (
+                ShortcutTarget::Screenshot,
+                SCREENSHOT,
+                NativeText::CaptureArea,
+            ),
+        ]
+        .into_iter()
+        .filter(|(target, ..)| self.contains(*target))
+        .map(|(target, id, description)| {
+            let preferred = request
+                .filter(|new| new.target == target)
+                .map(|new| new.suggestion.portal_trigger());
+            NewShortcut::new(id, native_text(description)).preferred_trigger(preferred.as_deref())
+        })
+        .collect()
     }
 }
 
@@ -90,6 +112,11 @@ impl Worker {
                     .main
                     .upgrade_in_event_loop(|main| main.invoke_open_clipboard(true));
             }
+            SCREENSHOT => {
+                let _ = self
+                    .main
+                    .upgrade_in_event_loop(|main| main.invoke_capture_area_shortcut());
+            }
             _ => {}
         }
     }
@@ -110,10 +137,15 @@ impl Worker {
                 || main.get_hotkey_error() != failed.launcher;
             main.set_launcher_managed(bindings.managed.launcher);
             main.set_clipboard_managed(bindings.managed.clipboard);
+            main.set_screenshot_managed(bindings.managed.screenshot);
             main.set_hotkey_display(label.as_str().into());
             main.set_clipboard_shortcut(bindings.clipboard.map_or_default(|key| key.label).into());
+            main.set_screenshot_shortcut(
+                bindings.screenshot.map_or_default(|key| key.label).into(),
+            );
             main.set_hotkey_error(failed.launcher);
             main.set_clipboard_shortcut_error(failed.clipboard);
+            main.set_screenshot_shortcut_error(failed.screenshot);
             let messages = main.global::<I18n>();
             main.set_hotkey_status(if failed.launcher {
                 messages.invoke_hotkey_unavailable()
@@ -156,8 +188,15 @@ pub(super) fn install(
     main.set_system_shortcuts(true);
     main.set_hotkey_display("".into());
     main.set_clipboard_shortcut("".into());
+    main.set_screenshot_shortcut("".into());
     main.set_launcher_suggestion(hints.launcher.display_name().into());
     main.set_clipboard_suggestion(hints.clipboard.display_name().into());
+    main.set_screenshot_suggestion(
+        hints
+            .screenshot
+            .map_or_default(HotkeyPreference::display_name)
+            .into(),
+    );
 
     // Suggestions belong to this window. Only portal reports can update the
     // persisted preferences or the global shortcut hints in the workspace.
@@ -186,6 +225,10 @@ pub(super) fn install(
                 next.clipboard = key;
                 main.set_clipboard_suggestion(key.display_name().into());
             }
+            ShortcutTarget::Screenshot => {
+                next.screenshot = Some(key);
+                main.set_screenshot_suggestion(key.display_name().into());
+            }
         }
         editing.set(next);
     });
@@ -197,9 +240,8 @@ pub(super) fn install(
         if !can_request(&main, target) {
             return;
         }
-        let suggestion = match target {
-            ShortcutTarget::Launcher => draft.get().launcher,
-            ShortcutTarget::Clipboard => draft.get().clipboard,
+        let Some(suggestion) = suggested_binding(draft.get(), target) else {
+            return;
         };
         if conflicts(&main, target, suggestion) {
             return;
@@ -231,18 +273,34 @@ fn can_request(main: &MainWindow, target: ShortcutTarget) -> bool {
     !main.get_shortcuts_pending()
         && match target {
             ShortcutTarget::Launcher => !main.get_launcher_managed(),
+            ShortcutTarget::Screenshot => !main.get_screenshot_managed(),
             ShortcutTarget::Clipboard => {
                 !main.get_clipboard_managed() && main.get_clipboard_history_enabled()
             }
         }
 }
 
+fn suggested_binding(
+    draft: ShortcutPreferences,
+    target: ShortcutTarget,
+) -> Option<HotkeyPreference> {
+    match target {
+        ShortcutTarget::Launcher => Some(draft.launcher),
+        ShortcutTarget::Clipboard => Some(draft.clipboard),
+        ShortcutTarget::Screenshot => draft.screenshot,
+    }
+}
+
 fn conflicts(main: &MainWindow, target: ShortcutTarget, suggestion: HotkeyPreference) -> bool {
-    let other = match target {
-        ShortcutTarget::Launcher => main.get_clipboard_shortcut(),
-        ShortcutTarget::Clipboard => main.get_hotkey_display(),
-    };
-    if trigger::parse(&other) == Some(suggestion) {
+    let active = [
+        (ShortcutTarget::Launcher, main.get_hotkey_display()),
+        (ShortcutTarget::Clipboard, main.get_clipboard_shortcut()),
+        (ShortcutTarget::Screenshot, main.get_screenshot_shortcut()),
+    ];
+    if active
+        .iter()
+        .any(|(other, label)| *other != target && trigger::parse(label) == Some(suggestion))
+    {
         main.invoke_present_status(main.global::<I18n>().invoke_shortcut_conflict(), true);
         return true;
     }
@@ -278,6 +336,7 @@ struct PortalBindings {
     managed: Actions,
     launcher: Option<PortalShortcut>,
     clipboard: Option<PortalShortcut>,
+    screenshot: Option<PortalShortcut>,
 }
 
 impl PortalBindings {
@@ -301,6 +360,10 @@ impl PortalBindings {
                     bindings.managed.clipboard = true;
                     bindings.clipboard = PortalShortcut::new(description);
                 }
+                SCREENSHOT => {
+                    bindings.managed.screenshot = true;
+                    bindings.screenshot = PortalShortcut::new(description);
+                }
                 _ => {}
             }
         }
@@ -309,7 +372,7 @@ impl PortalBindings {
 
     fn sync_preferences(&self, preferences: &mut Preferences) -> Result<()> {
         let current = preferences.shortcuts();
-        let next = ShortcutPreferences {
+        let mut next = ShortcutPreferences {
             launcher: self
                 .launcher
                 .as_ref()
@@ -320,9 +383,23 @@ impl PortalBindings {
                 .as_ref()
                 .and_then(|key| key.binding)
                 .unwrap_or(current.clipboard),
+            screenshot: self
+                .screenshot
+                .as_ref()
+                .and_then(|key| key.binding)
+                .or(current.screenshot),
         };
+        if self.screenshot.is_none()
+            && next
+                .screenshot
+                .is_some_and(|key| key == next.launcher || key == next.clipboard)
+        {
+            // An unassigned screenshot suggestion may have been taken by
+            // a real desktop binding, including on an older installation.
+            next.screenshot = None;
+        }
         // Unknown or multiple triggers are display-only. Never overwrite a
-        // valid pair of startup hints with an ambiguous partial update.
+        // valid set of startup hints with an ambiguous partial update.
         if next != current && next.validate().is_ok() {
             preferences.save_shortcuts(next)?;
         }
@@ -361,10 +438,12 @@ mod tests {
         let bindings = PortalBindings::from_descriptions([
             (CLIPBOARD, " Super+Shift+V "),
             ("ignored", "Alt+I"),
+            (SCREENSHOT, "Press <Shift><Super>s"),
             (LAUNCHER, "Alt+Space"),
         ]);
         assert_eq!(bindings.launcher.unwrap().label, "Alt + Space");
         assert_eq!(bindings.clipboard.unwrap().label, "Super + Shift + V");
+        assert_eq!(bindings.screenshot.unwrap().label, "Super + Shift + S");
 
         let partial = PortalBindings::from_descriptions([(LAUNCHER, " "), (CLIPBOARD, "Alt+C")]);
         assert!(partial.launcher.is_none());
@@ -372,6 +451,40 @@ mod tests {
 
         let legacy = PortalBindings::from_descriptions([(LAUNCHER, "Alt+Space")]);
         assert!(legacy.clipboard.is_none());
+        assert!(legacy.screenshot.is_none());
+        assert!(!legacy.managed.screenshot);
+    }
+
+    #[test]
+    fn screenshot_suggestions_check_the_other_confirmed_actions_in_both_directions() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        main.set_hotkey_display("Alt + Space".into());
+        main.set_clipboard_shortcut("Super + Shift + V".into());
+        main.set_screenshot_shortcut("Super + Shift + S".into());
+        let screenshot = ShortcutTarget::Screenshot;
+        assert!(conflicts(&main, screenshot, HotkeyPreference::AltSpace));
+        assert!(conflicts(&main, screenshot, HotkeyPreference::CLIPBOARD));
+        for target in [ShortcutTarget::Launcher, ShortcutTarget::Clipboard] {
+            assert!(conflicts(&main, target, HotkeyPreference::SCREENSHOT));
+        }
+        assert!(!conflicts(&main, screenshot, HotkeyPreference::SCREENSHOT));
+    }
+
+    #[test]
+    fn existing_bindings_take_precedence_over_an_unassigned_screenshot_suggestion() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut prefs = Preferences::test_defaults(dir.path().join("prefs.json"));
+        let assigned = PortalBindings::from_descriptions([(CLIPBOARD, "Press <Shift><Super>s")]);
+        assigned.sync_preferences(&mut prefs).unwrap();
+        assert_eq!(prefs.shortcuts().clipboard, HotkeyPreference::SCREENSHOT);
+        assert_eq!(
+            suggested_binding(prefs.shortcuts(), ShortcutTarget::Screenshot),
+            None
+        );
+        let changed = PortalBindings::from_descriptions([(SCREENSHOT, "Press <Super>c")]);
+        changed.sync_preferences(&mut prefs).unwrap();
+        assert_eq!(prefs.shortcuts().screenshot, trigger::parse("Super+C"));
     }
 
     #[test]

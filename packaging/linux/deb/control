@@ -19,7 +19,7 @@ Depends: ${shlibs:Depends},
          libxkbcommon-x11-0,
          xdg-desktop-portal,
          xdg-desktop-portal-gnome
-Recommends: desktop-file-utils, gnome-keyring
+Recommends: desktop-file-utils, gnome-keyring, packagekit
 Suggests: tesseract-ocr
 Description: desktop productivity workspace and quick launcher
  oksyd is a keyboard-first productivity workspace built with Rust and Slint.

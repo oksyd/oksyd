@@ -776,6 +776,9 @@ msgstr "无法注册该全局快捷键"
 msgid "Couldn't save the setting"
 msgstr "无法保存设置"
 
+msgid "Finish your current task before restarting oksyd"
+msgstr "请先完成当前操作，再重启 oksyd"
+
 msgid "Dark"
 msgstr "深色"
 
@@ -1742,8 +1745,26 @@ msgstr "下载或校验失败"
 msgid "Couldn't open the update"
 msgstr "无法打开更新"
 
-msgid "Restart oksyd after installation"
-msgstr "安装完成后请重启 oksyd"
+msgid "Version {} installed"
+msgstr "已安装版本 {}"
+
+msgid "Version {} ready to install"
+msgstr "版本 {} 已就绪"
+
+msgid "Installing update…"
+msgstr "正在安装更新…"
+
+msgid "Installation failed"
+msgstr "安装失败"
+
+msgid "Installation cancelled"
+msgstr "已取消安装"
+
+msgid "Update and restart"
+msgstr "更新并重启"
+
+msgid "Restart now"
+msgstr "立即重启"
 
 msgid "View release"
 msgstr "查看版本"
@@ -1766,8 +1787,8 @@ msgstr "使用环境变量设置"
 msgid "Clear proxy"
 msgstr "清除代理"
 
-msgid "Check for updates automatically"
-msgstr "自动检查更新"
+msgid "Automatically check for and download updates"
+msgstr "自动检查并下载更新"
 
 msgid "Go to page by position"
 msgstr "按位置切换页面"
@@ -1786,6 +1807,12 @@ msgstr "建议：{}"
 
 msgid "Enable"
 msgstr "启用"
+
+msgid "Disable"
+msgstr "禁用"
+
+msgid "Disabled"
+msgstr "已禁用"
 
 msgid "Retry"
 msgstr "重试"

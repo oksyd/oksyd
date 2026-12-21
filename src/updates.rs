@@ -1,21 +1,15 @@
-//! Discover stable releases. Only a packaged Ubuntu build can hand a verified
-//! installer to the desktop. The network never supplies an executable URL.
+//! Discover stable releases. Only a packaged Ubuntu build can prepare an
+//! installer. The network never supplies an executable URL or file path.
 
-use std::{
-    fs,
-    io::Write,
-    path::{Path, PathBuf},
-    time::Duration,
-};
+mod cache;
 
+use std::{path::Path, time::Duration};
+
+use crate::process::CancellationToken;
 use anyhow::{Context, Result, ensure};
-use atomic_write_file::AtomicWriteFile;
-use directories::ProjectDirs;
 use reqx::prelude::{Client, RedirectPolicy, RetryPolicy, StatusPolicy};
 use semver::Version;
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use tokio::io::{AsyncRead, AsyncReadExt};
 use url::Url;
 
 const API: &str = "https://api.github.com/repos/oksyd/oksyd/releases/latest";
@@ -213,26 +207,44 @@ impl Release {
         self.package.is_some()
     }
 
-    pub(crate) fn download(
+    pub(crate) fn prepare(
         &self,
         proxy: &str,
+        cancellation: &CancellationToken,
         progress: impl FnMut(u8) -> Result<()>,
-    ) -> Result<PathBuf> {
+    ) -> Result<()> {
         let package = self.package.as_ref().context("no verified installer")?;
-        let url = package.url(&self.version)?;
-        let dirs = ProjectDirs::from("io", "oksyd", "oksyd").context("no cache directory")?;
-        let directory = dirs.cache_dir().join("updates");
-        fs::create_dir_all(&directory)?;
-        let path = directory.join("oksyd_amd64.deb");
-        run(async {
-            tokio::time::timeout(Duration::from_secs(180), async {
-                let response = download_response(&client(proxy)?, url).await?;
-                package.store(response, &path, progress).await
-            })
-            .await
-            .context("installer download timed out")?
-        })?;
-        Ok(path)
+        let path = cache::path()?;
+        if package.cached(&path, cancellation)? {
+            return Ok(());
+        }
+        run(download_with_deadline(cancellation, async {
+            let url = package.url(&self.version)?;
+            let response = download_response(&client(proxy)?, url).await?;
+            package.store(response, &path, cancellation, progress).await
+        }))
+    }
+
+    /// Re-read from disk after the user confirms installation. A previous
+    /// successful download says nothing about the current cache contents.
+    pub(crate) fn verified_installer(&self) -> Result<tempfile::TempPath> {
+        let package = self.package.as_ref().context("no verified installer")?;
+        package.stage(&cache::path()?)
+    }
+}
+
+async fn download_with_deadline(
+    cancellation: &CancellationToken,
+    download: impl Future<Output = Result<()>>,
+) -> Result<()> {
+    // Poll one transfer, never restart it. Cancellation must also work during
+    // connection setup, proxy negotiation and stalls with no progress events.
+    let mut pending = std::pin::pin!(tokio::time::timeout(Duration::from_secs(180), download));
+    loop {
+        ensure!(!cancellation.is_cancelled(), "download cancelled");
+        if let Ok(result) = tokio::time::timeout(Duration::from_millis(100), &mut pending).await {
+            return result.context("installer download timed out")?;
+        }
     }
 }
 
@@ -275,41 +287,6 @@ impl Package {
     fn url(&self, version: &Version) -> Result<Url> {
         Url::parse(&format!("{RELEASES}/download/{version}/{}", self.name))
             .context("invalid installer URL")
-    }
-
-    async fn store(
-        &self,
-        mut reader: impl AsyncRead + Unpin,
-        path: &Path,
-        mut progress: impl FnMut(u8) -> Result<()>,
-    ) -> Result<()> {
-        let mut output = AtomicWriteFile::open(path)?;
-        let mut hash = Sha256::new();
-        let mut total = 0;
-        let mut percent = 0;
-        let mut buffer = [0; 16 * 1024];
-        loop {
-            let n = reader.read(&mut buffer).await?;
-            if n == 0 {
-                break;
-            }
-            total += n as u64;
-            ensure!(total <= self.size, "installer exceeds the declared size");
-            hash.update(&buffer[..n]);
-            output.write_all(&buffer[..n])?;
-            let next = u8::try_from(total * 100 / self.size)?;
-            if next != percent {
-                percent = next;
-                progress(percent)?;
-            }
-        }
-        ensure!(total == self.size, "incomplete installer");
-        ensure!(
-            <[u8; 32]>::from(hash.finalize()) == self.sha256,
-            "installer SHA-256 mismatch"
-        );
-        output.commit()?;
-        Ok(())
     }
 }
 
@@ -476,28 +453,19 @@ mod tests {
     }
 
     #[test]
-    fn only_an_intact_completed_download_replaces_the_cache() {
-        let dir = tempfile::tempdir().unwrap();
-        let file = dir.path().join("payload");
-        let package = Package {
-            name: "payload".into(),
-            size: 4,
-            sha256: Sha256::digest(b"good").into(),
-        };
-        fs::write(&file, b"old").unwrap();
-        for input in ["bad!", "go", "good!"] {
-            assert!(run(package.store(input.as_bytes(), &file, |_| Ok(()))).is_err());
-            assert_eq!(fs::read(&file).unwrap(), b"old");
-        }
-        assert!(run(package.store(&b"good"[..], &file, |_| anyhow::bail!("cancelled"))).is_err());
-        assert_eq!(fs::read(&file).unwrap(), b"old");
-        let mut progress = Vec::new();
-        run(package.store(&b"good"[..], &file, |pct| {
-            progress.push(pct);
-            Ok(())
-        }))
-        .unwrap();
-        assert_eq!(progress, [100]);
-        assert_eq!(fs::read(file).unwrap(), b"good");
+    fn cancellation_interrupts_a_stalled_download() {
+        let token = CancellationToken::new();
+        let result = run(async {
+            tokio::time::timeout(
+                Duration::from_secs(5),
+                download_with_deadline(&token, async {
+                    token.cancel();
+                    std::future::pending().await
+                }),
+            )
+            .await
+            .context("download ignored cancellation")?
+        });
+        assert_eq!(result.unwrap_err().to_string(), "download cancelled");
     }
 }

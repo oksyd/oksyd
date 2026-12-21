@@ -269,6 +269,10 @@ mod tests {
         {
             assert_eq!(hotkey.portal_trigger(), "CTRL+ALT+k");
             assert_eq!(HotkeyPreference::CLIPBOARD.portal_trigger(), "SHIFT+LOGO+v");
+            assert_eq!(
+                HotkeyPreference::SCREENSHOT.portal_trigger(),
+                "SHIFT+LOGO+s"
+            );
             assert_eq!(HotkeyPreference::AltSpace.portal_trigger(), "ALT+space");
             assert_eq!(hotkey.native_accelerator(), "control+alt+KeyK");
         }
@@ -292,11 +296,13 @@ mod tests {
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         old["version"] = 5.into();
         old.as_object_mut().unwrap().remove("clipboard_hotkey");
+        old.as_object_mut().unwrap().remove("screenshot_hotkey");
         std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
         let mut prefs = Preferences::load_from(path.clone()).unwrap();
         let mut shortcuts = prefs.shortcuts();
         assert_eq!(shortcuts.launcher, HotkeyPreference::ControlSpace);
         assert_eq!(shortcuts.clipboard, HotkeyPreference::CLIPBOARD);
+        assert_eq!(shortcuts.screenshot, Some(HotkeyPreference::SCREENSHOT));
         shortcuts.clipboard = HotkeyPreference::SuperSpace;
         prefs.save_shortcuts(shortcuts).unwrap();
         let saved = prefs.portable();
@@ -310,6 +316,58 @@ mod tests {
             .unwrap();
         prefs.replace_portable(saved).unwrap();
         assert_eq!(prefs.shortcuts(), shortcuts);
+    }
+
+    #[test]
+    fn screenshot_migration_preserves_an_existing_assignment_and_explicit_disable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        for field in ["hotkey", "clipboard_hotkey"] {
+            let mut old = serde_json::json!({"version": 6, "language": "german"});
+            old[field] = serde_json::to_value(HotkeyPreference::SCREENSHOT).unwrap();
+            std::fs::write(&path, serde_json::to_vec(&old).unwrap()).unwrap();
+            let mut prefs = Preferences::load_from(path.clone()).unwrap();
+            assert_eq!(prefs.language(), LanguagePreference::German);
+            let shortcuts = prefs.shortcuts();
+            let occupied = if field == "hotkey" {
+                shortcuts.launcher
+            } else {
+                shortcuts.clipboard
+            };
+            assert_eq!(occupied, HotkeyPreference::SCREENSHOT);
+            assert_eq!(shortcuts.screenshot, None);
+
+            // Releasing the conflict later must not turn the shortcut back on.
+            prefs
+                .save_shortcuts(super::ShortcutPreferences {
+                    screenshot: None,
+                    ..super::ShortcutPreferences::default()
+                })
+                .unwrap();
+            assert_eq!(
+                Preferences::load_from(path.clone())
+                    .unwrap()
+                    .shortcuts()
+                    .screenshot,
+                None
+            );
+        }
+    }
+
+    #[test]
+    fn screenshot_shortcut_round_trips_and_conflicts_with_either_action() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        let mut prefs = Preferences::load_from(path.clone()).unwrap();
+        let mut shortcuts = prefs.shortcuts();
+        assert_eq!(shortcuts.screenshot, Some(HotkeyPreference::SCREENSHOT));
+        for occupied in [shortcuts.launcher, shortcuts.clipboard] {
+            shortcuts.screenshot = Some(occupied);
+            assert!(prefs.save_shortcuts(shortcuts).is_err());
+        }
+        shortcuts.screenshot = Some(HotkeyPreference::ControlSpace);
+        prefs.save_shortcuts(shortcuts).unwrap();
+        assert_eq!(Preferences::load_from(path).unwrap().shortcuts(), shortcuts);
     }
 
     #[test]

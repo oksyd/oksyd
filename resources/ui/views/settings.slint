@@ -73,17 +73,20 @@ component SettingsRow inherits Rectangle {
     }
 }
 
-export enum ShortcutTarget { launcher, clipboard }
+export enum ShortcutTarget { launcher, clipboard, screenshot }
 
 component ShortcutRow inherits SettingsRow {
     in property <string> automation-id;
     in property <string> shortcut;
     in property <string> suggestion;
     in property <bool> needs-authorization;
+    in property <bool> can-disable;
+    in property <bool> show-disabled;
     in property <bool> recording;
     in property <bool> enabled;
     callback edit();
     callback authorize();
+    callback disable();
     detail: root.error ? @tr("Global shortcut unavailable") : "";
     if root.recording || (!root.needs-authorization && root.shortcut != ""): KeyHint {
         accessible-role: text;
@@ -99,6 +102,22 @@ component ShortcutRow inherits SettingsRow {
         font-size: 13px;
         color: OksydTheme.on-surface-variant;
         horizontal-stretch: 0;
+    }
+    if root.show-disabled && !root.recording: Text {
+        accessible-role: text;
+        accessible-id: root.automation-id + "-disabled";
+        accessible-label: self.text;
+        text: @tr("Disabled");
+        font-size: 13px;
+        color: OksydTheme.on-surface-variant;
+        horizontal-stretch: 0;
+    }
+    if root.can-disable && !root.recording && root.shortcut != "": OksydButton {
+        accessible-id: root.automation-id + "-disable";
+        text: @tr("Disable");
+        textual: true;
+        enabled: root.enabled;
+        clicked => { root.disable(); }
     }
     OksydButton {
         compact: true;
@@ -162,8 +181,10 @@ export component SettingsView inherits Rectangle {
     in property <bool> shortcuts-pending;
     in property <bool> launcher-managed;
     in property <bool> clipboard-managed;
+    in property <bool> screenshot-managed;
     in property <string> launcher-suggestion;
     in property <string> clipboard-suggestion;
+    in property <string> screenshot-suggestion;
     in property <string> hotkey-display;
     in-out property <string> shell-executable;
     in property <string> shell-saved-executable;
@@ -173,6 +194,9 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> clipboard-history-enabled;
     in property <string> clipboard-shortcut;
     in property <bool> clipboard-shortcut-error;
+    in property <bool> screenshot-shortcut-supported;
+    in property <string> screenshot-shortcut;
+    in property <bool> screenshot-shortcut-error;
     in-out property <bool> file-search-enabled;
     in property <int> file-search-root-count;
     in property <int> application-count;
@@ -184,6 +208,7 @@ export component SettingsView inherits Rectangle {
     callback set-theme(int);
     callback configure-shortcuts();
     callback authorize-shortcut(ShortcutTarget);
+    callback disable-screenshot-shortcut();
     callback set-hotkey(ShortcutTarget, string, bool, bool, bool, bool);
     in-out property <bool> recording-shortcut: false;
     callback save-shell-executable(string);
@@ -211,23 +236,27 @@ export component SettingsView inherits Rectangle {
         @tr("General"), @tr("Search"), @tr("Clipboard"), @tr("Commands"),
         @tr("Browser"), @tr("Data"), @tr("About")
     ];
-    private property <bool> compact: root.height < 612px;
+    private property <bool> compact: root.height < (root.section == 0 ? 636px : 612px);
     private property <int> confirm-clear: 0;
     private property <ShortcutTarget> recording-target;
     private property <bool> shortcuts-enabled: !root.busy && !root.shortcuts-pending;
     private property <bool> show-clipboard-shortcut: !root.system-shortcuts
         || root.clipboard-history-enabled || root.clipboard-managed;
     private property <bool> can-record: root.shortcuts-enabled
-        && (root.recording-target == ShortcutTarget.launcher
-            ? !root.launcher-managed
-            : !root.clipboard-managed && root.show-clipboard-shortcut);
+        && !root.is-managed(root.recording-target)
+        && (root.recording-target != ShortcutTarget.clipboard || root.show-clipboard-shortcut);
+
+    pure function is-managed(target: ShortcutTarget) -> bool {
+        return target == ShortcutTarget.launcher ? root.launcher-managed
+            : target == ShortcutTarget.clipboard ? root.clipboard-managed : root.screenshot-managed;
+    }
 
     changed can-record => {
         if !root.can-record { root.recording-shortcut = false; }
     }
 
     function edit-shortcut(target: ShortcutTarget) {
-        if (target == ShortcutTarget.launcher ? root.launcher-managed : root.clipboard-managed) {
+        if root.is-managed(target) {
             root.recording-shortcut = false;
             root.configure-shortcuts();
             return;
@@ -321,7 +350,7 @@ export component SettingsView inherits Rectangle {
                 padding-bottom: root.compact ? 8px : 20px;
 
                 if root.section == 0: VerticalLayout {
-                    SectionLabel { height: root.compact ? 32px : 44px; text: @tr("Appearance & language"); }
+                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("Appearance & language"); }
                     SettingsRow {
                         compact: root.compact;
                         label: @tr("Appearance");
@@ -357,8 +386,8 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
-                    Rectangle { height: root.compact ? 8px : 18px; }
-                    SectionLabel { height: root.compact ? 32px : 44px; text: @tr("Startup & window"); }
+                    Rectangle { height: root.compact ? 6px : 18px; }
+                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("Startup & window"); }
                     SettingsRow {
                         compact: root.compact;
                         label: @tr("Launch at login");
@@ -388,8 +417,8 @@ export component SettingsView inherits Rectangle {
                         }
                     }
 
-                    Rectangle { height: root.compact ? 8px : 18px; }
-                    SectionLabel { height: root.compact ? 32px : 44px; text: @tr("Global shortcuts"); }
+                    Rectangle { height: root.compact ? 6px : 18px; }
+                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("Global shortcuts"); }
                     ShortcutRow {
                         compact: root.compact;
                         label: @tr("Quick launcher");
@@ -399,11 +428,11 @@ export component SettingsView inherits Rectangle {
                         detail: root.hotkey-error ? root.hotkey-status : "";
                         error: root.hotkey-error;
                         automation-id: "settings-hotkey";
+                        last: !root.show-clipboard-shortcut && !root.screenshot-shortcut-supported;
                         enabled: root.shortcuts-enabled;
                         recording: root.recording-shortcut && root.recording-target == ShortcutTarget.launcher;
                         edit => { root.edit-shortcut(ShortcutTarget.launcher); }
                         authorize => { root.authorize-shortcut(ShortcutTarget.launcher); }
-                        last: !root.show-clipboard-shortcut;
                     }
                     if root.show-clipboard-shortcut: ShortcutRow {
                         compact: root.compact;
@@ -413,10 +442,27 @@ export component SettingsView inherits Rectangle {
                         suggestion: root.clipboard-suggestion;
                         error: root.clipboard-shortcut-error;
                         automation-id: "settings-clipboard-hotkey";
+                        last: !root.screenshot-shortcut-supported;
                         enabled: root.shortcuts-enabled;
                         recording: root.recording-shortcut && root.recording-target == ShortcutTarget.clipboard;
                         edit => { root.edit-shortcut(ShortcutTarget.clipboard); }
                         authorize => { root.authorize-shortcut(ShortcutTarget.clipboard); }
+                    }
+                    if root.screenshot-shortcut-supported: ShortcutRow {
+                        compact: root.compact;
+                        label: @tr("Capture an area");
+                        needs-authorization: root.system-shortcuts && !root.screenshot-managed;
+                        can-disable: !root.system-shortcuts;
+                        show-disabled: !self.needs-authorization && !self.error && self.shortcut == "";
+                        shortcut: root.screenshot-shortcut;
+                        suggestion: root.screenshot-suggestion;
+                        error: root.screenshot-shortcut-error;
+                        automation-id: "settings-screenshot-hotkey";
+                        enabled: root.shortcuts-enabled;
+                        recording: root.recording-shortcut && root.recording-target == ShortcutTarget.screenshot;
+                        edit => { root.edit-shortcut(ShortcutTarget.screenshot); }
+                        authorize => { root.authorize-shortcut(ShortcutTarget.screenshot); }
+                        disable => { root.disable-screenshot-shortcut(); }
                         last: true;
                     }
                 }
@@ -668,9 +714,11 @@ export component SettingsView inherits Rectangle {
                     Rectangle { height: 1px; background: OksydTheme.divider; }
                     SettingsRow {
                         compact: root.compact;
-                        label: Updates.available ? @tr("Version {} available", Updates.version) : @tr("Software updates");
+                        label: Updates.restart-pending ? @tr("Version {} installed", Updates.version)
+                            : Updates.status == UpdateStatus.ready ? @tr("Version {} ready to install", Updates.version)
+                            : Updates.available ? @tr("Version {} available", Updates.version) : @tr("Software updates");
                         error: Updates.status == UpdateStatus.failed || Updates.status == UpdateStatus.download-failed
-                            || Updates.status == UpdateStatus.open-failed;
+                            || Updates.status == UpdateStatus.open-failed || Updates.status == UpdateStatus.install-failed;
                         detail: Updates.status == UpdateStatus.checking ? @tr("Checking…")
                             : Updates.status == UpdateStatus.current ? @tr("You're up to date")
                             : Updates.status == UpdateStatus.unpublished ? @tr("No public release found")
@@ -679,9 +727,11 @@ export component SettingsView inherits Rectangle {
                             : Updates.status == UpdateStatus.download-failed ? @tr("Download or verification failed")
                             : Updates.status == UpdateStatus.opening ? @tr("Opening…")
                             : Updates.status == UpdateStatus.open-failed ? @tr("Couldn't open the update")
-                            : Updates.status == UpdateStatus.opened ? @tr("Restart oksyd after installation")
+                            : Updates.status == UpdateStatus.installing ? @tr("Installing update…")
+                            : Updates.status == UpdateStatus.install-failed ? @tr("Installation failed")
+                            : Updates.status == UpdateStatus.install-cancelled ? @tr("Installation cancelled")
                             : "";
-                        if !Updates.busy && Updates.available: OksydButton {
+                        if !Updates.busy && Updates.available && !Updates.restart-pending: OksydButton {
                             accessible-id: "updates-release";
                             text: @tr("View release");
                             enabled: !root.busy;
@@ -693,14 +743,29 @@ export component SettingsView inherits Rectangle {
                             text: @tr("Cancel");
                             clicked => { Updates.cancel(); }
                         }
-                        if !Updates.busy && Updates.can-install: OksydButton {
+                        if !Updates.busy && Updates.can-install && !Updates.ready-to-install && !Updates.restart-pending: OksydButton {
                             accessible-id: "updates-download";
                             text: @tr("Download update");
                             primary: true;
                             enabled: !root.busy && !Updates.proxy-dirty;
                             clicked => { Updates.download(); }
                         }
-                        if Updates.status != UpdateStatus.downloading: OksydButton {
+                        if Updates.ready-to-install: OksydButton {
+                            accessible-id: "updates-install";
+                            text: @tr("Update and restart");
+                            primary: true;
+                            enabled: !root.busy && !Updates.proxy-dirty;
+                            clicked => { Updates.install(); }
+                        }
+                        if Updates.restart-pending: OksydButton {
+                            accessible-id: "updates-restart";
+                            text: @tr("Restart now");
+                            primary: true;
+                            enabled: !root.busy && !Updates.proxy-dirty;
+                            clicked => { Updates.restart(); }
+                        }
+                        if !Updates.restart-pending && Updates.status != UpdateStatus.downloading
+                            && Updates.status != UpdateStatus.installing: OksydButton {
                             accessible-id: "updates-check";
                             accessible-name: @tr("Check for updates");
                             text: Updates.available ? "" : @tr("Check for updates");
@@ -712,11 +777,12 @@ export component SettingsView inherits Rectangle {
                     }
                     SettingsRow {
                         compact: root.compact;
-                        label: @tr("Check for updates automatically");
+                        label: @tr("Automatically check for and download updates");
                         OksydSwitch {
-                            accessible-name: @tr("Check for updates automatically");
+                            accessible-id: "updates-automatic";
+                            accessible-name: @tr("Automatically check for and download updates");
                             checked <=> Updates.automatic;
-                            enabled: !root.busy && !Updates.proxy-dirty;
+                            enabled: !root.busy && !Updates.proxy-dirty && Updates.status != UpdateStatus.installing;
                             toggled => { Updates.set-automatic(self.checked); }
                         }
                     }

@@ -14,7 +14,7 @@ use crate::{
     i18n::{LanguagePreference, PortablePreferences, Preferences, ShortcutPreferences},
 };
 
-const BACKUP_VERSION: u32 = 1;
+const BACKUP_VERSION: u32 = 2;
 const MAX_BACKUP_BYTES: u64 = 2 * 1024 * 1024;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -102,6 +102,7 @@ impl PendingConfigBackup {
         let mut imported = self.backup.preferences.clone();
         imported.hotkey = active_shortcuts.launcher;
         imported.clipboard_hotkey = active_shortcuts.clipboard;
+        imported.screenshot_hotkey = active_shortcuts.screenshot;
         preferences
             .replace_portable(imported)
             .context("failed to import preferences")?;
@@ -152,10 +153,18 @@ pub(crate) fn export(
 pub(crate) fn open(path: &Path) -> Result<PendingConfigBackup> {
     let bytes = crate::persistence::read_bounded(path, MAX_BACKUP_BYTES)
         .with_context(|| format!("failed to read config backup {}", path.display()))?;
-    let backup: ConfigBackup =
+    let mut backup: ConfigBackup =
         serde_json::from_slice(&bytes).context("invalid oksyd config backup")?;
-    if backup.version != BACKUP_VERSION {
-        bail!("unsupported config backup version {}", backup.version);
+    match backup.version {
+        1 => {
+            let preferences = &mut backup.preferences;
+            preferences.screenshot_hotkey = ShortcutPreferences::suggested_screenshot(
+                preferences.hotkey,
+                preferences.clipboard_hotkey,
+            );
+        }
+        BACKUP_VERSION => {}
+        other => bail!("unsupported config backup version {other}"),
     }
 
     // Exercise the production validators before presenting a confirmation.
@@ -170,9 +179,39 @@ pub(crate) fn open(path: &Path) -> Result<PendingConfigBackup> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        application_preferences::ApplicationPreferencesRepository, favorites::FavoritesRepository,
-        i18n::Preferences,
+        application_preferences::ApplicationPreferencesRepository,
+        favorites::FavoritesRepository,
+        i18n::{HotkeyPreference, Preferences},
     };
+
+    #[test]
+    fn legacy_backups_gain_a_screenshot_binding_only_when_available() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy.oksyd-config");
+        let preferences = Preferences::test_defaults(dir.path().join("preferences.json"));
+        let mut backup = serde_json::json!({
+            "version": 1,
+            "preferences": preferences.portable(),
+            "favorites": [],
+            "application_preferences": {}
+        });
+        backup["preferences"]
+            .as_object_mut()
+            .unwrap()
+            .remove("screenshot_hotkey");
+        std::fs::write(&path, serde_json::to_vec(&backup).unwrap()).unwrap();
+        assert_eq!(
+            super::open(&path).unwrap().shortcuts(),
+            preferences.shortcuts()
+        );
+
+        backup["preferences"]["hotkey"] =
+            serde_json::to_value(HotkeyPreference::SCREENSHOT).unwrap();
+        std::fs::write(&path, serde_json::to_vec(&backup).unwrap()).unwrap();
+        let shortcuts = super::open(&path).unwrap().shortcuts();
+        assert_eq!(shortcuts.launcher, HotkeyPreference::SCREENSHOT);
+        assert_eq!(shortcuts.screenshot, None);
+    }
 
     #[test]
     fn ordinary_configuration_round_trips_without_secret_stores() {

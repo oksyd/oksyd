@@ -127,7 +127,7 @@ impl ksni::Tray for OksydTray {
                 label: native_text(NativeText::QuitOksyd).into(),
                 icon_name: "application-exit-symbolic".into(),
                 activate: Box::new(|tray| {
-                    request_quit(tray.main.clone(), tray.launcher.clone());
+                    let _ = tray.main.upgrade_in_event_loop(|main| main.invoke_quit());
                 }),
                 ..Default::default()
             }
@@ -145,18 +145,6 @@ impl ksni::Tray for OksydTray {
         report_status(&self.main, TrayConnection::Unavailable);
         true
     }
-}
-
-fn request_quit(main: slint::Weak<MainWindow>, launcher: slint::Weak<LauncherWindow>) {
-    let _ = slint::invoke_from_event_loop(move || {
-        let operation_active = main.upgrade().is_some_and(|main| main.get_close_blocked())
-            || launcher
-                .upgrade()
-                .is_some_and(|launcher| launcher.get_close_blocked());
-        if !operation_active {
-            let _ = slint::quit_event_loop();
-        }
-    });
 }
 
 #[derive(Clone, Copy)]

@@ -7,7 +7,7 @@ use anyhow::{Context, Result};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::{
-    i18n::{Preferences, ShortcutPreferences},
+    i18n::{HotkeyPreference, Preferences, ShortcutPreferences},
     ui::{I18n, LauncherWindow, MainWindow, runtime},
 };
 
@@ -18,29 +18,25 @@ mod wayland;
 enum Registration {
     // At startup a partial binding still provides a useful global action.
     Startup,
-    // A missing, unchanged binding must not block repairs to the other one.
-    Rebind { launcher: bool, clipboard: bool },
+    // Missing, unchanged bindings must not block repairs to other actions.
+    Rebind([bool; 3]),
 }
 
 impl Registration {
     fn replacement(
         previous: ShortcutPreferences,
         next: ShortcutPreferences,
-        active: [bool; 2],
+        active: [bool; 3],
     ) -> Self {
-        Self::Rebind {
-            launcher: active[0] || previous.launcher != next.launcher,
-            clipboard: active[1] || previous.clipboard != next.clipboard,
-        }
+        let previous = previous.bindings();
+        let next = next.bindings();
+        Self::Rebind(std::array::from_fn(|i| active[i] || previous[i] != next[i]))
     }
 
-    fn required(self) -> [bool; 2] {
+    fn required(self) -> [bool; 3] {
         match self {
-            Self::Startup => [false, false],
-            Self::Rebind {
-                launcher,
-                clipboard,
-            } => [launcher, clipboard],
+            Self::Startup => [false; 3],
+            Self::Rebind(required) => required,
         }
     }
 }
@@ -67,14 +63,15 @@ impl HotkeyService {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .shortcuts();
+        main.set_screenshot_shortcut_supported(SCREENSHOT_SUPPORTED);
+        let preference = platform_shortcuts(preference);
         preference.validate()?;
         #[cfg(all(unix, not(target_os = "macos")))]
         if std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s.eq_ignore_ascii_case("wayland")) {
             wayland::install(main, launcher, preference, Arc::clone(preferences))?;
             return Ok(Self::default());
         }
-        main.set_hotkey_display(preference.launcher.display_name().into());
-        main.set_clipboard_shortcut(preference.clipboard.display_name().into());
+        display_shortcuts(main, preference);
         Self::register_native(main, launcher, preference, Registration::Startup)
     }
 
@@ -106,7 +103,7 @@ impl HotkeyService {
         }
     }
 
-    /// Replaces both global shortcuts as one transaction.
+    /// Replaces the global shortcuts as one transaction.
     ///
     /// # Errors
     /// Leaves the previous binding active if the new shortcut is unavailable.
@@ -120,6 +117,7 @@ impl HotkeyService {
             !main.get_system_shortcuts(),
             "the desktop manages global shortcuts"
         );
+        let preference = platform_shortcuts(preference);
         preference.validate()?;
         let mode = Registration::replacement(
             self.preferences,
@@ -127,6 +125,7 @@ impl HotkeyService {
             [
                 !main.get_hotkey_error(),
                 !main.get_clipboard_shortcut_error(),
+                self.preferences.screenshot.is_some() && !main.get_screenshot_shortcut_error(),
             ],
         );
         #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
@@ -140,13 +139,33 @@ impl HotkeyService {
     }
 }
 
+const SCREENSHOT_SUPPORTED: bool = cfg!(all(unix, not(target_os = "macos")));
+
+fn platform_shortcuts(mut shortcuts: ShortcutPreferences) -> ShortcutPreferences {
+    if !SCREENSHOT_SUPPORTED {
+        shortcuts.screenshot = None;
+    }
+    shortcuts
+}
+
+fn display_shortcuts(main: &MainWindow, shortcuts: ShortcutPreferences) {
+    main.set_hotkey_display(shortcuts.launcher.display_name().into());
+    main.set_clipboard_shortcut(shortcuts.clipboard.display_name().into());
+    main.set_screenshot_shortcut(
+        shortcuts
+            .screenshot
+            .map_or_default(HotkeyPreference::display_name)
+            .into(),
+    );
+}
+
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
 use global_hotkey::hotkey::HotKey;
 
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
 struct NativeHotkey {
     manager: global_hotkey::GlobalHotKeyManager,
-    keys: std::rc::Rc<std::cell::Cell<[Option<HotKey>; 2]>>,
+    keys: std::rc::Rc<std::cell::Cell<[Option<HotKey>; 3]>>,
     poll_timer: Timer,
 }
 
@@ -177,13 +196,15 @@ impl NativeHotkey {
                     if event.state != HotKeyState::Pressed {
                         continue;
                     }
-                    let [launcher, clipboard] = keys.get();
+                    let [launcher, clipboard, screenshot] = keys.get();
                     if launcher.is_some_and(|key| key.id() == event.id) {
                         runtime::toggle_launcher_from_weak(&weak);
-                    } else if clipboard.is_some_and(|key| key.id() == event.id)
-                        && let Some(main) = weak_main.upgrade()
-                    {
-                        main.invoke_open_clipboard(true);
+                    } else if let Some(main) = weak_main.upgrade() {
+                        if clipboard.is_some_and(|key| key.id() == event.id) {
+                            main.invoke_open_clipboard(true);
+                        } else if screenshot.is_some_and(|key| key.id() == event.id) {
+                            main.invoke_capture_area_shortcut();
+                        }
                     }
                 }
             });
@@ -196,61 +217,64 @@ impl NativeHotkey {
         shortcuts: ShortcutPreferences,
         mode: Registration,
     ) -> Result<()> {
-        let desired = [
-            shortcuts.launcher.native_accelerator().parse::<HotKey>()?,
-            shortcuts.clipboard.native_accelerator().parse::<HotKey>()?,
-        ];
+        let [launcher, clipboard, screenshot] = shortcuts.bindings().map(|binding| {
+            binding
+                .map(|key| key.native_accelerator().parse::<HotKey>())
+                .transpose()
+        });
         let installed = change_bindings(
             self.keys.get(),
-            desired,
+            [launcher?, clipboard?, screenshot?],
             mode,
             |key| Ok(self.manager.register(key)?),
             |key| Ok(self.manager.unregister(key)?),
         )?;
         self.keys.set(installed);
-        main.set_hotkey_display(shortcuts.launcher.display_name().into());
-        main.set_hotkey_error(installed[0].is_none());
+        let [launcher, clipboard, screenshot] = installed;
+        display_shortcuts(main, shortcuts);
+        main.set_hotkey_error(launcher.is_none());
         let messages = main.global::<I18n>();
-        main.set_hotkey_status(if installed[0].is_some() {
+        main.set_hotkey_status(if launcher.is_some() {
             messages.invoke_hotkey_ready()
         } else {
             messages.invoke_hotkey_unavailable()
         });
-        main.set_clipboard_shortcut(shortcuts.clipboard.display_name().into());
-        main.set_clipboard_shortcut_error(installed[1].is_none());
+        main.set_clipboard_shortcut_error(clipboard.is_none());
+        main.set_screenshot_shortcut_error(shortcuts.screenshot.is_some() && screenshot.is_none());
         Ok(())
     }
 }
 
-// Register only new keys, then retire obsolete ones. Swapping the two actions
+// Register only new keys, then retire obsolete ones. Swapping actions
 // needs no OS calls: the event dispatcher just gets the new routing table.
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
 fn change_bindings(
-    previous: [Option<HotKey>; 2],
-    desired: [HotKey; 2],
+    previous: [Option<HotKey>; 3],
+    desired: [Option<HotKey>; 3],
     mode: Registration,
     mut register: impl FnMut(HotKey) -> Result<()>,
     mut unregister: impl FnMut(HotKey) -> Result<()>,
-) -> Result<[Option<HotKey>; 2]> {
-    let mut next = desired.map(Some);
+) -> Result<[Option<HotKey>; 3]> {
+    let mut next = desired;
     let mut added = Vec::new();
     let mut removed = Vec::new();
     let attempt = (|| -> Result<()> {
-        for (index, key) in desired.into_iter().enumerate() {
+        for (slot, required) in next.iter_mut().zip(mode.required()) {
+            let Some(key) = *slot else { continue };
             if previous.contains(&Some(key)) {
                 continue;
             }
             match register(key) {
                 Ok(()) => added.push(key),
-                Err(error) if !mode.required()[index] => {
+                Err(error) if !required => {
                     crate::diagnostics::error("global shortcut", &error.to_string());
-                    next[index] = None;
+                    *slot = None;
                 }
                 Err(error) => return Err(error),
             }
         }
         for key in previous.into_iter().flatten() {
-            if !desired.contains(&key) {
+            if !desired.contains(&Some(key)) {
                 unregister(key)?;
                 removed.push(key);
             }
@@ -281,14 +305,18 @@ mod tests {
             clipboard: HotkeyPreference::ControlSpace,
             ..previous
         };
-        let mode = Registration::replacement(previous, next, [false, true]);
+        let mode = Registration::replacement(previous, next, [false, true, true]);
         let busy: HotKey = previous.launcher.native_accelerator().parse().unwrap();
         let old: HotKey = previous.clipboard.native_accelerator().parse().unwrap();
         let new: HotKey = next.clipboard.native_accelerator().parse().unwrap();
+        let screenshot = HotkeyPreference::SCREENSHOT
+            .native_accelerator()
+            .parse()
+            .unwrap();
         let mut released = Vec::new();
         let keys = change_bindings(
-            [None, Some(old)],
-            [busy, new],
+            [None, Some(old), Some(screenshot)],
+            [Some(busy), Some(new), Some(screenshot)],
             mode,
             |key| {
                 anyhow::ensure!(key != busy, "launcher key is busy");
@@ -300,11 +328,11 @@ mod tests {
             },
         )
         .unwrap();
-        assert_eq!(keys, [None, Some(new)]);
+        assert_eq!(keys, [None, Some(new), Some(screenshot)]);
         assert_eq!(released, [old]);
         assert_eq!(
-            Registration::replacement(previous, next, [false, false]).required(),
-            [false, true]
+            Registration::replacement(previous, next, [false; 3]).required(),
+            [false, true, false]
         );
     }
 
@@ -312,34 +340,29 @@ mod tests {
     fn swapping_shortcuts_does_not_reregister_active_keys() {
         let first: HotKey = "Alt+Space".parse().unwrap();
         let second: HotKey = "Control+Space".parse().unwrap();
+        let third: HotKey = "Alt+KeyS".parse().unwrap();
         let keys = change_bindings(
-            [Some(first), Some(second)],
-            [second, first],
-            Registration::Rebind {
-                launcher: true,
-                clipboard: true,
-            },
-            |_| panic!("both shortcuts already registered"),
-            |_| panic!("both shortcuts still in use"),
+            [Some(first), Some(second), Some(third)],
+            [Some(second), Some(third), Some(first)],
+            Registration::Rebind([true; 3]),
+            |_| panic!("all shortcuts already registered"),
+            |_| panic!("all shortcuts still in use"),
         )
         .unwrap();
-        assert_eq!(keys, [Some(second), Some(first)]);
+        assert_eq!(keys, [Some(second), Some(third), Some(first)]);
     }
 
     #[test]
-    fn rejected_clipboard_change_undoes_only_new_registrations() {
+    fn rejected_screenshot_change_undoes_only_new_registrations() {
         let first: HotKey = "Alt+Space".parse().unwrap();
         let second: HotKey = "Control+Space".parse().unwrap();
         let next: HotKey = "Alt+KeyK".parse().unwrap();
         let busy: HotKey = "Alt+KeyJ".parse().unwrap();
         let mut released = Vec::new();
         let result = change_bindings(
-            [Some(first), Some(second)],
-            [next, busy],
-            Registration::Rebind {
-                launcher: true,
-                clipboard: true,
-            },
+            [Some(first), Some(second), None],
+            [Some(next), Some(second), Some(busy)],
+            Registration::Rebind([true; 3]),
             |key| {
                 anyhow::ensure!(key != busy, "key is busy");
                 Ok(())
@@ -351,5 +374,51 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(released, [next]);
+    }
+
+    #[test]
+    fn busy_screenshot_at_startup_leaves_existing_actions_usable() {
+        let launcher = "Alt+Space".parse().unwrap();
+        let clipboard = "Control+Space".parse().unwrap();
+        let screenshot = HotkeyPreference::SCREENSHOT
+            .native_accelerator()
+            .parse()
+            .unwrap();
+        let active = change_bindings(
+            [None; 3],
+            [Some(launcher), Some(clipboard), Some(screenshot)],
+            Registration::Startup,
+            |key| {
+                anyhow::ensure!(key != screenshot, "screenshot key is busy");
+                Ok(())
+            },
+            |_| panic!("no shortcuts should be released at startup"),
+        )
+        .unwrap();
+        assert_eq!(active, [Some(launcher), Some(clipboard), None]);
+    }
+
+    #[test]
+    fn disabling_screenshot_only_releases_its_key() {
+        let launcher = "Alt+Space".parse().unwrap();
+        let clipboard = "Control+Space".parse().unwrap();
+        let screenshot = HotkeyPreference::SCREENSHOT
+            .native_accelerator()
+            .parse()
+            .unwrap();
+        let mut released = Vec::new();
+        let active = change_bindings(
+            [Some(launcher), Some(clipboard), Some(screenshot)],
+            [Some(launcher), Some(clipboard), None],
+            Registration::Rebind([true; 3]),
+            |_| panic!("remaining shortcuts already registered"),
+            |key| {
+                released.push(key);
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(released, [screenshot]);
+        assert_eq!(active, [Some(launcher), Some(clipboard), None]);
     }
 }

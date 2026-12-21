@@ -1,5 +1,5 @@
 use std::{
-    path::PathBuf,
+    path::Path,
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -7,10 +7,12 @@ use std::{
 use anyhow::ensure;
 use slint::ComponentHandle;
 
+use super::UiHandles;
 use crate::{
     i18n::Preferences,
+    platform::{open, packagekit},
     process::CancellationToken,
-    ui::{I18n, MainWindow, UpdateStatus, Updates},
+    ui::{I18n, MainWindow, UpdateStatus, Updates, runtime},
     updates::{self, Check, Release},
     worker::{self, RecoverLock},
 };
@@ -18,14 +20,16 @@ use crate::{
 const STARTUP_DELAY: Duration = Duration::from_secs(20);
 const CHECK_INTERVAL: Duration = Duration::from_hours(24);
 
-pub(super) fn wire(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
+pub(super) fn wire(main: &MainWindow, windows: &UiHandles, preferences: &Arc<Mutex<Preferences>>) {
     let ui = main.global::<Updates>();
     wire_proxy(main, Arc::clone(preferences));
     let preferences = Arc::clone(preferences);
     ui.set_automatic(preferences.lock_recover().update_checks());
-    let window = main.as_weak();
+    let automatic = windows.clone();
     ui.on_set_automatic(move |enabled| {
-        let Some(main) = window.upgrade() else { return };
+        let Some(main) = automatic.main.upgrade() else {
+            return;
+        };
         let ui = main.global::<Updates>();
         let mut preferences = preferences.lock_recover();
         if let Err(error) = preferences.save_update_checks(enabled) {
@@ -43,16 +47,16 @@ pub(super) fn wire(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
         drop(preferences);
         ui.set_automatic(enabled);
         if enabled {
-            check(&main, true);
+            check(&automatic, true);
+        } else if ui.get_status() == UpdateStatus::Downloading {
+            ui.invoke_cancel();
         }
     });
-    let window = main.as_weak();
-    ui.on_check(move || {
-        if let Some(main) = window.upgrade() {
-            check(&main, false);
-        }
-    });
-    schedule(main.as_weak(), STARTUP_DELAY);
+    let manual = windows.clone();
+    ui.on_check(move || check(&manual, false));
+    let restart = windows.clone();
+    ui.on_restart(move || request_restart(&restart));
+    schedule(windows.clone(), STARTUP_DELAY);
 }
 
 fn wire_proxy(main: &MainWindow, preferences: Arc<Mutex<Preferences>>) {
@@ -90,41 +94,48 @@ fn wire_proxy(main: &MainWindow, preferences: Arc<Mutex<Preferences>>) {
     });
 }
 
-fn schedule(window: slint::Weak<MainWindow>, delay: Duration) {
+fn schedule(windows: UiHandles, delay: Duration) {
     slint::Timer::single_shot(delay, move || {
-        let Some(main) = window.upgrade() else { return };
+        let Some(main) = windows.main.upgrade() else {
+            return;
+        };
         let ui = main.global::<Updates>();
         let initial = delay == STARTUP_DELAY;
         if ui.get_automatic()
             && (!initial || (ui.get_status() == UpdateStatus::Idle && !ui.get_available()))
         {
-            check(&main, true);
+            check(&windows, true);
         }
-        schedule(window, CHECK_INTERVAL);
+        schedule(windows, CHECK_INTERVAL);
     });
 }
 
-fn check(main: &MainWindow, automatic: bool) {
+fn check(windows: &UiHandles, automatic: bool) {
+    let Some(main) = windows.main.upgrade() else {
+        return;
+    };
     let ui = main.global::<Updates>();
-    if ui.get_busy() || ui.get_proxy_dirty() {
+    if ui.get_busy() || ui.get_proxy_dirty() || ui.get_restart_pending() {
         return;
     }
     let previous = ui.get_status();
     let proxy = ui.get_proxy().to_string();
     ui.set_status(UpdateStatus::Checking);
-    let window = main.as_weak();
+    let windows = windows.clone();
     worker::run(
         "oksyd-update-check",
         move || updates::check(&proxy),
         move |result| {
-            let Some(main) = window.upgrade() else { return };
+            let Some(main) = windows.main.upgrade() else {
+                return;
+            };
             let ui = main.global::<Updates>();
             if automatic && !ui.get_automatic() {
                 ui.set_status(previous);
                 return;
             }
             match result {
-                Ok(Check::Available(release)) => show_release(&main, release),
+                Ok(Check::Available(release)) => show_release(&main, &windows, release),
                 Ok(outcome) => {
                     ui.set_version("".into());
                     ui.set_can_install(false);
@@ -136,7 +147,7 @@ fn check(main: &MainWindow, automatic: bool) {
                 }
                 Err(error) => {
                     crate::diagnostics::warn("update check", &format!("{error}"));
-                    ui.set_status(if automatic {
+                    ui.set_status(if automatic || was_ready(previous) {
                         previous
                     } else {
                         UpdateStatus::Failed
@@ -147,26 +158,52 @@ fn check(main: &MainWindow, automatic: bool) {
     );
 }
 
-fn show_release(main: &MainWindow, release: Release) {
+fn was_ready(status: UpdateStatus) -> bool {
+    matches!(
+        status,
+        UpdateStatus::Ready | UpdateStatus::InstallFailed | UpdateStatus::InstallCancelled
+    )
+}
+
+fn show_release(main: &MainWindow, windows: &UiHandles, release: Release) {
     let ui = main.global::<Updates>();
     ui.set_version(release.version.to_string().into());
     ui.set_can_install(release.has_installer());
     ui.set_status(UpdateStatus::Idle);
     let window = main.as_weak();
     let page = release.page();
-    ui.on_view_release(move || open(&window, PathBuf::from(&page), false));
-    let window = main.as_weak();
-    let release = Arc::new(release);
-    ui.on_download(move || {
+    ui.on_view_release(move || {
         if let Some(main) = window.upgrade() {
-            download(&main, Arc::clone(&release));
+            open_release(&main, &page);
         }
     });
+    if !release.has_installer() {
+        return;
+    }
+    let release = Arc::new(release);
+    let pending = Arc::clone(&release);
+    let window = main.as_weak();
+    ui.on_download(move || {
+        if let Some(main) = window.upgrade() {
+            download(&main, Arc::clone(&pending));
+        }
+    });
+    let prepared = Arc::clone(&release);
+    let windows = windows.clone();
+    ui.on_install(move || install(&windows, Arc::clone(&prepared)));
+    if ui.get_automatic() {
+        download(main, release);
+    }
 }
 
 fn download(main: &MainWindow, release: Arc<Release>) {
     let ui = main.global::<Updates>();
-    if ui.get_busy() || ui.get_proxy_dirty() || !ui.get_can_install() {
+    if ui.get_busy()
+        || ui.get_proxy_dirty()
+        || !ui.get_can_install()
+        || ui.get_ready_to_install()
+        || ui.get_restart_pending()
+    {
         return;
     }
     ui.set_progress(0);
@@ -181,7 +218,7 @@ fn download(main: &MainWindow, release: Arc<Release>) {
     worker::run(
         "oksyd-update-download",
         move || {
-            release.download(&proxy, |percent| {
+            release.prepare(&proxy, &token, |percent| {
                 ensure!(!token.is_cancelled(), "download cancelled");
                 progress.upgrade_in_event_loop(move |main| {
                     let ui = main.global::<Updates>();
@@ -199,8 +236,8 @@ fn download(main: &MainWindow, release: Arc<Release>) {
                 ui.set_status(UpdateStatus::Idle);
                 return;
             }
-            if let Ok(path) = result {
-                open(&main.as_weak(), path, true);
+            if result.is_ok() {
+                ui.set_status(UpdateStatus::Ready);
             } else {
                 crate::diagnostics::warn("update download", "download or verification failed");
                 ui.set_status(UpdateStatus::DownloadFailed);
@@ -209,31 +246,23 @@ fn download(main: &MainWindow, release: Arc<Release>) {
     );
 }
 
-fn open(window: &slint::Weak<MainWindow>, target: PathBuf, installer: bool) {
-    let Some(main) = window.upgrade() else { return };
+fn open_release(main: &MainWindow, page: &str) {
     let ui = main.global::<Updates>();
-    if !installer && (ui.get_busy() || !ui.get_available()) {
+    if ui.get_busy() || !ui.get_available() || ui.get_restart_pending() {
         return;
     }
     let previous = ui.get_status();
     ui.set_status(UpdateStatus::Opening);
-    let window = window.clone();
+    let window = main.as_weak();
+    let page = page.to_owned();
     worker::run(
         "oksyd-update-open",
-        move || {
-            if installer {
-                crate::platform::open::installer(&target)
-            } else {
-                crate::platform::open::open(&target)
-            }
-        },
+        move || open::open(Path::new(&page)),
         move |result| {
             let Some(main) = window.upgrade() else { return };
             let ui = main.global::<Updates>();
-            if result.is_err() {
+            if result.is_err() && !was_ready(previous) {
                 ui.set_status(UpdateStatus::OpenFailed);
-            } else if installer {
-                ui.set_status(UpdateStatus::Opened);
             } else if previous == UpdateStatus::OpenFailed {
                 ui.set_status(UpdateStatus::Idle);
             } else {
@@ -241,4 +270,133 @@ fn open(window: &slint::Weak<MainWindow>, target: PathBuf, installer: bool) {
             }
         },
     );
+}
+
+fn install(windows: &UiHandles, release: Arc<Release>) {
+    let Some(main) = windows.main.upgrade() else {
+        return;
+    };
+    let ui = main.global::<Updates>();
+    if !ui.get_ready_to_install()
+        || ui.get_proxy_dirty()
+        || main.get_close_blocked()
+        || main.get_modal_visible()
+        || ui.get_version() != release.version.to_string()
+    {
+        return;
+    }
+    ui.set_status(UpdateStatus::Installing);
+    main.set_busy(true);
+    let windows = windows.clone();
+    worker::run(
+        "oksyd-update-install",
+        move || {
+            let Ok(package) = release.verified_installer() else {
+                crate::diagnostics::warn("update install", "could not stage a verified installer");
+                return Ok(UpdateStatus::DownloadFailed);
+            };
+            match packagekit::install(&package, &release.version)? {
+                packagekit::Outcome::Installed => Ok(UpdateStatus::RestartRequired),
+                packagekit::Outcome::Cancelled => Ok(UpdateStatus::InstallCancelled),
+            }
+        },
+        move |result| finish_install(&windows, result),
+    );
+}
+
+fn finish_install(windows: &UiHandles, result: anyhow::Result<UpdateStatus>) {
+    let Some(main) = windows.main.upgrade() else {
+        return;
+    };
+    let ui = main.global::<Updates>();
+    main.set_busy(false);
+    let status = result.unwrap_or_else(|error| {
+        crate::diagnostics::warn("update install", &format!("{error}"));
+        UpdateStatus::InstallFailed
+    });
+    ui.set_status(status);
+    if status == UpdateStatus::RestartRequired {
+        request_restart(windows);
+    }
+}
+
+fn request_restart(windows: &UiHandles) {
+    let Some(main) = windows.main.upgrade() else {
+        return;
+    };
+    let ui = main.global::<Updates>();
+    if !ui.get_restart_pending() || ui.get_restart_requested() {
+        return;
+    }
+    if ui.get_proxy_dirty()
+        || main.get_close_blocked()
+        || main.get_modal_visible()
+        || runtime::screenshot_editor_active()
+        || windows.launcher.upgrade().is_some_and(|launcher| {
+            launcher.get_busy() || launcher.get_show_totp_form() || launcher.get_show_shell_output()
+        })
+        || windows
+            .clipboard
+            .upgrade()
+            .is_some_and(|clipboard| clipboard.get_busy())
+    {
+        super::set_main_status(&main, main.global::<I18n>().invoke_restart_busy(), false);
+        return;
+    }
+    ui.set_restart_requested(true);
+    if let Err(error) = slint::quit_event_loop() {
+        ui.set_restart_requested(false);
+        crate::diagnostics::warn("update restart", &error.to_string());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ui::LauncherWindow;
+
+    #[test]
+    fn only_success_allows_restart_and_active_work_defers_it() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let launcher = LauncherWindow::new().unwrap();
+        let windows = UiHandles {
+            main: main.as_weak(),
+            launcher: launcher.as_weak(),
+            clipboard: slint::Weak::default(),
+            screenshot_editor: slint::Weak::default(),
+        };
+        let ui = main.global::<Updates>();
+        ui.set_can_install(true);
+        for (result, status) in [
+            (
+                Err(anyhow::anyhow!("simulated failure")),
+                UpdateStatus::InstallFailed,
+            ),
+            (
+                Ok(UpdateStatus::InstallCancelled),
+                UpdateStatus::InstallCancelled,
+            ),
+            (
+                Ok(UpdateStatus::DownloadFailed),
+                UpdateStatus::DownloadFailed,
+            ),
+        ] {
+            main.set_busy(true);
+            ui.set_status(UpdateStatus::Installing);
+            finish_install(&windows, result);
+            assert_eq!(ui.get_status(), status);
+            assert!(!main.get_busy());
+            assert!(!ui.get_restart_pending());
+            assert!(!ui.get_restart_requested());
+        }
+        launcher.set_busy(true);
+        main.set_busy(true);
+        ui.set_status(UpdateStatus::Installing);
+        finish_install(&windows, Ok(UpdateStatus::RestartRequired));
+        assert!(ui.get_restart_pending());
+        assert!(!ui.get_restart_requested());
+        assert!(!main.get_busy());
+        assert!(main.get_status_visible());
+    }
 }

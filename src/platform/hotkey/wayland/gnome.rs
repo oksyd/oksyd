@@ -2,7 +2,7 @@ use std::process::{Command, Stdio};
 
 use anyhow::{Context, Result, ensure};
 
-use super::{Actions, CLIPBOARD, LAUNCHER, configuration_failed};
+use super::{Actions, CLIPBOARD, LAUNCHER, SCREENSHOT, configuration_failed};
 use crate::ui::MainWindow;
 
 pub(super) fn is_gnome(desktop: &str) -> bool {
@@ -73,6 +73,7 @@ fn parse_actions(value: &str) -> Option<Actions> {
         match id {
             LAUNCHER if !actions.launcher => actions.launcher = true,
             CLIPBOARD if !actions.clipboard => actions.clipboard = true,
+            SCREENSHOT if !actions.screenshot => actions.screenshot = true,
             _ => return None,
         }
         let tail = skip_properties(tail.strip_prefix(',')?.trim_start())?;
@@ -155,14 +156,19 @@ mod tests {
         let launcher = r#"[('toggle', {'description': <"It's ('clipboard', {})">})]"#;
         let clipboard = r"[('clipboard', {'shortcuts': <@as []>, 'description': <'It\'s open'>})]";
         let both = "[('clipboard', {'shortcuts': <['<Super>v', '<Alt>v']>}), ('toggle', {})]";
-        for (value, launcher, clipboard) in [
-            (launcher, true, false),
-            (clipboard, false, true),
-            (both, true, true),
+        let cleared = "[('screenshot', {'shortcuts': <@as []>})]";
+        let all = "[('clipboard', {}), ('screenshot', {'shortcuts': <['<Shift><Super>s']>}), ('toggle', {})]";
+        for (value, launcher, clipboard, screenshot) in [
+            (launcher, true, false, false),
+            (clipboard, false, true, false),
+            (both, true, true, false),
+            (cleared, false, false, true),
+            (all, true, true, true),
         ] {
             let expected = Actions {
                 launcher,
                 clipboard,
+                screenshot,
             };
             assert_eq!(parse_actions(value), Some(expected));
         }
@@ -175,6 +181,7 @@ mod tests {
             "@as []",
             "[('toggle', {}), ('new-action', {})]",
             "[('toggle', {}), ('toggle', {})]",
+            "[('screenshot', {}), ('screenshot', {})]",
             "[('toggle', {}),]",
             "[('toggle', {}), ('clipboard', {'shortcuts': <['v']>})",
             "[('clipboard', {'description': <'unterminated>})]",

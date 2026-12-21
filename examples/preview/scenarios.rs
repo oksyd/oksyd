@@ -1362,6 +1362,38 @@ fn sample_main_applications(overlay: &str) -> Result<Vec<ApplicationItem>, Box<d
     Ok(applications)
 }
 
+fn apply_shortcut_settings(ui: &MainWindow, overlay: &str) {
+    ui.set_hotkey_status(ui.global::<I18n>().invoke_hotkey_ready());
+    ui.set_clipboard_shortcut("Super + Shift + V".into());
+    ui.set_screenshot_shortcut("Super + Shift + S".into());
+    if matches!(overlay, "settings-clipboard" | "settings-clipboard-retry") {
+        ui.set_clipboard_history_enabled(true);
+    }
+    match overlay {
+        "settings-system-shortcuts" => {
+            ui.set_system_shortcuts(true);
+            ui.set_launcher_managed(true);
+            ui.set_clipboard_managed(true);
+            ui.set_screenshot_managed(true);
+        }
+        "settings-shortcut-setup" | "settings-clipboard-retry" => {
+            ui.set_system_shortcuts(true);
+            ui.set_clipboard_shortcut("".into());
+            ui.set_clipboard_suggestion("Super + Shift + V".into());
+            ui.set_screenshot_shortcut("".into());
+            ui.set_screenshot_suggestion("Super + Shift + S".into());
+            if overlay == "settings-clipboard-retry" {
+                ui.set_launcher_managed(true);
+                ui.set_clipboard_shortcut_error(true);
+            } else {
+                ui.set_hotkey_display("".into());
+                ui.set_launcher_suggestion("Alt + Space".into());
+            }
+        }
+        _ => {}
+    }
+}
+
 fn create_main(
     runtime: &SnapshotRuntime,
     active_page: i32,
@@ -1391,6 +1423,7 @@ fn create_main(
         let updates = ui.global::<oksyd::ui::Updates>();
         updates.set_version("0.2.0".into());
         updates.set_can_install(true);
+        updates.set_status(oksyd::ui::UpdateStatus::Ready);
     }
     let applications = sample_main_applications(overlay)?;
     ui.set_application_count(i32::try_from(applications.len())?);
@@ -1411,31 +1444,7 @@ fn create_main(
     }
     let messages = ui.global::<I18n>();
     ui.set_status_text(messages.invoke_indexed_ubuntu_applications(6));
-    ui.set_hotkey_status(messages.invoke_hotkey_ready());
-    ui.set_clipboard_shortcut("Super + Shift + V".into());
-    if matches!(overlay, "settings-clipboard" | "settings-clipboard-retry") {
-        ui.set_clipboard_history_enabled(true);
-    }
-    match overlay {
-        "settings-system-shortcuts" => {
-            ui.set_system_shortcuts(true);
-            ui.set_launcher_managed(true);
-            ui.set_clipboard_managed(true);
-        }
-        "settings-shortcut-setup" | "settings-clipboard-retry" => {
-            ui.set_system_shortcuts(true);
-            ui.set_clipboard_shortcut("".into());
-            ui.set_clipboard_suggestion("Super + Shift + V".into());
-            if overlay == "settings-clipboard-retry" {
-                ui.set_launcher_managed(true);
-                ui.set_clipboard_shortcut_error(true);
-            } else {
-                ui.set_hotkey_display("".into());
-                ui.set_launcher_suggestion("Alt + Space".into());
-            }
-        }
-        _ => {}
-    }
+    apply_shortcut_settings(&ui, overlay);
     ui.set_tray_connected(true);
     ui.set_tray_status(messages.invoke_tray_connected());
     ui.set_autostart_enabled(true);
@@ -3797,6 +3806,116 @@ mod tests {
     }
 
     #[test]
+    fn screenshot_suggestion_needs_explicit_approval_then_follows_the_desktop()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ShortcutTarget;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-shortcut-setup", (760, 520), 1, false)?;
+        let window = ui.window();
+        let edit = "settings-screenshot-hotkey";
+        let submit = "settings-screenshot-hotkey-authorize";
+        let suggestion = "settings-screenshot-hotkey-suggestion";
+        let disabled = "settings-screenshot-hotkey-disabled";
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let log = requests.clone();
+        ui.on_authorize_shortcut(move |target| log.borrow_mut().push(target));
+        let recorded = Rc::new(Cell::new(None));
+        let result = recorded.clone();
+        ui.on_set_hotkey(move |target, _, _, _, _, _| result.set(Some(target)));
+        let configured = Rc::new(Cell::new(false));
+        let flag = configured.clone();
+        ui.on_configure_shortcuts(move || flag.set(true));
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, suggestion)?);
+        assert!(!is_visible(&runtime, window, disabled)?);
+        click_control(&runtime, window, edit)?;
+        settle_window(window)?;
+        assert!(ui.get_settings_recording_shortcut());
+        assert!(!runtime.find_by_id(window, submit)?.is_enabled());
+        runtime.shortcut(window, &[Key::Alt], 's')?;
+        assert_eq!(recorded.get(), Some(ShortcutTarget::Screenshot));
+        ui.set_screenshot_suggestion("Alt + S".into());
+        settle_window(window)?;
+        assert!(requests.borrow().is_empty());
+        click_control(&runtime, window, submit)?;
+        ui.set_shortcuts_pending(true);
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, submit)?;
+        assert_eq!(requests.borrow().as_slice(), &[ShortcutTarget::Screenshot]);
+
+        ui.set_shortcuts_pending(false);
+        ui.set_screenshot_managed(true);
+        ui.set_screenshot_shortcut("Alt + S".into());
+        settle_window(window)?;
+        assert!(is_visible(
+            &runtime,
+            window,
+            "settings-screenshot-hotkey-value"
+        )?);
+        assert!(!is_visible(&runtime, window, suggestion)?);
+        assert!(!is_visible(&runtime, window, submit)?);
+        assert!(!is_visible(
+            &runtime,
+            window,
+            "settings-screenshot-hotkey-disable"
+        )?);
+        ui.set_screenshot_shortcut("".into());
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, disabled)?);
+        click_control(&runtime, window, edit)?;
+        assert!(configured.get());
+        assert!(!ui.get_settings_recording_shortcut());
+        Ok(())
+    }
+
+    #[test]
+    fn native_screenshot_shortcut_can_be_disabled_and_recorded_again() -> Result<(), Box<dyn Error>>
+    {
+        use oksyd::ui::ShortcutTarget;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "", (760, 520), 1, false)?;
+        let window = ui.window();
+        let edit = "settings-screenshot-hotkey";
+        let disable_button = "settings-screenshot-hotkey-disable";
+        let disabled = "settings-screenshot-hotkey-disabled";
+        let cleared = Rc::new(Cell::new(false));
+        let flag = cleared.clone();
+        ui.on_disable_screenshot_shortcut(move || flag.set(true));
+        let edits = Rc::new(RefCell::new(Vec::new()));
+        let log = edits.clone();
+        ui.on_set_hotkey(move |target, key, ctrl, alt, shift, meta| {
+            log.borrow_mut()
+                .push((target, key, [ctrl, alt, shift, meta]));
+        });
+        settle_window(window)?;
+        click_control(&runtime, window, disable_button)?;
+        assert!(cleared.get());
+        ui.set_screenshot_shortcut("".into());
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, disabled)?);
+        assert!(!is_visible(&runtime, window, disable_button)?);
+        click_control(&runtime, window, edit)?;
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(!ui.get_settings_recording_shortcut());
+        assert!(is_visible(&runtime, window, disabled)?);
+        click_control(&runtime, window, edit)?;
+        runtime.shortcut(window, &[Key::Control, Key::Alt], 's')?;
+        assert_eq!(
+            edits.borrow().as_slice(),
+            &[(
+                ShortcutTarget::Screenshot,
+                "s".into(),
+                [true, true, false, false]
+            )]
+        );
+        ui.set_screenshot_shortcut_error(true);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, disabled)?);
+        Ok(())
+    }
+
+    #[test]
     fn clipboard_suggestions_are_editable_across_authorization_retries()
     -> Result<(), Box<dyn Error>> {
         use oksyd::ui::ShortcutTarget;
@@ -4004,6 +4123,73 @@ mod tests {
         settle_window(ui.window())?;
         click_control(&runtime, ui.window(), "updates-cancel")?;
         assert!(cancelled.get());
+        updates.set_status(UpdateStatus::DownloadFailed);
+        started.set(false);
+        settle_window(ui.window())?;
+        click_control(&runtime, ui.window(), "updates-download")?;
+        assert!(started.get());
+        assert!(!is_visible(&runtime, ui.window(), "updates-install")?);
+        Ok(())
+    }
+
+    #[test]
+    fn update_installation_requires_a_click_and_cannot_run_twice() -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{UpdateStatus, Updates};
+        let runtime = crate::preview_runtime()?;
+        let ui = MainWindow::new()?;
+        ui.global::<OksydTheme>().set_reduce_motion(true);
+        let window = ui.window();
+        runtime.set_size(window, (760, 520), 1.0)?;
+        ui.set_active_page(2);
+        ui.set_settings_section(6);
+        let updates = ui.global::<Updates>();
+        updates.set_version("0.2.0".into());
+        let installs = Rc::new(Cell::new(0_u32));
+        let count = Rc::clone(&installs);
+        updates.on_install(move || count.set(count.get() + 1));
+        let restarted = Rc::new(Cell::new(false));
+        let flag = Rc::clone(&restarted);
+        updates.on_restart(move || flag.set(true));
+
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "updates-release")?);
+        assert!(!is_visible(&runtime, window, "updates-download")?);
+        assert!(!is_visible(&runtime, window, "updates-install")?);
+
+        updates.set_can_install(true);
+        for status in [
+            UpdateStatus::Ready,
+            UpdateStatus::InstallCancelled,
+            UpdateStatus::InstallFailed,
+        ] {
+            let before = installs.get();
+            updates.set_status(status);
+            settle_window(window)?;
+            assert!(!is_visible(&runtime, window, "updates-download")?);
+            assert_eq!(installs.get(), before);
+            click_control(&runtime, window, "updates-install")?;
+            assert_eq!(installs.get(), before + 1);
+            updates.set_status(UpdateStatus::Installing);
+            settle_window(window)?;
+            assert!(updates.get_busy());
+            for id in [
+                "updates-install",
+                "updates-check",
+                "updates-cancel",
+                "updates-restart",
+            ] {
+                assert!(!is_visible(&runtime, window, id)?);
+            }
+            probe_disabled_control(&runtime, window, "updates-automatic")?;
+        }
+
+        updates.set_status(UpdateStatus::RestartRequired);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "updates-install")?);
+        assert!(!is_visible(&runtime, window, "updates-download")?);
+        assert!(!restarted.get());
+        click_control(&runtime, window, "updates-restart")?;
+        assert!(restarted.get());
         Ok(())
     }
 

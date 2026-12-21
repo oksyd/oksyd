@@ -14,7 +14,6 @@ use super::{
     Actions, Authorization, Command, PortalBindings, PortalEvent, Worker, configuration_failed,
     gnome,
 };
-use crate::ui::ShortcutTarget;
 
 enum Next {
     Idle,
@@ -54,6 +53,9 @@ impl Registration {
         self.failed = Actions {
             launcher: expected.launcher && bindings.launcher.is_none(),
             clipboard: expected.clipboard && bindings.clipboard.is_none(),
+            // A managed screenshot action without an accelerator was disabled
+            // in system settings. Only a missing registration is retryable.
+            screenshot: expected.screenshot && !bindings.managed.screenshot,
         };
     }
 }
@@ -68,7 +70,7 @@ impl Worker {
         // GNOME omits actions whose accelerator was cleared. They still
         // belong to the system editor, not the first-time setup flow.
         if self.gnome {
-            bindings.managed = bindings.managed.union(requested);
+            bindings.managed = bindings.managed.union(registration.active);
         }
         registration.update(requested, &bindings);
         self.publish(bindings, registration.failed);
@@ -147,10 +149,13 @@ impl Worker {
             .list_shortcuts(session, ListShortcutsOptions::default())
             .await?
             .response()?;
-        if self.gnome && listed.shortcuts().is_empty() {
-            return gnome::saved_shortcuts();
+        let mut saved = PortalBindings::read(listed.shortcuts()).managed;
+        if self.gnome {
+            // ListShortcuts can omit cleared accelerators even when other
+            // actions are present. Binding a subset would delete those IDs.
+            saved = saved.union(gnome::saved_shortcuts()?);
         }
-        Ok(PortalBindings::read(listed.shortcuts()).managed)
+        Ok(saved)
     }
 
     async fn bind_and_listen(
@@ -169,18 +174,7 @@ impl Worker {
         if requested == Actions::default() {
             return Ok(Next::Idle);
         }
-        let mut hints = self
-            .preferences
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .shortcuts();
-        if let Some(new) = request {
-            match new.target {
-                ShortcutTarget::Launcher => hints.launcher = new.suggestion,
-                ShortcutTarget::Clipboard => hints.clipboard = new.suggestion,
-            }
-        }
-        let shortcuts = requested.shortcuts(hints);
+        let shortcuts = requested.shortcuts(request.filter(|new| !saved.contains(new.target)));
         let activations = portal
             .receive_activated()
             .await?
@@ -202,12 +196,17 @@ impl Worker {
             .context("failed to request global shortcuts")?
             .response()
             .context("the user or system rejected the shortcut binding")?;
-        *request = None;
-        self.confirmed(
-            registration,
-            requested,
-            PortalBindings::read(response.shortcuts()),
-        );
+        let mut bindings = PortalBindings::read(response.shortcuts());
+        if let Some(new) = request.take()
+            && self.gnome
+            && !bindings.managed.contains(new.target)
+            && gnome::saved_shortcuts().is_ok_and(|saved| saved.contains(new.target))
+        {
+            // An omitted first-time request is not evidence of consent.
+            // Only mark it managed if GNOME really persisted its ID.
+            bindings.managed = bindings.managed.with(new.target);
+        }
+        self.confirmed(registration, requested, bindings);
 
         loop {
             let command = std::pin::pin!(self.commands.recv());
@@ -245,15 +244,22 @@ impl Worker {
 mod tests {
     use super::*;
     use crate::i18n::HotkeyPreference;
-    use crate::platform::hotkey::wayland::{CLIPBOARD, LAUNCHER};
+    use crate::platform::hotkey::wayland::{CLIPBOARD, LAUNCHER, SCREENSHOT};
+    use crate::ui::ShortcutTarget;
 
     const LAUNCH_ONLY: Actions = Actions {
         launcher: true,
         clipboard: false,
+        screenshot: false,
     };
     const BOTH: Actions = Actions {
         launcher: true,
         clipboard: true,
+        screenshot: false,
+    };
+    const ALL: Actions = Actions {
+        screenshot: true,
+        ..BOTH
     };
 
     fn clipboard() -> Authorization {
@@ -266,13 +272,85 @@ mod tests {
     #[test]
     fn startup_only_restores_existing_actions_without_a_new_prompt() {
         let state = Registration::default();
-        for saved in [Actions::default(), LAUNCH_ONLY, BOTH] {
+        for saved in [Actions::default(), LAUNCH_ONLY, BOTH, ALL] {
             assert_eq!(state.requested(saved, None), saved);
         }
         let fresh = state.requested(Actions::default(), Some(clipboard()));
         assert!(!fresh.launcher);
         assert!(fresh.clipboard);
         assert!(!state.requested(Actions::default(), None).clipboard);
+    }
+
+    #[test]
+    fn screenshot_authorization_preserves_existing_shortcuts_on_cancel_and_retry() {
+        let mut state = Registration::default();
+        let existing =
+            PortalBindings::from_descriptions([(LAUNCHER, "Alt+Space"), (CLIPBOARD, "Super+V")]);
+        state.update(BOTH, &existing);
+        let request = Some(Authorization {
+            target: ShortcutTarget::Screenshot,
+            suggestion: HotkeyPreference::SCREENSHOT,
+        });
+        assert_eq!(state.requested(BOTH, request), ALL);
+        assert!(state.reject(request));
+        assert_eq!(state.requested(BOTH, None), BOTH);
+        state.update(BOTH, &existing);
+        assert_eq!(
+            state.failed,
+            Actions::default().with(ShortcutTarget::Screenshot)
+        );
+        let granted = PortalBindings::from_descriptions([
+            (SCREENSHOT, "Super+Shift+S"),
+            (LAUNCHER, "Alt+Space"),
+            (CLIPBOARD, "Super+V"),
+        ]);
+        state.update(ALL, &granted);
+        assert_eq!(state.active, ALL);
+        assert_eq!(state.failed, Actions::default());
+    }
+
+    #[test]
+    fn screenshot_only_sends_the_new_trigger_and_never_resubmits_it_on_restore() {
+        let request = Authorization {
+            target: ShortcutTarget::Screenshot,
+            suggestion: HotkeyPreference::SCREENSHOT,
+        };
+        let submitted = serde_json::to_value(ALL.shortcuts(Some(request))).unwrap();
+        assert_eq!(submitted[0][0], LAUNCHER);
+        assert_eq!(submitted[1][0], CLIPBOARD);
+        assert_eq!(submitted[2][0], SCREENSHOT);
+        assert!(submitted[0][1].get("preferred_trigger").is_none());
+        assert!(submitted[1][1].get("preferred_trigger").is_none());
+        assert!(
+            submitted[2][1]["preferred_trigger"]
+                .to_string()
+                .contains("SHIFT+LOGO+s")
+        );
+        let restored = serde_json::to_string(&ALL.shortcuts(None)).unwrap();
+        assert!(!restored.contains("preferred_trigger"));
+    }
+
+    #[test]
+    fn screenshot_denial_is_retryable_but_clearing_in_settings_is_not_an_error() {
+        let mut state = Registration::default();
+        let screenshot = Actions::default().with(ShortcutTarget::Screenshot);
+        assert!(!state.reject(Some(Authorization {
+            target: ShortcutTarget::Screenshot,
+            suggestion: HotkeyPreference::SCREENSHOT,
+        })));
+        assert_eq!(state.failed, screenshot);
+        assert_eq!(
+            state.requested(Actions::default(), None),
+            Actions::default()
+        );
+        state.update(screenshot, &PortalBindings::default());
+        assert_eq!(state.failed, screenshot);
+        assert_eq!(state.active, Actions::default());
+        let cleared = PortalBindings::from_descriptions([(SCREENSHOT, " ")]);
+        assert!(cleared.screenshot.is_none());
+        state.update(screenshot, &cleared);
+        assert_eq!(state.active, screenshot);
+        assert_eq!(state.failed, Actions::default());
     }
 
     #[test]

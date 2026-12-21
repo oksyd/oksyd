@@ -663,6 +663,9 @@ pub(super) fn install_hotkeys(
         crate::diagnostics::error("global shortcut setup", &format!("{error:#}"));
         main.set_hotkey_error(true);
         main.set_clipboard_shortcut_error(true);
+        main.set_screenshot_shortcut_error(
+            preferences.lock_recover().shortcuts().screenshot.is_some(),
+        );
         main.set_hotkey_status(main.global::<I18n>().invoke_hotkey_unavailable());
         launcher.invoke_present_status(launcher.global::<I18n>().invoke_hotkey_unavailable(), true);
         HotkeyService::default()
@@ -688,79 +691,95 @@ fn wire_native_hotkey(
     hotkey_change_hook: &HotkeyChangeHook,
 ) {
     let weak = main.as_weak();
+    let prefs = Arc::clone(preferences);
+    let hook = Rc::clone(hotkey_change_hook);
+    main.on_disable_screenshot_shortcut(move || {
+        let Some(main) = weak.upgrade() else { return };
+        save_native_shortcut(&main, &prefs, &hook, ShortcutTarget::Screenshot, None);
+    });
+
+    let weak = main.as_weak();
     let preferences = Arc::clone(preferences);
     let hook = Rc::clone(hotkey_change_hook);
     main.on_set_hotkey(move |target, key, control, alt, shift, super_key| {
+        let Some(main) = weak.upgrade() else { return };
         let Some(hotkey) =
             HotkeyPreference::from_ui_event(key.as_str(), [control, alt, shift, super_key])
         else {
-            if let Some(main) = weak.upgrade() {
-                set_main_status(&main, main.global::<I18n>().invoke_shortcut_invalid(), true);
-            }
+            set_main_status(&main, main.global::<I18n>().invoke_shortcut_invalid(), true);
             return;
         };
-        let previous = preferences
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .shortcuts();
-        let Some(main) = weak.upgrade() else { return };
-        let mut next = previous;
-        let (unavailable, displayed) = match target {
-            ShortcutTarget::Launcher => {
-                next.launcher = hotkey;
-                (main.get_hotkey_error(), main.get_hotkey_display())
-            }
-            ShortcutTarget::Clipboard => {
-                next.clipboard = hotkey;
-                (
-                    main.get_clipboard_shortcut_error(),
-                    main.get_clipboard_shortcut(),
-                )
-            }
-        };
-        if next == previous && !unavailable && displayed.as_str() == hotkey.display_name() {
-            return;
-        }
-        if next.validate().is_err() {
-            set_main_status(
-                &main,
-                main.global::<I18n>().invoke_shortcut_conflict(),
-                true,
-            );
-            return;
-        }
-        if let Err(error) = hook(next) {
-            crate::diagnostics::error("global shortcut change", &format!("{error:#}"));
-            set_main_status(
-                &main,
-                main.global::<I18n>().invoke_shortcut_change_failed(),
-                true,
-            );
-            return;
-        }
-
-        let save_result = preferences
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .save_shortcuts(next);
-        if let Err(error) = save_result {
-            crate::diagnostics::error("global shortcut preference save", &format!("{error:#}"));
-            if let Err(rollback_error) = hook(previous) {
-                crate::diagnostics::error(
-                    "global shortcut rollback",
-                    &format!("{rollback_error:#}"),
-                );
-            }
-            set_main_status(
-                &main,
-                main.global::<I18n>().invoke_setting_save_failed(),
-                true,
-            );
-            return;
-        }
-
-        set_main_status(&main, main.global::<I18n>().invoke_setting_saved(), false);
+        save_native_shortcut(&main, &preferences, &hook, target, Some(hotkey));
     });
+}
+
+fn save_native_shortcut(
+    main: &MainWindow,
+    preferences: &Mutex<Preferences>,
+    hook: &HotkeyChangeHook,
+    target: ShortcutTarget,
+    hotkey: Option<HotkeyPreference>,
+) {
+    let previous = preferences.lock_recover().shortcuts();
+    let mut next = previous;
+    match (target, hotkey) {
+        (ShortcutTarget::Launcher, Some(key)) => next.launcher = key,
+        (ShortcutTarget::Clipboard, Some(key)) => next.clipboard = key,
+        (ShortcutTarget::Screenshot, key) => next.screenshot = key,
+        (_, None) => return,
+    }
+    let status = || match target {
+        ShortcutTarget::Launcher => (main.get_hotkey_error(), main.get_hotkey_display()),
+        ShortcutTarget::Clipboard => (
+            main.get_clipboard_shortcut_error(),
+            main.get_clipboard_shortcut(),
+        ),
+        ShortcutTarget::Screenshot => (
+            main.get_screenshot_shortcut_error(),
+            main.get_screenshot_shortcut(),
+        ),
+    };
+    if next == previous {
+        let (unavailable, displayed) = status();
+        if !unavailable
+            && displayed.as_str() == hotkey.map_or_default(HotkeyPreference::display_name)
+        {
+            return;
+        }
+    }
+    let messages = main.global::<I18n>();
+    if next.validate().is_err() {
+        set_main_status(main, messages.invoke_shortcut_conflict(), true);
+        return;
+    }
+    if let Err(error) = hook(next) {
+        crate::diagnostics::error("global shortcut change", &format!("{error:#}"));
+        set_main_status(main, messages.invoke_shortcut_change_failed(), true);
+        return;
+    }
+
+    // Retrying a failed binding does not change preferences. Other actions may
+    // have recovered even if this one is still held by the desktop.
+    if next == previous {
+        let (unavailable, _) = status();
+        if unavailable {
+            set_main_status(main, messages.invoke_shortcut_change_failed(), true);
+        } else {
+            set_main_status(main, messages.invoke_setting_saved(), false);
+        }
+        return;
+    }
+
+    let save_result = preferences.lock_recover().save_shortcuts(next);
+    if let Err(error) = save_result {
+        crate::diagnostics::error("global shortcut preference save", &format!("{error:#}"));
+        if let Err(rollback_error) = hook(previous) {
+            crate::diagnostics::error("global shortcut rollback", &format!("{rollback_error:#}"));
+        }
+        set_main_status(main, messages.invoke_setting_save_failed(), true);
+        return;
+    }
+    set_main_status(main, messages.invoke_setting_saved(), false);
 }
 
 fn stored_shell_timeout(preferences: &Mutex<Preferences>) -> u32 {
@@ -1518,6 +1537,7 @@ mod tests {
         fs,
         path::PathBuf,
         rc::Rc,
+        sync::{Arc, Mutex},
     };
 
     use crate::{
@@ -1527,12 +1547,60 @@ mod tests {
         i18n::{
             HotkeyPreference, LanguagePreference, Preferences, ShortcutPreferences, ThemePreference,
         },
+        ui::{MainWindow, ShortcutTarget},
     };
 
     use super::{
-        LanguageChangeHook, notify_language_change, persist_shell_executable,
+        HotkeyChangeHook, LanguageChangeHook, notify_language_change, persist_shell_executable,
         persist_shell_timeout, try_apply_pending_configuration, try_save_file_search_configuration,
+        wire_native_hotkey,
     };
+
+    #[test]
+    fn screenshot_recording_and_disable_share_validation_and_rollback() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("prefs.json");
+        let prefs = Arc::new(Mutex::new(Preferences::test_defaults(path.clone())));
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let calls = Rc::clone(&changes);
+        let hook: HotkeyChangeHook = Rc::new(move |shortcuts| {
+            calls.borrow_mut().push(shortcuts);
+            Ok(())
+        });
+        wire_native_hotkey(&main, &prefs, &hook);
+        let target = ShortcutTarget::Screenshot;
+        main.invoke_set_hotkey(target, " ".into(), false, true, false, false);
+        assert!(changes.borrow().is_empty());
+
+        main.set_screenshot_shortcut_error(true);
+        main.invoke_set_hotkey(target, "S".into(), false, false, true, true);
+        assert!(main.get_status_error());
+        assert!(!path.exists());
+        assert_eq!(changes.take(), [ShortcutPreferences::default()]);
+        main.set_screenshot_shortcut_error(false);
+
+        main.invoke_disable_screenshot_shortcut();
+        let disabled = ShortcutPreferences {
+            screenshot: None,
+            ..ShortcutPreferences::default()
+        };
+        assert_eq!(prefs.lock().unwrap().shortcuts(), disabled);
+        main.invoke_set_hotkey(target, " ".into(), true, false, false, false);
+        let rebound = ShortcutPreferences {
+            screenshot: Some(HotkeyPreference::ControlSpace),
+            ..disabled
+        };
+        assert_eq!(prefs.lock().unwrap().shortcuts(), rebound);
+
+        // Make persistence fail after the runtime successfully unbinds the key.
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        main.invoke_disable_screenshot_shortcut();
+        assert_eq!(prefs.lock().unwrap().shortcuts(), rebound);
+        assert_eq!(*changes.borrow(), [disabled, rebound, disabled, rebound]);
+    }
 
     #[test]
     fn language_refresh_can_replace_its_own_handler() {
@@ -1597,6 +1665,7 @@ mod tests {
                 .save_shortcuts(ShortcutPreferences {
                     launcher: HotkeyPreference::ControlSpace,
                     clipboard: HotkeyPreference::SuperSpace,
+                    screenshot: None,
                 })
                 .unwrap();
             let imported_file_root = directory.join("imported-files");
@@ -1987,6 +2056,7 @@ mod tests {
             imported.preferences.shortcuts().clipboard,
             HotkeyPreference::SuperSpace
         );
+        assert_eq!(imported.preferences.shortcuts().screenshot, None);
         assert_eq!(runtime_hotkey.get(), imported.preferences.shortcuts());
         assert_eq!(runtime_language.get(), LanguagePreference::German);
         assert!(

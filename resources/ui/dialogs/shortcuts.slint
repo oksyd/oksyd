@@ -88,6 +88,7 @@ export component ShortcutPanel inherits Rectangle {
     private property <bool> list: root.context == ShortcutContext.applications
         || root.context == ShortcutContext.totp || root.context == ShortcutContext.clipboard;
     in property <string> global-shortcut: "Alt + Space";
+    in property <string> screenshot-shortcut;
     callback dismiss();
 
     background: OksydTheme.scrim;
@@ -213,6 +214,11 @@ export component ShortcutPanel inherits Rectangle {
                     if root.workspace && root.global-shortcut != "": ShortcutRow {
                         action: @tr("Open quick launcher");
                         first: root.global-shortcut;
+                        second: "";
+                    }
+                    if root.workspace && root.screenshot-shortcut != "": ShortcutRow {
+                        action: @tr("Capture an area");
+                        first: root.screenshot-shortcut;
                         second: "";
                     }
 

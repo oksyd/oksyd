@@ -8,6 +8,7 @@ export global I18n {
     pure callback totp-metadata-recovered() -> string;
     pure callback setting-saved() -> string;
     pure callback setting-save-failed() -> string;
+    pure callback restart-busy() -> string;
     pure callback operation-in-progress() -> string;
     pure callback shortcut-change-failed() -> string;
     pure callback shortcut-settings-failed() -> string;
@@ -256,6 +257,7 @@ export global I18n {
     }
     setting-saved() => { return @tr("Setting saved"); }
     setting-save-failed() => { return @tr("Couldn't save the setting"); }
+    restart-busy() => { return @tr("Finish your current task before restarting oksyd"); }
     operation-in-progress() => { return @tr("Working…"); }
     shortcut-change-failed() => { return @tr("Couldn't register that global shortcut"); }
     shortcut-settings-failed() => { return @tr("Couldn't open system shortcut settings"); }

@@ -145,7 +145,7 @@ impl CaptureParent {
     }
 }
 
-/// Portal resources prepared while the invoking window is still visible.
+/// Portal resources prepared before hiding any visible oksyd windows.
 ///
 /// Keeping both the portal connection and exported parent identifier alive
 /// lets oksyd hide its own surfaces before issuing the one real screenshot
@@ -153,7 +153,7 @@ impl CaptureParent {
 #[cfg(all(unix, not(target_os = "macos")))]
 pub struct PreparedCapture {
     proxy: ashpd::desktop::screenshot::ScreenshotProxy,
-    identifier: ashpd::WindowIdentifier,
+    identifier: Option<ashpd::WindowIdentifier>,
 }
 
 #[cfg(not(all(unix, not(target_os = "macos"))))]
@@ -2447,7 +2447,7 @@ fn ordered(left: i32, right: i32) -> (i32, i32) {
     (left.min(right), left.max(right))
 }
 
-/// Prepares a single Portal capture while the invoking window is visible.
+/// Prepares a single Portal capture. A desktop shortcut has no parent window.
 ///
 /// This only registers the desktop identity, opens the Portal connection and
 /// exports the native parent identifier. It does not request or capture any
@@ -2458,17 +2458,22 @@ fn ordered(left: i32, right: i32) -> (i32, i32) {
 /// Returns a categorized error when desktop integration is incomplete, the
 /// Portal is unavailable, or the parent window cannot be exported.
 #[cfg(all(unix, not(target_os = "macos")))]
-pub async fn prepare_capture(parent: CaptureParent) -> Result<PreparedCapture, CaptureFailure> {
+pub async fn prepare_capture(
+    parent: impl Into<Option<CaptureParent>>,
+) -> Result<PreparedCapture, CaptureFailure> {
     use ashpd::desktop::screenshot::ScreenshotProxy;
 
     // Export first and release the native window before waiting on D-Bus.
     // Holding it longer would keep a dismissed Wayland launcher on screen.
-    let identifier = parent.identifier().await.ok_or_else(|| {
-        CaptureFailure::new(
-            CaptureFailureKind::PortalUnavailable,
-            anyhow!("failed to export the screenshot parent window to the desktop portal"),
-        )
-    })?;
+    let identifier = match parent.into() {
+        Some(parent) => Some(parent.identifier().await.ok_or_else(|| {
+            CaptureFailure::new(
+                CaptureFailureKind::PortalUnavailable,
+                anyhow!("failed to export the screenshot parent window to the desktop portal"),
+            )
+        })?),
+        None => None,
+    };
     register_portal_identity().await?;
     let proxy = ScreenshotProxy::new().await.map_err(|error| {
         CaptureFailure::new(
@@ -2480,7 +2485,9 @@ pub async fn prepare_capture(parent: CaptureParent) -> Result<PreparedCapture, C
 }
 
 #[cfg(not(all(unix, not(target_os = "macos"))))]
-pub async fn prepare_capture(_parent: CaptureParent) -> Result<PreparedCapture, CaptureFailure> {
+pub async fn prepare_capture(
+    _parent: impl Into<Option<CaptureParent>>,
+) -> Result<PreparedCapture, CaptureFailure> {
     Err(CaptureFailure::new(
         CaptureFailureKind::PortalUnavailable,
         anyhow!("screenshots are not supported on this platform yet"),
@@ -2513,7 +2520,7 @@ pub async fn capture(
     // oksyd owns the crop interaction instead of invoking GNOME's region UI.
     let interactive = proxy.version() < 3 && target == CaptureTarget::Window;
     let mut options = ScreenshotOptions::default()
-        .set_modal(true)
+        .set_modal(identifier.is_some())
         .set_interactive(interactive);
     if proxy.version() >= 3 {
         let portal_target = match target {
@@ -2524,7 +2531,7 @@ pub async fn capture(
     }
 
     let request = proxy
-        .screenshot(Some(&identifier), options)
+        .screenshot(identifier.as_ref(), options)
         .await
         .map_err(|error| {
             CaptureFailure::new(

@@ -459,6 +459,24 @@ pub(super) fn wire(editor: &ScreenshotEditorWindow, windows: &UiHandles, session
                 Duration::ZERO,
             );
         });
+        let handles = windows.clone();
+        let capture = Arc::clone(session);
+        main.on_capture_area_shortcut(move || {
+            if runtime::screenshot_editor_active()
+                || handles.main.upgrade().is_none_or(|main| {
+                    main.get_settings_recording_shortcut() || main.get_shortcuts_pending()
+                })
+            {
+                return;
+            }
+            start_capture(
+                &handles,
+                &capture,
+                CaptureOrigin::Shortcut,
+                CaptureTarget::Area,
+                Duration::ZERO,
+            );
+        });
     }
     wire_cancel(editor, windows, session);
     wire_copy(editor, windows, session);
@@ -1957,12 +1975,13 @@ fn copy_qr_payload(payload: &str) -> anyhow::Result<()> {
         .context("failed to copy the QR code payload")
 }
 
-/// The window that received the action, independent of which windows were
-/// visible and should be restored when the editor closes.
+/// A global shortcut belongs to the desktop, not to whichever oksyd
+/// window happens to be visible at the time.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum CaptureOrigin {
     Main,
     Launcher,
+    Shortcut,
 }
 
 impl CaptureOrigin {
@@ -1973,25 +1992,29 @@ impl CaptureOrigin {
                 .launcher
                 .upgrade()
                 .map(|launcher| f(launcher.window())),
+            Self::Shortcut => None,
         }
     }
 
     fn is_visible(self, windows: &UiHandles) -> bool {
-        self.with_window(windows, slint::Window::is_visible) == Some(true)
+        self.with_window(windows, |w| w.is_visible() && !w.is_minimized()) == Some(true)
     }
 
-    fn parent(self, windows: &UiHandles) -> anyhow::Result<CaptureParent> {
+    fn parent(self, windows: &UiHandles) -> anyhow::Result<Option<CaptureParent>> {
+        let context = match self {
+            Self::Shortcut => return Ok(None),
+            Self::Main => "main window",
+            Self::Launcher => "quick launcher",
+        };
         self.with_window(windows, CaptureParent::from_window)
             .context("the screenshot source window is unavailable")?
-            .context(match self {
-                Self::Main => "main window",
-                Self::Launcher => "quick launcher",
-            })
+            .context(context)
+            .map(Some)
     }
 
     fn set_busy(self, windows: &UiHandles, busy: bool) {
         match self {
-            Self::Main => {
+            Self::Main | Self::Shortcut => {
                 if let Some(main) = windows.main.upgrade() {
                     main.set_busy(busy);
                 }
@@ -2011,7 +2034,7 @@ impl CaptureOrigin {
         message: impl FnOnce(I18n<'_>) -> SharedString,
     ) {
         match self {
-            Self::Main => {
+            Self::Main | Self::Shortcut => {
                 if let Some(main) = windows.main.upgrade() {
                     set_main_status(&main, message(main.global()), error);
                 }
@@ -2032,6 +2055,22 @@ struct CaptureRequest {
     delay: Duration,
 }
 
+fn capture_delay(windows: &UiHandles, requested: Duration) -> Duration {
+    // Give the compositor time to remove our windows, but don't slow down
+    // a shortcut invoked while oksyd is already in the background.
+    if CaptureOrigin::Main.is_visible(windows)
+        || CaptureOrigin::Launcher.is_visible(windows)
+        || windows
+            .clipboard
+            .upgrade()
+            .is_some_and(|ui| ui.window().is_visible())
+    {
+        requested.max(Duration::from_millis(140))
+    } else {
+        requested
+    }
+}
+
 fn capture_origin_is_blocked(windows: &UiHandles) -> bool {
     windows
         .main
@@ -2041,6 +2080,10 @@ fn capture_origin_is_blocked(windows: &UiHandles) -> bool {
             .launcher
             .upgrade()
             .is_some_and(|launcher| launcher.get_busy() || launcher.get_show_totp_form())
+        || windows
+            .clipboard
+            .upgrade()
+            .is_some_and(|clipboard| clipboard.get_busy())
 }
 
 fn begin_capture_session(
@@ -2226,8 +2269,8 @@ async fn authorize_capture(
     windows: UiHandles,
     session: Arc<Session>,
     session_id: SessionId,
-    parent: CaptureParent,
-    request: CaptureRequest,
+    parent: Option<CaptureParent>,
+    mut request: CaptureRequest,
 ) {
     let origin = request.origin;
     let result = crate::screenshots::prepare_capture(parent).await;
@@ -2237,13 +2280,14 @@ async fn authorize_capture(
     origin.set_busy(&windows, false);
     // A dismissed launcher must not start a capture when a slow portal
     // finally returns, even if the workspace is still open behind it.
-    if !origin.is_visible(&windows) {
+    if origin != CaptureOrigin::Shortcut && !origin.is_visible(&windows) {
         finish_capture_session(&session, session_id);
         origin.status(&windows, false, |_| SharedString::default());
         return;
     }
     match result {
         Ok(prepared) => {
+            request.delay = capture_delay(&windows, request.delay);
             if !hide_for_capture(&windows, &session, session_id, origin) {
                 return;
             }
@@ -2279,6 +2323,18 @@ fn hide_for_capture(
             return false;
         }
     }
+    if let Some(clipboard) = windows.clipboard.upgrade()
+        && clipboard.window().is_visible()
+    {
+        clipboard.invoke_dismiss();
+        if clipboard.window().is_visible() {
+            finish_capture_session(session, session_id);
+            origin.status(windows, true, |i18n| {
+                i18n.invoke_screenshot_capture_failed()
+            });
+            return false;
+        }
+    }
     if let Some(launcher) = windows.launcher.upgrade()
         && launcher.window().is_visible()
     {
@@ -2286,6 +2342,7 @@ fn hide_for_capture(
     }
     if let Some(main) = windows.main.upgrade()
         && main.window().is_visible()
+        && !main.window().is_minimized()
     {
         runtime::hide_main(&main);
     }
@@ -2306,7 +2363,7 @@ fn schedule_capture(
     } = request;
     let windows = windows.clone();
     let session = Arc::clone(session);
-    slint::Timer::single_shot(delay.max(Duration::from_millis(140)), move || {
+    slint::Timer::single_shot(delay, move || {
         if !is_in_phase(&session, session_id, LifecyclePhase::CapturePending) {
             return;
         }
@@ -2557,16 +2614,19 @@ mod tests {
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
     fn capture_follows_the_invoking_window_across_failures_and_retries() {
-        use crate::ui::{LauncherWindow, MainWindow};
+        use crate::ui::{ClipboardWindow, LauncherWindow, MainWindow};
 
         let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
         let main = MainWindow::new().unwrap();
         let launcher = LauncherWindow::new().unwrap();
+        let clipboard = ClipboardWindow::new().unwrap();
+        let weak = clipboard.as_weak();
+        clipboard.on_dismiss(move || weak.upgrade().unwrap().hide().unwrap());
         let editor = ScreenshotEditorWindow::new().unwrap();
         let windows = UiHandles {
             main: main.as_weak(),
             launcher: launcher.as_weak(),
-            clipboard: slint::Weak::default(),
+            clipboard: clipboard.as_weak(),
             screenshot_editor: editor.as_weak(),
         };
         let session = Arc::new(Session::default());
@@ -2625,8 +2685,57 @@ mod tests {
         assert!(!runtime::screenshot_editor_active());
         launcher.hide().unwrap();
 
+        check_shortcut_capture(&windows, &session);
         check_capture_restoration(&windows, &session);
         check_capture_draft_protection(&windows, &session);
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn check_shortcut_capture(windows: &UiHandles, session: &Arc<Session>) {
+        let main = windows.main.upgrade().unwrap();
+        let clipboard = windows.clipboard.upgrade().unwrap();
+        let editor = windows.screenshot_editor.upgrade().unwrap();
+        let origin = CaptureOrigin::Shortcut;
+        assert!(origin.parent(windows).unwrap().is_none());
+        assert_eq!(capture_delay(windows, Duration::ZERO), Duration::ZERO);
+
+        main.set_settings_recording_shortcut(true);
+        main.invoke_capture_area_shortcut();
+        assert!(!runtime::screenshot_editor_active());
+        assert!(!main.get_status_error());
+        main.set_settings_recording_shortcut(false);
+
+        clipboard.show().unwrap();
+        assert!(!capture_delay(windows, Duration::ZERO).is_zero());
+        clipboard.set_busy(true);
+        assert!(begin_capture_session(windows, session, origin).is_none());
+        clipboard.set_busy(false);
+        let id = begin_capture_session(windows, session, origin).unwrap();
+        assert!(hide_for_capture(windows, session, id, origin));
+        assert!(!clipboard.window().is_visible());
+        let document = ScreenshotEditorDocument::for_capture(
+            ScreenshotDocument::from_pixels(image::RgbaImage::new(800, 600)),
+            CaptureTarget::Area,
+        );
+        let pixels = document.slint_pixel_buffer();
+        show_editor(
+            windows,
+            session,
+            id,
+            document,
+            pixels,
+            origin,
+            Some(CaptureTarget::Area),
+        );
+        assert!(editor.window().is_visible());
+        assert!(editor.get_capture_mode());
+        main.invoke_capture_area_shortcut();
+        assert!(is_in_phase(session, id, LifecyclePhase::Editing));
+        editor.invoke_cancel();
+        assert!(!runtime::screenshot_editor_active());
+        assert!(!editor.window().is_visible());
+        assert!(!main.window().is_visible());
+        assert!(!windows.launcher.upgrade().unwrap().window().is_visible());
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -2637,6 +2746,8 @@ mod tests {
             (CaptureOrigin::Main, true),
             (CaptureOrigin::Launcher, true),
             (CaptureOrigin::Launcher, false),
+            (CaptureOrigin::Shortcut, true),
+            (CaptureOrigin::Shortcut, false),
         ] {
             if main_visible {
                 main.show().unwrap();
