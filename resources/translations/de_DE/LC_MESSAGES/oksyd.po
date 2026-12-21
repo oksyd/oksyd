@@ -1768,6 +1768,42 @@ msgstr "Keine öffentliche Version gefunden"
 msgid "Couldn't check for updates"
 msgstr "Updatesuche fehlgeschlagen"
 
+msgid "In-app updates require the official Ubuntu amd64 .deb package."
+msgstr "Für Updates in der App ist das offizielle .deb-Paket für Ubuntu amd64 nötig."
+
+msgid "This release can still change. Automatic download skipped."
+msgstr "Kein automatischer Download: Die Version ist noch änderbar."
+
+msgid "No Ubuntu amd64 package in this release."
+msgstr "Kein Paket für Ubuntu amd64 in dieser Version."
+
+msgid "The release package is incomplete or invalid."
+msgstr "Das Paket ist unvollständig oder ungültig."
+
+msgid "No valid SHA-256 checksum for this package."
+msgstr "Für dieses Paket fehlt eine gültige SHA-256-Prüfsumme."
+
+msgid "Preparing download…"
+msgstr "Download wird vorbereitet…"
+
+msgid "Verifying update…"
+msgstr "Update wird geprüft…"
+
+msgid "Restart required"
+msgstr "Neustart erforderlich"
+
+msgid "Ready to install"
+msgstr "Bereit zur Installation"
+
+msgid "{} · {} / {} MiB"
+msgstr "{} · {} / {} MiB"
+
+msgid "Download cancelled"
+msgstr "Download abgebrochen"
+
+msgid "Download on GitHub"
+msgstr "Auf GitHub herunterladen"
+
 msgid "Downloading… {}%"
 msgstr "Download läuft… {} %"
 

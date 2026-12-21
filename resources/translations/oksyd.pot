@@ -1024,7 +1024,7 @@ msgstr ""
 msgid "Shortcuts"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:94
+#: resources/ui/updates.slint:60
 msgid "Update available"
 msgstr ""
 
@@ -2252,36 +2252,83 @@ msgstr ""
 msgid "Software updates"
 msgstr ""
 
-#: resources/ui/views/settings.slint:615
-#: resources/ui/views/settings.slint:615
+#: resources/ui/updates.slint:64
 msgid "Checking…"
 msgstr ""
 
-#: resources/ui/views/settings.slint:616
+#: resources/ui/updates.slint:65
 msgid "You're up to date"
 msgstr ""
 
-#: resources/ui/views/settings.slint:617
+#: resources/ui/updates.slint:66
 msgid "No public release found"
 msgstr ""
 
-#: resources/ui/views/settings.slint:618
+#: resources/ui/updates.slint:67
 msgid "Couldn't check for updates"
 msgstr ""
 
-#: resources/ui/views/settings.slint:619
+#: resources/ui/updates.slint:37
+msgid "In-app updates require the official Ubuntu amd64 .deb package."
+msgstr ""
+
+#: resources/ui/updates.slint:39
+msgid "This release can still change. Automatic download skipped."
+msgstr ""
+
+#: resources/ui/updates.slint:41
+msgid "No Ubuntu amd64 package in this release."
+msgstr ""
+
+#: resources/ui/updates.slint:43
+msgid "The release package is incomplete or invalid."
+msgstr ""
+
+#: resources/ui/updates.slint:45
+msgid "No valid SHA-256 checksum for this package."
+msgstr ""
+
+#: resources/ui/updates.slint:52
+msgid "Preparing download…"
+msgstr ""
+
+#: resources/ui/updates.slint:54
+msgid "Verifying update…"
+msgstr ""
+
+#: resources/ui/updates.slint:58
+msgid "Restart required"
+msgstr ""
+
+#: resources/ui/updates.slint:59
+msgid "Ready to install"
+msgstr ""
+
+#: resources/ui/updates.slint:62
+msgid "{} · {} / {} MiB"
+msgstr ""
+
+#: resources/ui/updates.slint:68
+msgid "Download cancelled"
+msgstr ""
+
+#: resources/ui/views/settings.slint:809
+msgid "Download on GitHub"
+msgstr ""
+
+#: resources/ui/updates.slint:53
 msgid "Downloading… {}%"
 msgstr ""
 
-#: resources/ui/views/settings.slint:620
+#: resources/ui/updates.slint:69
 msgid "Download or verification failed"
 msgstr ""
 
-#: resources/ui/views/settings.slint:621
+#: resources/ui/updates.slint:70
 msgid "Opening…"
 msgstr ""
 
-#: resources/ui/views/settings.slint:622
+#: resources/ui/i18n.slint:262
 msgid "Couldn't open the update"
 msgstr ""
 
@@ -2293,15 +2340,15 @@ msgstr ""
 msgid "Version {} ready to install"
 msgstr ""
 
-#: resources/ui/views/settings.slint:684
+#: resources/ui/updates.slint:55
 msgid "Installing update…"
 msgstr ""
 
-#: resources/ui/views/settings.slint:685
+#: resources/ui/updates.slint:71
 msgid "Installation failed"
 msgstr ""
 
-#: resources/ui/views/settings.slint:686
+#: resources/ui/updates.slint:72
 msgid "Installation cancelled"
 msgstr ""
 

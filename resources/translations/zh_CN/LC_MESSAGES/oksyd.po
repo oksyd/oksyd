@@ -1755,6 +1755,42 @@ msgstr "未找到公开发布的版本"
 msgid "Couldn't check for updates"
 msgstr "无法检查更新"
 
+msgid "In-app updates require the official Ubuntu amd64 .deb package."
+msgstr "应用内更新需要安装官方 Ubuntu amd64 版 .deb 软件包。"
+
+msgid "This release can still change. Automatic download skipped."
+msgstr "发布内容仍可修改，已跳过自动下载。"
+
+msgid "No Ubuntu amd64 package in this release."
+msgstr "本次发布未提供 Ubuntu amd64 安装包。"
+
+msgid "The release package is incomplete or invalid."
+msgstr "安装包不完整或无效。"
+
+msgid "No valid SHA-256 checksum for this package."
+msgstr "安装包缺少有效的 SHA-256 校验值。"
+
+msgid "Preparing download…"
+msgstr "正在准备下载…"
+
+msgid "Verifying update…"
+msgstr "正在校验更新…"
+
+msgid "Restart required"
+msgstr "需要重启"
+
+msgid "Ready to install"
+msgstr "可安装更新"
+
+msgid "{} · {} / {} MiB"
+msgstr "{} · {} / {} MiB"
+
+msgid "Download cancelled"
+msgstr "已取消下载"
+
+msgid "Download on GitHub"
+msgstr "前往 GitHub 下载"
+
 msgid "Downloading… {}%"
 msgstr "正在下载… {}%"
 

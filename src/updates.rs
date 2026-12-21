@@ -22,12 +22,30 @@ pub(crate) enum Check {
     Unpublished,
     Current,
     Available(Release),
+    Ready(Release),
 }
 
 #[derive(Debug)]
 pub(crate) struct Release {
     pub version: Version,
-    package: Option<Package>,
+    package: Result<Package, ManualReason>,
+}
+
+/// Release discovery and eligibility for in-app installation are separate:
+/// a newer version can still be useful when only its release page is safe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ManualReason {
+    UnsupportedBuild,
+    MutableRelease,
+    MissingPackage,
+    InvalidPackage,
+    MissingDigest,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DownloadProgress {
+    Received(u64),
+    Verifying,
 }
 
 #[derive(Debug)]
@@ -144,14 +162,20 @@ pub(crate) fn check(proxy: &str) -> Result<Check> {
     ensure!(response.status() == 200, "unexpected release response");
     let packaged = cfg!(all(target_os = "linux", target_arch = "x86_64"))
         && std::env::current_exe().is_ok_and(|exe| exe == Path::new("/usr/bin/oksyd"));
-    select(
+    let selection = select(
         response.body(),
         &Version::parse(env!("CARGO_PKG_VERSION"))?,
         packaged,
-    )
+    )?;
+    // A manual check may verify an existing installer, but must never start
+    // a transfer. Do the filesystem work on the same worker as discovery.
+    Ok(match selection {
+        Check::Available(release) if release.cached() => Check::Ready(release),
+        other => other,
+    })
 }
 
-fn select(bytes: &[u8], installed: &Version, packaged: bool) -> Result<Check> {
+pub(crate) fn select(bytes: &[u8], installed: &Version, packaged: bool) -> Result<Check> {
     let metadata: Metadata = serde_json::from_slice(bytes)?;
     ensure!(
         !metadata.draft && !metadata.prerelease,
@@ -165,33 +189,37 @@ fn select(bytes: &[u8], installed: &Version, packaged: bool) -> Result<Check> {
     if !version.cmp_precedence(installed).is_gt() {
         return Ok(Check::Current);
     }
-    let package = if packaged && metadata.immutable {
-        installer(&version, &metadata.assets)
+    let package = if !packaged {
+        Err(ManualReason::UnsupportedBuild)
+    } else if !metadata.immutable {
+        Err(ManualReason::MutableRelease)
     } else {
-        None
+        installer(&version, &metadata.assets)
     };
     Ok(Check::Available(Release { version, package }))
 }
 
-fn installer(version: &Version, assets: &[Asset]) -> Option<Package> {
+fn installer(version: &Version, assets: &[Asset]) -> Result<Package, ManualReason> {
     let name = format!("oksyd_{version}-1_amd64.deb");
     let mut matches = assets.iter().filter(|asset| asset.name == name);
-    let asset = matches.next()?;
+    let asset = matches.next().ok_or(ManualReason::MissingPackage)?;
     if matches.next().is_some()
         || asset.state != "uploaded"
         || !(1..=MAX_PACKAGE).contains(&asset.size)
     {
-        return None;
+        return Err(ManualReason::InvalidPackage);
     }
-    let hex = asset.digest.as_deref()?.strip_prefix("sha256:")?;
-    if hex.len() != 64 {
-        return None;
-    }
+    let hex = asset
+        .digest
+        .as_deref()
+        .and_then(|digest| digest.strip_prefix("sha256:"))
+        .filter(|hex| hex.len() == 64)
+        .ok_or(ManualReason::MissingDigest)?;
     let mut sha256 = [0; 32];
     data_encoding::HEXLOWER
         .decode_mut(hex.as_bytes(), &mut sha256)
-        .ok()?;
-    Some(Package {
+        .map_err(|_| ManualReason::MissingDigest)?;
+    Ok(Package {
         name,
         size: asset.size,
         sha256,
@@ -203,17 +231,35 @@ impl Release {
         format!("{RELEASES}/tag/{}", self.version)
     }
 
-    pub(crate) const fn has_installer(&self) -> bool {
-        self.package.is_some()
+    pub(crate) fn download_size(&self) -> Result<u64, ManualReason> {
+        self.package
+            .as_ref()
+            .map(|package| package.size)
+            .map_err(|&why| why)
+    }
+
+    fn verified_package(&self) -> Result<&Package> {
+        self.package
+            .as_ref()
+            .map_err(|reason| anyhow::anyhow!("manual update required: {reason:?}"))
+    }
+
+    fn cached(&self) -> bool {
+        let Ok(package) = &self.package else {
+            return false;
+        };
+        cache::path()
+            .and_then(|path| package.cached(&path, &CancellationToken::new()))
+            .unwrap_or(false)
     }
 
     pub(crate) fn prepare(
         &self,
         proxy: &str,
         cancellation: &CancellationToken,
-        progress: impl FnMut(u8) -> Result<()>,
+        progress: impl FnMut(DownloadProgress) -> Result<()>,
     ) -> Result<()> {
-        let package = self.package.as_ref().context("no verified installer")?;
+        let package = self.verified_package()?;
         let path = cache::path()?;
         if package.cached(&path, cancellation)? {
             return Ok(());
@@ -228,7 +274,7 @@ impl Release {
     /// Re-read from disk after the user confirms installation. A previous
     /// successful download says nothing about the current cache contents.
     pub(crate) fn verified_installer(&self) -> Result<tempfile::TempPath> {
-        let package = self.package.as_ref().context("no verified installer")?;
+        let package = self.verified_package()?;
         package.stage(&cache::path()?)
     }
 }
@@ -426,29 +472,43 @@ mod tests {
 
     #[test]
     fn source_builds_and_unverified_assets_are_page_only() {
-        let page_only = |value: &serde_json::Value, packaged| {
+        use ManualReason::{
+            InvalidPackage, MissingDigest, MissingPackage, MutableRelease, UnsupportedBuild,
+        };
+        let page_only = |value: &serde_json::Value, packaged, why| {
             let Check::Available(release) = choose(value, "0.1.0", packaged).unwrap() else {
                 panic!("expected the release page");
             };
-            assert!(!release.has_installer());
+            assert_eq!(release.download_size(), Err(why));
+            assert!(release.verified_package().is_err());
         };
         let mut release = metadata("0.10.0");
-        page_only(&release, false);
+        page_only(&release, false, UnsupportedBuild);
         release["immutable"] = json!(false);
-        page_only(&release, true);
-        for (field, value) in [
-            ("name", json!("oksyd_0.10.0-1_arm64.deb")),
-            ("name", json!("oksyd_0.9.0-1_amd64.deb")),
-            ("state", json!("open")),
-            ("digest", json!(null)),
-            ("digest", json!("sha256:ab")),
-            ("digest", json!(format!("sha256:{}", "zz".repeat(32)))),
-            ("size", json!(MAX_PACKAGE + 1)),
-            ("size", json!(0)),
+        page_only(&release, true, MutableRelease);
+        release.as_object_mut().unwrap().remove("immutable");
+        page_only(&release, true, MutableRelease);
+        let mut duplicate = metadata("0.10.0");
+        let assets = duplicate["assets"].as_array_mut().unwrap();
+        assets.push(assets[0].clone());
+        page_only(&duplicate, true, InvalidPackage);
+        for (field, value, why) in [
+            ("name", json!("oksyd_0.10.0-1_arm64.deb"), MissingPackage),
+            ("name", json!("oksyd_0.9.0-1_amd64.deb"), MissingPackage),
+            ("state", json!("open"), InvalidPackage),
+            ("digest", json!(null), MissingDigest),
+            ("digest", json!("sha256:ab"), MissingDigest),
+            (
+                "digest",
+                json!(format!("sha256:{}", "zz".repeat(32))),
+                MissingDigest,
+            ),
+            ("size", json!(MAX_PACKAGE + 1), InvalidPackage),
+            ("size", json!(0), InvalidPackage),
         ] {
             let mut release = metadata("0.10.0");
             release["assets"][0][field] = value;
-            page_only(&release, true);
+            page_only(&release, true, why);
         }
     }
 

@@ -12,8 +12,8 @@ use crate::{
     i18n::Preferences,
     platform::{open, packagekit},
     process::CancellationToken,
-    ui::{I18n, MainWindow, UpdateStatus, Updates, runtime},
-    updates::{self, Check, Release},
+    ui::{I18n, MainWindow, UpdateDelivery, UpdateStatus, Updates, runtime},
+    updates::{self, Check, DownloadProgress, ManualReason, Release},
     worker::{self, RecoverLock},
 };
 
@@ -48,7 +48,7 @@ pub(super) fn wire(main: &MainWindow, windows: &UiHandles, preferences: &Arc<Mut
         ui.set_automatic(enabled);
         if enabled {
             check(&automatic, true);
-        } else if ui.get_status() == UpdateStatus::Downloading {
+        } else if ui.get_downloading() {
             ui.invoke_cancel();
         }
     });
@@ -135,10 +135,13 @@ fn check(windows: &UiHandles, automatic: bool) {
                 return;
             }
             match result {
-                Ok(Check::Available(release)) => show_release(&main, &windows, release),
+                Ok(Check::Available(release)) => show_release(&main, &windows, release, false),
+                Ok(Check::Ready(release)) => show_release(&main, &windows, release, true),
                 Ok(outcome) => {
                     ui.set_version("".into());
-                    ui.set_can_install(false);
+                    ui.set_delivery(UpdateDelivery::Unknown);
+                    ui.set_total_bytes(0);
+                    ui.set_downloaded_bytes(0);
                     ui.set_status(if matches!(outcome, Check::Current) {
                         UpdateStatus::Current
                     } else {
@@ -165,10 +168,10 @@ fn was_ready(status: UpdateStatus) -> bool {
     )
 }
 
-fn show_release(main: &MainWindow, windows: &UiHandles, release: Release) {
+fn show_release(main: &MainWindow, windows: &UiHandles, release: Release, cached: bool) {
     let ui = main.global::<Updates>();
     ui.set_version(release.version.to_string().into());
-    ui.set_can_install(release.has_installer());
+    ui.set_downloaded_bytes(0);
     ui.set_status(UpdateStatus::Idle);
     let window = main.as_weak();
     let page = release.page();
@@ -177,8 +180,29 @@ fn show_release(main: &MainWindow, windows: &UiHandles, release: Release) {
             open_release(&main, &page);
         }
     });
-    if !release.has_installer() {
-        return;
+    match release.download_size() {
+        Ok(bytes) => {
+            ui.set_total_bytes(i32::try_from(bytes).unwrap_or(i32::MAX));
+            ui.set_delivery(UpdateDelivery::InApp);
+        }
+        Err(reason) => {
+            ui.set_total_bytes(0);
+            ui.set_delivery(match reason {
+                ManualReason::UnsupportedBuild => UpdateDelivery::UnsupportedBuild,
+                ManualReason::MutableRelease => UpdateDelivery::MutableRelease,
+                ManualReason::MissingPackage => UpdateDelivery::MissingPackage,
+                ManualReason::InvalidPackage => UpdateDelivery::InvalidPackage,
+                ManualReason::MissingDigest => UpdateDelivery::MissingDigest,
+            });
+            crate::diagnostics::info(
+                "update",
+                &format!(
+                    "version {} requires manual download: {reason:?}",
+                    release.version
+                ),
+            );
+            return;
+        }
     }
     let release = Arc::new(release);
     let pending = Arc::clone(&release);
@@ -191,8 +215,28 @@ fn show_release(main: &MainWindow, windows: &UiHandles, release: Release) {
     let prepared = Arc::clone(&release);
     let windows = windows.clone();
     ui.on_install(move || install(&windows, Arc::clone(&prepared)));
-    if ui.get_automatic() {
+    if cached {
+        ui.set_downloaded_bytes(ui.get_total_bytes());
+        ui.set_status(UpdateStatus::Ready);
+    } else if ui.get_automatic() {
         download(main, release);
+    }
+}
+
+fn report_progress(ui: &Updates<'_>, event: DownloadProgress) {
+    if !matches!(
+        ui.get_status(),
+        UpdateStatus::Preparing | UpdateStatus::Downloading
+    ) {
+        return;
+    }
+    match event {
+        DownloadProgress::Received(bytes) => {
+            let received = i32::try_from(bytes).unwrap_or(i32::MAX);
+            ui.set_downloaded_bytes(received.min(ui.get_total_bytes()));
+            ui.set_status(UpdateStatus::Downloading);
+        }
+        DownloadProgress::Verifying => ui.set_status(UpdateStatus::Verifying),
     }
 }
 
@@ -201,14 +245,15 @@ fn download(main: &MainWindow, release: Arc<Release>) {
     if ui.get_busy()
         || ui.get_proxy_dirty()
         || !ui.get_can_install()
+        || ui.get_version() != release.version.to_string()
         || ui.get_ready_to_install()
         || ui.get_restart_pending()
     {
         return;
     }
-    ui.set_progress(0);
+    ui.set_downloaded_bytes(0);
     let proxy = ui.get_proxy().to_string();
-    ui.set_status(UpdateStatus::Downloading);
+    ui.set_status(UpdateStatus::Preparing);
     let cancellation = CancellationToken::new();
     let cancel = cancellation.clone();
     ui.on_cancel(move || cancel.cancel());
@@ -218,12 +263,12 @@ fn download(main: &MainWindow, release: Arc<Release>) {
     worker::run(
         "oksyd-update-download",
         move || {
-            release.prepare(&proxy, &token, |percent| {
+            release.prepare(&proxy, &token, |event| {
                 ensure!(!token.is_cancelled(), "download cancelled");
+                let transfer = token.clone();
                 progress.upgrade_in_event_loop(move |main| {
-                    let ui = main.global::<Updates>();
-                    if ui.get_status() == UpdateStatus::Downloading {
-                        ui.set_progress(i32::from(percent));
+                    if !transfer.is_cancelled() {
+                        report_progress(&main.global::<Updates>(), event);
                     }
                 })?;
                 Ok(())
@@ -232,12 +277,14 @@ fn download(main: &MainWindow, release: Arc<Release>) {
         move |result| {
             let Some(main) = window.upgrade() else { return };
             let ui = main.global::<Updates>();
-            if cancellation.is_cancelled() {
-                ui.set_status(UpdateStatus::Idle);
-                return;
-            }
+            let cancelled = cancellation.is_cancelled();
+            // Ignore any late UI events from this transfer, even after a retry.
+            cancellation.cancel();
             if result.is_ok() {
+                ui.set_downloaded_bytes(ui.get_total_bytes());
                 ui.set_status(UpdateStatus::Ready);
+            } else if cancelled {
+                ui.set_status(UpdateStatus::DownloadCancelled);
             } else {
                 crate::diagnostics::warn("update download", "download or verification failed");
                 ui.set_status(UpdateStatus::DownloadFailed);
@@ -261,12 +308,13 @@ fn open_release(main: &MainWindow, page: &str) {
         move |result| {
             let Some(main) = window.upgrade() else { return };
             let ui = main.global::<Updates>();
-            if result.is_err() && !was_ready(previous) {
-                ui.set_status(UpdateStatus::OpenFailed);
-            } else if previous == UpdateStatus::OpenFailed {
-                ui.set_status(UpdateStatus::Idle);
-            } else {
-                ui.set_status(previous);
+            ui.set_status(previous);
+            if result.is_err() {
+                super::set_main_status(
+                    &main,
+                    main.global::<I18n>().invoke_update_open_failed(),
+                    true,
+                );
             }
         },
     );
@@ -356,6 +404,44 @@ mod tests {
     use crate::ui::LauncherWindow;
 
     #[test]
+    fn release_metadata_drives_the_automatic_update_ui() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let windows = UiHandles {
+            main: main.as_weak(),
+            launcher: slint::Weak::default(),
+            clipboard: slint::Weak::default(),
+            screenshot_editor: slint::Weak::default(),
+        };
+        let ui = main.global::<Updates>();
+        ui.set_automatic(true);
+        let release = |immutable| {
+            let response = serde_json::json!({
+                "tag_name": "0.1.9", "draft": false, "prerelease": false, "immutable": immutable,
+                "assets": [{"name": "oksyd_0.1.9-1_amd64.deb", "state": "uploaded",
+                    "size": 15_516_344, "digest": format!("sha256:{}", "ab".repeat(32))}]
+            });
+            let installed = semver::Version::new(0, 1, 8);
+            let Check::Available(release) =
+                updates::select(&serde_json::to_vec(&response).unwrap(), &installed, true).unwrap()
+            else {
+                panic!("expected a new release");
+            };
+            release
+        };
+        show_release(&main, &windows, release(true), true);
+        assert!(ui.get_ready_to_install());
+        assert_eq!(ui.get_progress(), 100);
+        show_release(&main, &windows, release(false), false);
+        assert_eq!(ui.get_delivery(), UpdateDelivery::MutableRelease);
+        assert!(!ui.get_detail().is_empty());
+        assert_eq!(ui.get_progress(), 0);
+        ui.invoke_download();
+        assert_eq!(ui.get_status(), UpdateStatus::Idle);
+        assert!(!ui.get_can_install());
+    }
+
+    #[test]
     fn only_success_allows_restart_and_active_work_defers_it() {
         let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
         let main = MainWindow::new().unwrap();
@@ -367,7 +453,7 @@ mod tests {
             screenshot_editor: slint::Weak::default(),
         };
         let ui = main.global::<Updates>();
-        ui.set_can_install(true);
+        ui.set_delivery(UpdateDelivery::InApp);
         for (result, status) in [
             (
                 Err(anyhow::anyhow!("simulated failure")),

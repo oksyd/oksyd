@@ -88,7 +88,7 @@ export component WorkspaceHeader inherits Rectangle {
         align-left: true;
         menu-width: 282px;
         entries: Updates.available
-            ? [@tr("Quick launcher"), @tr("Screenshot"), @tr("Preferences"), @tr("Shortcuts"), @tr("Update available"), @tr("Quit oksyd")]
+            ? [@tr("Quick launcher"), @tr("Screenshot"), @tr("Preferences"), @tr("Shortcuts"), Updates.menu-label, @tr("Quit oksyd")]
             : [@tr("Quick launcher"), @tr("Screenshot"), @tr("Preferences"), @tr("Shortcuts"), @tr("Quit oksyd")];
         icons: [@image-url("../../assets/icons/search.svg"), @image-url("../../assets/icons/screenshot.svg"),
             @image-url("../../assets/icons/settings.svg"), @image-url("../../assets/icons/help.svg"),

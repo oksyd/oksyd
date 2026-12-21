@@ -13,7 +13,7 @@ use directories::ProjectDirs;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-use super::{CancellationToken, Package};
+use super::{CancellationToken, DownloadProgress, Package};
 
 pub(super) fn path() -> Result<PathBuf> {
     let dirs = ProjectDirs::from("io", "oksyd", "oksyd").context("no cache directory")?;
@@ -142,7 +142,7 @@ impl Package {
         mut reader: impl AsyncRead + Unpin,
         path: &Path,
         cancellation: &CancellationToken,
-        mut progress: impl FnMut(u8) -> Result<()>,
+        mut progress: impl FnMut(DownloadProgress) -> Result<()>,
     ) -> Result<()> {
         let mut options = AtomicWriteFile::options();
         #[cfg(unix)]
@@ -157,7 +157,8 @@ impl Package {
         let mut output = options.open(path)?;
         let mut hash = Sha256::new();
         let mut total = 0;
-        let mut percent = 0;
+        let mut percent = None;
+        progress(DownloadProgress::Received(0))?;
         let mut buffer = [0; 16 * 1024];
         loop {
             ensure!(!cancellation.is_cancelled(), "download cancelled");
@@ -169,13 +170,14 @@ impl Package {
             ensure!(total <= self.size, "installer exceeds the declared size");
             hash.update(&buffer[..n]);
             output.write_all(&buffer[..n])?;
-            let next = u8::try_from(total * 100 / self.size)?;
-            if next != percent {
-                percent = next;
-                progress(percent)?;
+            let next = total * 100 / self.size;
+            if Some(next) != percent {
+                percent = Some(next);
+                progress(DownloadProgress::Received(total))?;
             }
         }
         ensure!(total == self.size, "incomplete installer");
+        progress(DownloadProgress::Verifying)?;
         ensure!(
             <[u8; 32]>::from(hash.finalize()) == self.sha256,
             "installer SHA-256 mismatch"
@@ -197,6 +199,36 @@ mod tests {
             size: 4,
             sha256: Sha256::digest(b"good").into(),
         }
+    }
+
+    #[test]
+    fn download_reports_partial_byte_counts_before_verification() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = path_in(dir.path())?;
+        let payload = vec![0x21; 64 * 1024];
+        let package = Package {
+            name: "payload.deb".into(),
+            size: payload.len() as u64,
+            sha256: Sha256::digest(&payload).into(),
+        };
+        let mut events = Vec::new();
+        run(
+            package.store(&payload[..], &file, &CancellationToken::new(), |event| {
+                events.push(event);
+                Ok(())
+            }),
+        )?;
+        assert_eq!(events.pop(), Some(DownloadProgress::Verifying));
+        assert_eq!(events.first(), Some(&DownloadProgress::Received(0)));
+        assert_eq!(
+            events.last(),
+            Some(&DownloadProgress::Received(package.size))
+        );
+        assert!(events.len() > 2);
+        assert!(events.windows(2).all(|pair| matches!(pair,
+            [DownloadProgress::Received(a), DownloadProgress::Received(b)] if a < b
+        )));
+        Ok(())
     }
 
     #[test]
@@ -225,11 +257,18 @@ mod tests {
         );
         assert_eq!(fs::read(&file)?, b"old");
         let mut progress = Vec::new();
-        run(package.store(&b"good"[..], &file, &token, |pct| {
-            progress.push(pct);
+        run(package.store(&b"good"[..], &file, &token, |event| {
+            progress.push(event);
             Ok(())
         }))?;
-        assert_eq!(progress, [100]);
+        assert_eq!(
+            progress,
+            [
+                DownloadProgress::Received(0),
+                DownloadProgress::Received(4),
+                DownloadProgress::Verifying,
+            ]
+        );
         assert_eq!(fs::read(&file)?, b"good");
         assert!(package.cached(&file, &token)?);
         assert!(package.cached(&file, &cancel).is_err());

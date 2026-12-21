@@ -1,7 +1,7 @@
 import { ScrollView } from "std-widgets.slint";
 import { OksydTheme } from "../theme.slint";
 import { I18n } from "../i18n.slint";
-import { Updates, UpdateStatus } from "../updates.slint";
+import { Updates, UpdateDelivery, UpdateStatus } from "../updates.slint";
 import { BrandMark, BrandWordmark, KeyHint, LanguageOption, MenuButton, OksydButton, OksydSwitch, OksydTextField } from "../components/core.slint";
 
 component SectionLabel inherits Text {
@@ -38,8 +38,10 @@ component ClearAction inherits HorizontalLayout {
 }
 
 component SettingsRow inherits Rectangle {
+    in property <string> automation-id;
     in property <string> label;
     in property <string> detail;
+    in property <int> progress-percent: -1;
     in property <bool> error;
     in property <bool> last;
     in property <bool> compact;
@@ -59,10 +61,30 @@ component SettingsRow inherits Rectangle {
             }
             if root.detail != "": Text {
                 text: root.detail;
+                accessible-role: text;
+                accessible-id: root.automation-id == "" ? "" : root.automation-id + "-detail";
+                accessible-label: self.text;
                 font-size: 12px;
                 color: root.error ? OksydTheme.error : OksydTheme.muted;
                 wrap: word-wrap;
                 overflow: elide;
+            }
+            if root.progress-percent >= 0: Rectangle {
+                accessible-role: progress-indicator;
+                accessible-id: root.automation-id + "-progress";
+                accessible-label: root.label;
+                accessible-value: root.progress-percent;
+                accessible-value-minimum: 0;
+                accessible-value-maximum: 100;
+                height: 4px;
+                border-radius: 2px;
+                background: OksydTheme.surface-container-highest;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * root.progress-percent / 100;
+                    border-radius: 2px;
+                    background: OksydTheme.primary;
+                }
             }
         }
         @children
@@ -77,7 +99,6 @@ component SettingsRow inherits Rectangle {
 export enum ShortcutTarget { launcher, clipboard, screenshot }
 
 component ShortcutRow inherits SettingsRow {
-    in property <string> automation-id;
     in property <string> shortcut;
     in property <string> suggestion;
     in property <bool> needs-authorization;
@@ -775,31 +796,24 @@ export component SettingsView inherits Rectangle {
                     Rectangle { height: 1px; background: OksydTheme.divider; }
                     SettingsRow {
                         compact: root.compact;
+                        automation-id: "updates";
                         label: Updates.restart-pending ? @tr("Version {} installed", Updates.version)
                             : Updates.status == UpdateStatus.ready ? @tr("Version {} ready to install", Updates.version)
                             : Updates.available ? @tr("Version {} available", Updates.version) : @tr("Software updates");
                         error: Updates.status == UpdateStatus.failed || Updates.status == UpdateStatus.download-failed
-                            || Updates.status == UpdateStatus.open-failed || Updates.status == UpdateStatus.install-failed;
-                        detail: Updates.status == UpdateStatus.checking ? @tr("Checking…")
-                            : Updates.status == UpdateStatus.current ? @tr("You're up to date")
-                            : Updates.status == UpdateStatus.unpublished ? @tr("No public release found")
-                            : Updates.status == UpdateStatus.failed ? @tr("Couldn't check for updates")
-                            : Updates.status == UpdateStatus.downloading ? @tr("Downloading… {}%", Updates.progress)
-                            : Updates.status == UpdateStatus.download-failed ? @tr("Download or verification failed")
-                            : Updates.status == UpdateStatus.opening ? @tr("Opening…")
-                            : Updates.status == UpdateStatus.open-failed ? @tr("Couldn't open the update")
-                            : Updates.status == UpdateStatus.installing ? @tr("Installing update…")
-                            : Updates.status == UpdateStatus.install-failed ? @tr("Installation failed")
-                            : Updates.status == UpdateStatus.install-cancelled ? @tr("Installation cancelled")
-                            : "";
+                            || Updates.status == UpdateStatus.install-failed;
+                        detail: Updates.detail;
+                        progress-percent: Updates.status == UpdateStatus.downloading ? Updates.progress : -1;
                         if !Updates.busy && Updates.available && !Updates.restart-pending: OksydButton {
                             accessible-id: "updates-release";
-                            text: @tr("View release");
+                            text: Updates.delivery == UpdateDelivery.mutable-release
+                                || Updates.delivery == UpdateDelivery.unsupported-build
+                                    ? @tr("Download on GitHub") : @tr("View release");
                             enabled: !root.busy;
                             primary: !Updates.can-install;
                             clicked => { Updates.view-release(); }
                         }
-                        if Updates.status == UpdateStatus.downloading: OksydButton {
+                        if Updates.downloading: OksydButton {
                             accessible-id: "updates-cancel";
                             text: @tr("Cancel");
                             clicked => { Updates.cancel(); }
@@ -825,7 +839,7 @@ export component SettingsView inherits Rectangle {
                             enabled: !root.busy && !Updates.proxy-dirty;
                             clicked => { Updates.restart(); }
                         }
-                        if !Updates.restart-pending && Updates.status != UpdateStatus.downloading
+                        if !Updates.restart-pending && !Updates.downloading
                             && Updates.status != UpdateStatus.installing: OksydButton {
                             accessible-id: "updates-check";
                             accessible-name: @tr("Check for updates");

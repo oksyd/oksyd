@@ -391,6 +391,20 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario::main("main-settings-data", 2, "settings-data", (760, 520), 1),
     Scenario::main("main-settings-about", 2, "settings-about", (760, 520), 1),
     Scenario::main("main-settings-update", 2, "settings-update", (760, 520), 1),
+    Scenario::main(
+        "main-settings-update-manual",
+        2,
+        "settings-update-manual",
+        (760, 520),
+        1,
+    ),
+    Scenario::main(
+        "main-settings-update-download",
+        2,
+        "settings-update-download",
+        (760, 520),
+        1,
+    ),
     Scenario::main("main-settings-busy", 2, "settings-busy", (960, 640), 1),
     Scenario::main(
         "main-settings-tray-connecting",
@@ -1394,6 +1408,26 @@ fn apply_shortcut_settings(ui: &MainWindow, overlay: &str) {
     }
 }
 
+fn apply_update_settings(ui: &MainWindow, overlay: &str) {
+    use oksyd::ui::{UpdateDelivery, UpdateStatus, Updates};
+
+    let updates = ui.global::<Updates>();
+    updates.set_version("0.2.0".into());
+    if overlay == "settings-update-manual" {
+        updates.set_delivery(UpdateDelivery::MutableRelease);
+        return;
+    }
+    updates.set_delivery(UpdateDelivery::InApp);
+    updates.set_total_bytes(15 * 1024 * 1024);
+    if overlay == "settings-update-download" {
+        updates.set_downloaded_bytes(9 * 1024 * 1024);
+        updates.set_status(UpdateStatus::Downloading);
+    } else {
+        updates.set_downloaded_bytes(updates.get_total_bytes());
+        updates.set_status(UpdateStatus::Ready);
+    }
+}
+
 fn create_main(
     runtime: &SnapshotRuntime,
     active_page: i32,
@@ -1416,15 +1450,13 @@ fn create_main(
         "settings-commands" | "settings-shell-dirty" => 3,
         "settings-browser" => 4,
         "settings-data" | "config-import" => 5,
-        "settings-about" | "settings-update" => 6,
+        "settings-about" => 6,
+        "settings-update" | "settings-update-manual" | "settings-update-download" => {
+            apply_update_settings(&ui, overlay);
+            6
+        }
         _ => 0,
     });
-    if overlay == "settings-update" {
-        let updates = ui.global::<oksyd::ui::Updates>();
-        updates.set_version("0.2.0".into());
-        updates.set_can_install(true);
-        updates.set_status(oksyd::ui::UpdateStatus::Ready);
-    }
     let applications = sample_main_applications(overlay)?;
     ui.set_application_count(i32::try_from(applications.len())?);
     ui.set_application_favorite_count(i32::try_from(
@@ -4144,15 +4176,62 @@ mod tests {
     }
 
     #[test]
+    fn manual_updates_explain_the_reason_and_only_link_to_the_release() -> Result<(), Box<dyn Error>>
+    {
+        use oksyd::ui::{UpdateDelivery, Updates};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-update-manual", (760, 520), 1, false)?;
+        let window = ui.window();
+        let updates = ui.global::<Updates>();
+        assert!(updates.get_automatic());
+        let visits = Rc::new(Cell::new(0_u32));
+        let count = Rc::clone(&visits);
+        updates.on_view_release(move || count.set(count.get() + 1));
+
+        let mut explanations = HashSet::new();
+        for reason in [
+            UpdateDelivery::MutableRelease,
+            UpdateDelivery::UnsupportedBuild,
+            UpdateDelivery::MissingPackage,
+            UpdateDelivery::InvalidPackage,
+            UpdateDelivery::MissingDigest,
+        ] {
+            updates.set_delivery(reason);
+            settle_window(window)?;
+            assert!(updates.get_available() && !updates.get_can_install());
+            let detail = updates.get_detail();
+            assert!(!detail.is_empty() && explanations.insert(detail.to_string()));
+            assert!(
+                is_visible(&runtime, window, "updates-detail")?,
+                "{reason:?}"
+            );
+            for id in [
+                "updates-progress",
+                "updates-download",
+                "updates-install",
+                "updates-cancel",
+            ] {
+                assert!(!is_visible(&runtime, window, id)?, "{reason:?} {id}");
+            }
+            let previous = visits.get();
+            click_control(&runtime, window, "updates-release")?;
+            assert_eq!(visits.get(), previous + 1);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn update_actions_follow_the_download_state() -> Result<(), Box<dyn Error>> {
-        use oksyd::ui::{UpdateStatus, Updates};
+        use oksyd::ui::{UpdateDelivery, UpdateStatus, Updates};
+        // A byte count times 100 can exceed i32 even for a valid installer.
+        const TOTAL: i32 = 256 * 1024 * 1024;
         let runtime = crate::preview_runtime()?;
         let ui = MainWindow::new()?;
         ui.global::<OksydTheme>().set_reduce_motion(true);
         runtime.set_size(ui.window(), (760, 520), 1.0)?;
         let updates = ui.global::<Updates>();
         updates.set_version("0.2.0".into());
-        updates.set_can_install(true);
+        updates.set_delivery(UpdateDelivery::InApp);
         let started = Rc::new(Cell::new(false));
         let cancelled = Rc::new(Cell::new(false));
         let flag = started.clone();
@@ -4169,23 +4248,56 @@ mod tests {
         assert_eq!(ui.get_settings_section(), 6);
         click_control(&runtime, ui.window(), "updates-download")?;
         assert!(started.get());
-        updates.set_status(UpdateStatus::Downloading);
-        updates.set_progress(37);
-        settle_window(ui.window())?;
-        click_control(&runtime, ui.window(), "updates-cancel")?;
-        assert!(cancelled.get());
-        updates.set_status(UpdateStatus::DownloadFailed);
-        started.set(false);
-        settle_window(ui.window())?;
-        click_control(&runtime, ui.window(), "updates-download")?;
-        assert!(started.get());
-        assert!(!is_visible(&runtime, ui.window(), "updates-install")?);
+        let window = ui.window();
+        assert_eq!(updates.get_progress(), 0);
+        updates.set_total_bytes(TOTAL);
+        for (status, bytes, percent) in [
+            (UpdateStatus::Preparing, 0, 0),
+            (UpdateStatus::Downloading, TOTAL / 4 * 3, 75),
+            (UpdateStatus::Verifying, TOTAL, 100),
+        ] {
+            updates.set_status(status);
+            updates.set_downloaded_bytes(bytes);
+            settle_window(window)?;
+            assert!(updates.get_busy() && updates.get_downloading());
+            assert_eq!(updates.get_progress(), percent);
+            if status == UpdateStatus::Downloading {
+                assert!(updates.get_menu_label().contains("75"));
+                let detail = updates.get_detail();
+                assert!(detail.contains("75") && detail.contains("192") && detail.contains("256"));
+            }
+            assert!(is_visible(&runtime, window, "updates-detail")?);
+            assert_eq!(
+                is_visible(&runtime, window, "updates-progress")?,
+                status == UpdateStatus::Downloading
+            );
+            for id in ["updates-download", "updates-install", "updates-check"] {
+                assert!(!is_visible(&runtime, window, id)?);
+            }
+            cancelled.set(false);
+            click_control(&runtime, window, "updates-cancel")?;
+            assert!(cancelled.get());
+        }
+        for status in [
+            UpdateStatus::DownloadCancelled,
+            UpdateStatus::DownloadFailed,
+        ] {
+            updates.set_status(status);
+            started.set(false);
+            settle_window(window)?;
+            assert!(!updates.get_busy());
+            assert!(is_visible(&runtime, window, "updates-detail")?);
+            assert!(!is_visible(&runtime, window, "updates-progress")?);
+            assert!(!is_visible(&runtime, window, "updates-install")?);
+            click_control(&runtime, window, "updates-download")?;
+            assert!(started.get());
+        }
         Ok(())
     }
 
     #[test]
     fn update_installation_requires_a_click_and_cannot_run_twice() -> Result<(), Box<dyn Error>> {
-        use oksyd::ui::{UpdateStatus, Updates};
+        use oksyd::ui::{UpdateDelivery, UpdateStatus, Updates};
         let runtime = crate::preview_runtime()?;
         let ui = MainWindow::new()?;
         ui.global::<OksydTheme>().set_reduce_motion(true);
@@ -4207,7 +4319,7 @@ mod tests {
         assert!(!is_visible(&runtime, window, "updates-download")?);
         assert!(!is_visible(&runtime, window, "updates-install")?);
 
-        updates.set_can_install(true);
+        updates.set_delivery(UpdateDelivery::InApp);
         for status in [
             UpdateStatus::Ready,
             UpdateStatus::InstallCancelled,

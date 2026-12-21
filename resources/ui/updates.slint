@@ -1,6 +1,11 @@
 export enum UpdateStatus {
-    idle, checking, current, unpublished, failed, opening, open-failed,
-    downloading, download-failed, ready, installing, install-failed, install-cancelled, restart-required
+    idle, checking, current, unpublished, failed, opening,
+    preparing, downloading, verifying, download-failed, download-cancelled, ready,
+    installing, install-failed, install-cancelled, restart-required
+}
+
+export enum UpdateDelivery {
+    unknown, in-app, unsupported-build, mutable-release, missing-package, invalid-package, missing-digest
 }
 
 export global Updates {
@@ -11,16 +16,62 @@ export global Updates {
     in-out property <bool> proxy-invalid;
     out property <bool> proxy-dirty: self.proxy != self.proxy-draft;
     in-out property <string> version;
-    in-out property <bool> can-install;
+    in-out property <UpdateDelivery> delivery: UpdateDelivery.unknown;
+    out property <bool> can-install: self.delivery == UpdateDelivery.in-app;
     in-out property <bool> restart-requested;
-    in-out property <int> progress;
+    in-out property <int> downloaded-bytes;
+    in-out property <int> total-bytes;
+    out property <int> progress: self.total-bytes > 0
+        ? clamp(floor(self.downloaded-bytes / self.total-bytes * 100), 0, 100) : 0;
     out property <bool> available: self.version != "";
+    out property <bool> downloading: self.status == UpdateStatus.preparing
+        || self.status == UpdateStatus.downloading || self.status == UpdateStatus.verifying;
     out property <bool> busy: self.status == UpdateStatus.checking
-        || self.status == UpdateStatus.downloading || self.status == UpdateStatus.opening
+        || self.downloading || self.status == UpdateStatus.opening
         || self.status == UpdateStatus.installing;
     out property <bool> ready-to-install: self.can-install && (self.status == UpdateStatus.ready
         || self.status == UpdateStatus.install-failed || self.status == UpdateStatus.install-cancelled);
     out property <bool> restart-pending: self.status == UpdateStatus.restart-required;
+
+    out property <string> manual-reason: self.delivery == UpdateDelivery.unsupported-build
+        ? @tr("In-app updates require the official Ubuntu amd64 .deb package.")
+        : self.delivery == UpdateDelivery.mutable-release
+            ? @tr("This release can still change. Automatic download skipped.")
+        : self.delivery == UpdateDelivery.missing-package
+            ? @tr("No Ubuntu amd64 package in this release.")
+        : self.delivery == UpdateDelivery.invalid-package
+            ? @tr("The release package is incomplete or invalid.")
+        : self.delivery == UpdateDelivery.missing-digest
+            ? @tr("No valid SHA-256 checksum for this package.")
+        : "";
+
+    pure function mib(bytes: int) -> float {
+        return round(bytes / 1048576 * 10) / 10;
+    }
+
+    out property <string> activity: self.status == UpdateStatus.preparing ? @tr("Preparing download…")
+        : self.status == UpdateStatus.downloading ? @tr("Downloading… {}%", self.progress)
+        : self.status == UpdateStatus.verifying ? @tr("Verifying update…")
+        : self.status == UpdateStatus.installing ? @tr("Installing update…")
+        : "";
+    out property <string> menu-label: self.activity != "" ? self.activity
+        : self.restart-pending ? @tr("Restart required")
+        : self.status == UpdateStatus.ready ? @tr("Ready to install")
+        : @tr("Update available");
+    out property <string> detail: self.status == UpdateStatus.downloading && self.total-bytes > 0
+            ? @tr("{} · {} / {} MiB", self.activity, self.mib(self.downloaded-bytes), self.mib(self.total-bytes))
+        : self.activity != "" ? self.activity
+        : self.status == UpdateStatus.checking ? @tr("Checking…")
+        : self.status == UpdateStatus.current ? @tr("You're up to date")
+        : self.status == UpdateStatus.unpublished ? @tr("No public release found")
+        : self.status == UpdateStatus.failed ? @tr("Couldn't check for updates")
+        : self.status == UpdateStatus.download-cancelled ? @tr("Download cancelled")
+        : self.status == UpdateStatus.download-failed ? @tr("Download or verification failed")
+        : self.status == UpdateStatus.opening ? @tr("Opening…")
+        : self.status == UpdateStatus.install-failed ? @tr("Installation failed")
+        : self.status == UpdateStatus.install-cancelled ? @tr("Installation cancelled")
+        : self.available ? self.manual-reason : "";
+
     callback set-automatic(bool);
     callback save-proxy(string);
     public function reset-proxy() {
