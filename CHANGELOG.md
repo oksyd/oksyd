@@ -1,8 +1,17 @@
+## [0.1.9] - 2026-12-21
+
+### 🚀 Features
+
+- Add encrypted storage and retention limits for clipboard history
 ## [0.1.8] - 2026-12-21
 
 ### 🚀 Features
 
 - Add in-app updates and a global screenshot shortcut
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.8
 ## [0.1.7] - 2026-12-21
 
 ### 🐛 Bug Fixes
