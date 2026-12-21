@@ -44,11 +44,31 @@ pub struct ClipboardItemSummary {
     pub captured_at: u64,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct ClipboardImageData {
     pub width: usize,
     pub height: usize,
     pub bytes: Arc<[u8]>,
+}
+
+impl ClipboardImageData {
+    fn from_rgba(width: usize, height: usize, bytes: &[u8]) -> Option<Self> {
+        let expected_len = width.checked_mul(height)?.checked_mul(4)?;
+        if width == 0
+            || height == 0
+            || width > MAX_IMAGE_EDGE
+            || height > MAX_IMAGE_EDGE
+            || expected_len != bytes.len()
+            || expected_len > MAX_IMAGE_BYTES
+        {
+            return None;
+        }
+        Some(Self {
+            width,
+            height,
+            bytes: Arc::from(bytes),
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -60,11 +80,7 @@ pub enum ClipboardPreview {
 #[derive(Clone, Eq, PartialEq)]
 enum ClipboardContent {
     Text(Arc<str>),
-    Image {
-        width: usize,
-        height: usize,
-        bytes: Arc<[u8]>,
-    },
+    Image(ClipboardImageData),
 }
 
 impl ClipboardContent {
@@ -76,28 +92,10 @@ impl ClipboardContent {
         Some(Self::Text(Arc::from(text)))
     }
 
-    fn from_image(width: usize, height: usize, bytes: Arc<[u8]>) -> Option<Self> {
-        let expected_len = width.checked_mul(height)?.checked_mul(4)?;
-        if width == 0
-            || height == 0
-            || width > MAX_IMAGE_EDGE
-            || height > MAX_IMAGE_EDGE
-            || expected_len != bytes.len()
-            || expected_len > MAX_IMAGE_BYTES
-        {
-            return None;
-        }
-        Some(Self::Image {
-            width,
-            height,
-            bytes,
-        })
-    }
-
     fn byte_len(&self) -> usize {
         match self {
             Self::Text(text) => text.len(),
-            Self::Image { bytes, .. } => bytes.len(),
+            Self::Image(image) => image.bytes.len(),
         }
     }
 
@@ -108,32 +106,23 @@ impl ClipboardContent {
                 digest.update(b"text\0");
                 digest.update(text.as_bytes());
             }
-            Self::Image {
-                width,
-                height,
-                bytes,
-            } => {
+            Self::Image(image) => {
                 digest.update(b"image\0");
-                digest.update(width.to_le_bytes());
-                digest.update(height.to_le_bytes());
-                digest.update(bytes);
+                digest.update(image.width.to_le_bytes());
+                digest.update(image.height.to_le_bytes());
+                digest.update(&image.bytes);
             }
         }
         digest.finalize().into()
     }
 
     fn thumbnail(&self) -> Option<ClipboardImageData> {
-        let Self::Image {
-            width,
-            height,
-            bytes,
-        } = self
-        else {
+        let Self::Image(image) = self else {
             return None;
         };
-        let width = u32::try_from(*width).ok()?;
-        let height = u32::try_from(*height).ok()?;
-        let pixels = image::RgbaImage::from_raw(width, height, bytes.to_vec())?;
+        let width = u32::try_from(image.width).ok()?;
+        let height = u32::try_from(image.height).ok()?;
+        let pixels = image::RgbaImage::from_raw(width, height, image.bytes.to_vec())?;
         let longest_edge = width.max(height);
         let (thumbnail_width, thumbnail_height) = if longest_edge <= THUMBNAIL_EDGE {
             (width, height)
@@ -250,8 +239,8 @@ impl ClipboardHistory {
                 needle.is_empty()
                     || match &item.content {
                         ClipboardContent::Text(text) => text.to_lowercase().contains(&needle),
-                        ClipboardContent::Image { width, height, .. } => {
-                            format!("{width} × {height}").contains(&needle)
+                        ClipboardContent::Image(image) => {
+                            format!("{} × {}", image.width, image.height).contains(&needle)
                         }
                     }
             })
@@ -264,10 +253,10 @@ impl ClipboardHistory {
                     pinned: item.pinned,
                     captured_at: item.captured_at,
                 },
-                ClipboardContent::Image { width, height, .. } => ClipboardItemSummary {
+                ClipboardContent::Image(image) => ClipboardItemSummary {
                     id: item.id,
                     kind: ClipboardKind::Image,
-                    title: format!("{width} × {height}"),
+                    title: format!("{} × {}", image.width, image.height),
                     subtitle: String::new(),
                     pinned: item.pinned,
                     captured_at: item.captured_at,
@@ -286,15 +275,7 @@ impl ClipboardHistory {
                 ClipboardContent::Text(text) => {
                     ClipboardPreview::Text(multiline_preview(text, 720))
                 }
-                ClipboardContent::Image {
-                    width,
-                    height,
-                    bytes,
-                } => ClipboardPreview::Image(ClipboardImageData {
-                    width: *width,
-                    height: *height,
-                    bytes: Arc::clone(bytes),
-                }),
+                ClipboardContent::Image(image) => ClipboardPreview::Image(image.clone()),
             })
     }
 
@@ -304,7 +285,7 @@ impl ClipboardHistory {
         let item = entries.items.iter().find(|item| item.id == id)?;
         match &item.content {
             ClipboardContent::Text(text) => Some(Arc::clone(text)),
-            ClipboardContent::Image { .. } => None,
+            ClipboardContent::Image(_) => None,
         }
     }
 
@@ -344,15 +325,11 @@ impl ClipboardHistory {
                     .context("failed to restore clipboard text")?;
                 Ok(Some(text))
             }
-            ClipboardContent::Image {
-                width,
-                height,
-                bytes,
-            } => clipboard
+            ClipboardContent::Image(image) => clipboard
                 .set_image(arboard::ImageData {
-                    width,
-                    height,
-                    bytes: Cow::Owned(bytes.to_vec()),
+                    width: image.width,
+                    height: image.height,
+                    bytes: Cow::Borrowed(&image.bytes),
                 })
                 .context("failed to restore clipboard image")
                 .map(|()| None),
@@ -502,13 +479,6 @@ fn watch_clipboard(history: &ClipboardHistory, stop: &AtomicBool, on_capture: im
     }
 }
 
-#[derive(Clone)]
-struct ClipboardImage {
-    width: usize,
-    height: usize,
-    bytes: Arc<[u8]>,
-}
-
 /// Reads the image currently owned by the desktop clipboard.
 ///
 /// # Errors
@@ -521,17 +491,8 @@ pub fn current_image() -> Result<ClipboardImageData> {
     let image = clipboard
         .get_image()
         .context("the clipboard does not contain an image")?;
-    let bytes = Arc::<[u8]>::from(image.bytes.into_owned());
-    let content = ClipboardContent::from_image(image.width, image.height, Arc::clone(&bytes))
-        .context("the clipboard image is empty or too large")?;
-    let ClipboardContent::Image { width, height, .. } = content else {
-        unreachable!("clipboard image validation returned text")
-    };
-    Ok(ClipboardImageData {
-        width,
-        height,
-        bytes,
-    })
+    ClipboardImageData::from_rgba(image.width, image.height, &image.bytes)
+        .context("the clipboard image is empty or too large")
 }
 
 enum ClipboardRead<T> {
@@ -543,7 +504,7 @@ enum ClipboardRead<T> {
 
 trait ClipboardBackend {
     fn read_text(&mut self) -> ClipboardRead<String>;
-    fn read_image(&mut self) -> ClipboardRead<ClipboardImage>;
+    fn read_image(&mut self) -> ClipboardRead<ClipboardImageData>;
 }
 
 impl ClipboardBackend for arboard::Clipboard {
@@ -551,13 +512,12 @@ impl ClipboardBackend for arboard::Clipboard {
         classify_clipboard_read(self.get_text())
     }
 
-    fn read_image(&mut self) -> ClipboardRead<ClipboardImage> {
+    fn read_image(&mut self) -> ClipboardRead<ClipboardImageData> {
         match classify_clipboard_read(self.get_image()) {
-            ClipboardRead::Available(image) => ClipboardRead::Available(ClipboardImage {
-                width: image.width,
-                height: image.height,
-                bytes: Arc::from(image.bytes.into_owned()),
-            }),
+            ClipboardRead::Available(image) => {
+                ClipboardImageData::from_rgba(image.width, image.height, &image.bytes)
+                    .map_or(ClipboardRead::Unavailable, ClipboardRead::Available)
+            }
             ClipboardRead::Unavailable => ClipboardRead::Unavailable,
             ClipboardRead::Retry => ClipboardRead::Retry,
             ClipboardRead::Disconnected => ClipboardRead::Disconnected,
@@ -594,8 +554,7 @@ fn read_clipboard(clipboard: &mut impl ClipboardBackend) -> ClipboardObservation
         ClipboardRead::Disconnected => ClipboardObservation::Disconnected,
         ClipboardRead::Unavailable => match clipboard.read_image() {
             ClipboardRead::Available(image) => {
-                ClipboardContent::from_image(image.width, image.height, image.bytes)
-                    .map_or(ClipboardObservation::Empty, ClipboardObservation::Content)
+                ClipboardObservation::Content(ClipboardContent::Image(image))
             }
             ClipboardRead::Unavailable => ClipboardObservation::Empty,
             ClipboardRead::Retry => ClipboardObservation::Retry,
@@ -769,14 +728,14 @@ mod tests {
     };
 
     use super::{
-        ClipboardBackend, ClipboardContent, ClipboardHistory, ClipboardImage, ClipboardPoll,
+        ClipboardBackend, ClipboardContent, ClipboardHistory, ClipboardImageData, ClipboardPoll,
         ClipboardPreview, ClipboardRead, looks_sensitive, poll_clipboard_once, single_line_preview,
     };
 
     #[derive(Default)]
     struct MockClipboard {
         text_reads: VecDeque<ClipboardRead<String>>,
-        image_reads: VecDeque<ClipboardRead<ClipboardImage>>,
+        image_reads: VecDeque<ClipboardRead<ClipboardImageData>>,
     }
 
     impl ClipboardBackend for MockClipboard {
@@ -786,7 +745,7 @@ mod tests {
                 .unwrap_or(ClipboardRead::Unavailable)
         }
 
-        fn read_image(&mut self) -> ClipboardRead<ClipboardImage> {
+        fn read_image(&mut self) -> ClipboardRead<ClipboardImageData> {
             self.image_reads
                 .pop_front()
                 .unwrap_or(ClipboardRead::Unavailable)
@@ -906,11 +865,24 @@ mod tests {
     }
 
     #[test]
+    fn image_validation_rejects_empty_overflowing_and_malformed_buffers() {
+        for (width, height) in [(0, 1), (1, 0), (usize::MAX, 2), (usize::MAX / 2, 1)] {
+            assert!(ClipboardImageData::from_rgba(width, height, &[]).is_none());
+        }
+        assert!(ClipboardImageData::from_rgba(1, 1, &[0; 3]).is_none());
+        assert!(ClipboardImageData::from_rgba(1, 1, &[0; 5]).is_none());
+        let width = super::MAX_IMAGE_EDGE + 1;
+        assert!(ClipboardImageData::from_rgba(width, 1, &vec![0; width * 4]).is_none());
+    }
+
+    #[test]
     fn image_preview_is_full_resolution_and_thumbnail_is_bounded() {
         let history = ClipboardHistory::default();
         history.set_enabled(true);
-        let pixels = Arc::<[u8]>::from(vec![0x7f; 400 * 200 * 4]);
-        let image = ClipboardContent::from_image(400, 200, pixels).expect("valid test image");
+        let pixels = vec![0x7f; 400 * 200 * 4];
+        let image = ClipboardContent::Image(
+            ClipboardImageData::from_rgba(400, 200, &pixels).expect("valid test image"),
+        );
         assert_eq!(
             history.record(history.observation_revision().unwrap(), image),
             ClipboardPoll::Captured
@@ -997,7 +969,7 @@ mod tests {
         let history = ClipboardHistory::default();
         history.set_enabled(true);
         let bytes: Arc<[u8]> = Arc::from(vec![0x5a; 1024 * 1024 * 4]);
-        let image = ClipboardImage {
+        let image = ClipboardImageData {
             width: 1024,
             height: 1024,
             bytes: Arc::clone(&bytes),
@@ -1005,7 +977,7 @@ mod tests {
         let mut changed_bytes = bytes.to_vec();
         let last_index = changed_bytes.len() - 1;
         changed_bytes[last_index] ^= 0xff;
-        let changed_image = ClipboardImage {
+        let changed_image = ClipboardImageData {
             width: 1024,
             height: 1024,
             bytes: Arc::from(changed_bytes),

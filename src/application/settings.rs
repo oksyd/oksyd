@@ -1,8 +1,8 @@
 use std::{
+    cell::RefCell,
     path::PathBuf,
     rc::Rc,
     sync::{Arc, Mutex},
-    thread,
 };
 
 use anyhow::{Context, anyhow};
@@ -16,12 +16,16 @@ use crate::{
         self, ClipboardClearPreference, HotkeyPreference, LanguagePreference, Preferences,
         ShortcutPreferences, ThemePreference,
     },
-    platform::file_dialog::{FileDialogKind, FileDialogOptions, choose_file},
+    platform::{
+        file_dialog::{FileDialogKind, FileDialogOptions, choose_file},
+        hotkey::HotkeyService,
+    },
     providers::{
         files::{FileIndexWatcher, validate_roots},
         totp::TotpRepository,
     },
-    ui::{I18n, MainWindow, OksydTheme, ShortcutTarget},
+    ui::{I18n, LauncherWindow, MainWindow, OksydTheme, ShortcutTarget},
+    worker::{self, RecoverLock},
 };
 
 use super::{HotkeyChangeHook, LanguageChangeHook, State, UiHandles, refresh_all, set_main_status};
@@ -55,6 +59,7 @@ struct ConfigBackupDependencies<'a> {
 struct ImportedConfiguration {
     preferences: Preferences,
     language_changed: bool,
+    kept_shortcuts: bool,
 }
 
 fn try_begin_main_operation(main: &MainWindow) -> bool {
@@ -104,30 +109,27 @@ fn wire_config_backup_export(main: &MainWindow, dependencies: ConfigBackupDepend
         let preferences = Arc::clone(&preferences_for_export);
         let favorites = Arc::clone(&favorites_for_export);
         let applications = Arc::clone(&applications_for_export);
-        thread::spawn(move || {
-            let options = FileDialogOptions {
-                kind: FileDialogKind::Save,
-                title: &title,
-                accept_label: &accept,
-                filter_label: &filter,
-                mime_types: &["application/json"],
-                globs: &["*.oksyd-config"],
-                suggested_name: Some("oksyd-configuration.oksyd-config"),
-            };
-            let result = pollster::block_on(choose_file(&options)).and_then(|path| {
-                path.map(|path| {
-                    config_backup::export(
-                        &path,
-                        &preferences
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner),
-                        &favorites,
-                        &applications,
-                    )
+        worker::run(
+            "oksyd-config-export",
+            move || {
+                let options = FileDialogOptions {
+                    kind: FileDialogKind::Save,
+                    title: &title,
+                    accept_label: &accept,
+                    filter_label: &filter,
+                    mime_types: &["application/json"],
+                    globs: &["*.oksyd-config"],
+                    suggested_name: Some("oksyd-configuration.oksyd-config"),
+                };
+                pollster::block_on(choose_file(&options)).and_then(|path| {
+                    path.map(|path| {
+                        let snapshot = preferences.lock_recover().clone();
+                        config_backup::export(&path, &snapshot, &favorites, &applications)
+                    })
+                    .transpose()
                 })
-                .transpose()
-            });
-            let _ = slint::invoke_from_event_loop(move || {
+            },
+            move |result| {
                 let Some(main) = weak.upgrade() else {
                     return;
                 };
@@ -148,8 +150,8 @@ fn wire_config_backup_export(main: &MainWindow, dependencies: ConfigBackupDepend
                         );
                     }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -172,19 +174,22 @@ fn wire_config_backup_selection(
         let filter = messages.invoke_config_backup_filter().to_string();
         let weak = weak.clone();
         let pending = Arc::clone(&pending_for_selection);
-        thread::spawn(move || {
-            let options = FileDialogOptions {
-                kind: FileDialogKind::Open,
-                title: &title,
-                accept_label: &accept,
-                filter_label: &filter,
-                mime_types: &["application/json"],
-                globs: &["*.oksyd-config"],
-                suggested_name: None,
-            };
-            let result = pollster::block_on(choose_file(&options))
-                .and_then(|path| path.map(|path| config_backup::open(&path)).transpose());
-            let _ = slint::invoke_from_event_loop(move || {
+        worker::run(
+            "oksyd-config-preview",
+            move || {
+                let options = FileDialogOptions {
+                    kind: FileDialogKind::Open,
+                    title: &title,
+                    accept_label: &accept,
+                    filter_label: &filter,
+                    mime_types: &["application/json"],
+                    globs: &["*.oksyd-config"],
+                    suggested_name: None,
+                };
+                pollster::block_on(choose_file(&options))
+                    .and_then(|path| path.map(|path| config_backup::open(&path)).transpose())
+            },
+            move |result| {
                 let Some(main) = weak.upgrade() else {
                     return;
                 };
@@ -217,15 +222,17 @@ fn wire_config_backup_selection(
                             "configuration import preview",
                             &format!("{error:#}"),
                         );
-                        set_main_status(
-                            &main,
-                            main.global::<I18n>().invoke_config_backup_invalid(),
-                            true,
-                        );
+                        let messages = main.global::<I18n>();
+                        let message = if error.is::<worker::WorkerFailure>() {
+                            messages.invoke_config_backup_failed()
+                        } else {
+                            messages.invoke_config_backup_invalid()
+                        };
+                        set_main_status(&main, message, true);
                     }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -251,21 +258,19 @@ fn wire_config_backup_import(
         };
         main.set_config_import_busy(true);
         main.set_config_import_error("".into());
-        let result = {
-            let hotkey_hook = hotkey_hook.borrow();
-            try_apply_pending_configuration(
-                &pending,
-                &preferences,
-                &favorites,
-                &applications,
-                hotkey_hook.as_deref(),
-                &i18n::activate,
-                &|roots| file_index_watcher.configure(roots),
-            )
-        };
+        let result = try_apply_pending_configuration(
+            &pending,
+            &preferences,
+            &favorites,
+            &applications,
+            (!main.get_system_shortcuts()).then_some(hotkey_hook.as_ref()),
+            &i18n::activate,
+            &|roots| file_index_watcher.configure(roots),
+        );
         let ImportedConfiguration {
             preferences: imported,
             language_changed,
+            kept_shortcuts,
         } = match result {
             Ok(imported) => imported,
             Err(error) => {
@@ -278,7 +283,7 @@ fn wire_config_backup_import(
 
         let application_snapshot = applications.snapshot();
         {
-            let mut state = state.lock().expect("launcher state lock");
+            let mut state = state.lock_recover();
             state.favorites = favorites.snapshot();
             state.usage.set_enabled(imported.usage_ranking());
             state.apply_application_preferences(application_snapshot, None);
@@ -296,17 +301,19 @@ fn wire_config_backup_import(
         if let Some(editor) = windows.screenshot_editor.upgrade() {
             editor.global::<OksydTheme>().set_mode(theme);
         }
-        if language_changed && let Some(refresh) = language_hook.borrow().as_ref() {
-            refresh();
+        if language_changed {
+            notify_language_change(&language_hook);
         }
         refresh_all(&windows, &state, &totp);
         main.set_config_import_busy(false);
         main.invoke_close_config_import();
-        set_main_status(
-            &main,
-            main.global::<I18n>().invoke_config_backup_imported(),
-            false,
-        );
+        let messages = main.global::<I18n>();
+        let status = if kept_shortcuts {
+            messages.invoke_config_backup_kept_shortcuts()
+        } else {
+            messages.invoke_config_backup_imported()
+        };
+        set_main_status(&main, status, false);
     });
 }
 
@@ -329,7 +336,9 @@ fn try_apply_pending_configuration(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
-    let imported_hotkey = backup.shortcuts();
+    // A system-managed shortcut cannot be replaced by importing an app backup.
+    let imported_hotkey = replace_hotkey.map_or(previous.shortcuts(), |_| backup.shortcuts());
+    let kept_shortcuts = imported_hotkey != backup.shortcuts();
     let imported_language = backup.language_preference();
     let imported_file_roots = backup.active_file_search_roots();
     let previous_file_roots =
@@ -381,6 +390,7 @@ fn try_apply_pending_configuration(
             .unwrap_or_else(std::sync::PoisonError::into_inner),
         favorites,
         applications,
+        imported_hotkey,
     );
     if let Err(error) = persistence_result {
         let rollback_errors = rollback_staged_runtime(
@@ -406,6 +416,7 @@ fn try_apply_pending_configuration(
     Ok(ImportedConfiguration {
         preferences: imported,
         language_changed,
+        kept_shortcuts,
     })
 }
 
@@ -476,7 +487,9 @@ pub(super) fn wire(main: &MainWindow, dependencies: Dependencies<'_>) {
         language_change_hook,
     );
     wire_theme(main, windows, preferences);
-    wire_hotkey(main, preferences, hotkey_change_hook);
+    if !main.get_system_shortcuts() {
+        wire_native_hotkey(main, preferences, hotkey_change_hook);
+    }
     wire_shell(main, preferences);
     wire_clipboard(main, windows, state, totp_repository, preferences);
     wire_file_search(main, preferences, file_index_watcher);
@@ -641,7 +654,35 @@ fn wire_theme(main: &MainWindow, windows: &UiHandles, preferences: &Arc<Mutex<Pr
     });
 }
 
-fn wire_hotkey(
+pub(super) fn install_hotkeys(
+    main: &MainWindow,
+    launcher: &LauncherWindow,
+    preferences: &Arc<Mutex<Preferences>>,
+) -> HotkeyChangeHook {
+    let service = HotkeyService::install(main, launcher, preferences).unwrap_or_else(|error| {
+        crate::diagnostics::error("global shortcut setup", &format!("{error:#}"));
+        main.set_hotkey_error(true);
+        main.set_clipboard_shortcut_error(true);
+        main.set_hotkey_status(main.global::<I18n>().invoke_hotkey_unavailable());
+        launcher.invoke_present_status(launcher.global::<I18n>().invoke_hotkey_unavailable(), true);
+        HotkeyService::default()
+    });
+    let service = RefCell::new(service);
+    let main = main.as_weak();
+    let launcher = launcher.as_weak();
+    Rc::new(move |next| {
+        let main = main.upgrade().context("the main window is unavailable")?;
+        let launcher = launcher
+            .upgrade()
+            .context("the quick launcher is unavailable")?;
+        service
+            .try_borrow_mut()
+            .context("a shortcut change is already in progress")?
+            .replace(&main, &launcher, next)
+    })
+}
+
+fn wire_native_hotkey(
     main: &MainWindow,
     preferences: &Arc<Mutex<Preferences>>,
     hotkey_change_hook: &HotkeyChangeHook,
@@ -688,12 +729,7 @@ fn wire_hotkey(
             );
             return;
         }
-        let registration = hook
-            .borrow()
-            .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("the global shortcut service is unavailable"))
-            .and_then(|replace| replace(next));
-        if let Err(error) = registration {
+        if let Err(error) = hook(next) {
             crate::diagnostics::error("global shortcut change", &format!("{error:#}"));
             set_main_status(
                 &main,
@@ -709,9 +745,7 @@ fn wire_hotkey(
             .save_shortcuts(next);
         if let Err(error) = save_result {
             crate::diagnostics::error("global shortcut preference save", &format!("{error:#}"));
-            if let Some(replace) = hook.borrow().as_ref()
-                && let Err(rollback_error) = replace(previous)
-            {
+            if let Err(rollback_error) = hook(previous) {
                 crate::diagnostics::error(
                     "global shortcut rollback",
                     &format!("{rollback_error:#}"),
@@ -863,7 +897,7 @@ fn wire_clipboard(
     wire_clipboard_clear_time(main, preferences);
     let weak = main.as_weak();
     let state = Arc::clone(state);
-    let history = Arc::clone(&state.lock().expect("launcher state lock").clipboard);
+    let history = Arc::clone(&state.lock_recover().clipboard);
     let launcher = windows.launcher.clone();
     let panel = windows.clipboard.clone();
     let totp = Arc::clone(totp_repository);
@@ -873,7 +907,7 @@ fn wire_clipboard(
         {
             panel.invoke_refresh();
         }
-        let query = state.lock().expect("launcher state lock").query.clone();
+        let query = state.lock_recover().query.clone();
         if matches!(
             crate::search::Query::parse(&query),
             crate::search::Query::Clipboard(_)
@@ -1105,9 +1139,11 @@ fn choose_file_search_roots(
     }
     let title = main.global::<I18n>().invoke_file_search_dialog_title();
     let accept = main.global::<I18n>().invoke_file_search_dialog_accept();
-    thread::spawn(move || {
-        let selected = pollster::block_on(select_file_search_roots(&title, &accept));
-        let _ = weak.upgrade_in_event_loop(move |main| {
+    worker::run(
+        "oksyd-file-roots",
+        move || pollster::block_on(select_file_search_roots(&title, &accept)),
+        move |selected| {
+            let Some(main) = weak.upgrade() else { return };
             main.set_busy(false);
             match selected {
                 Ok(Some(roots)) => {
@@ -1161,8 +1197,8 @@ fn choose_file_search_roots(
                     );
                 }
             }
-        });
-    });
+        },
+    );
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
@@ -1261,7 +1297,7 @@ fn wire_usage(
     let windows = windows.clone();
     let state = Arc::clone(state);
     let totp_repository = Arc::clone(totp_repository);
-    let usage_repository = state.lock().expect("launcher state lock").usage.clone();
+    let usage_repository = state.lock_recover().usage.clone();
     main.on_clear_usage(move || {
         let result = usage_repository.clear();
         let Some(main) = weak.upgrade() else {
@@ -1286,6 +1322,14 @@ fn wire_usage(
             }
         }
     });
+}
+
+fn notify_language_change(hook: &LanguageChangeHook) {
+    // A native surface may replace its own handler during a refresh.
+    let refresh = hook.borrow().clone();
+    if let Some(refresh) = refresh {
+        refresh();
+    }
 }
 
 fn wire_language(
@@ -1359,9 +1403,7 @@ fn wire_language(
             refresh_firefox(&main);
             set_main_status(&main, messages.invoke_language_changed(), false);
         }
-        if let Some(hook) = language_change_hook.borrow().as_ref() {
-            hook();
-        }
+        notify_language_change(&language_change_hook);
         refresh_all(&windows, &state, &totp_repository);
     });
 }
@@ -1475,6 +1517,7 @@ mod tests {
         cell::{Cell, RefCell},
         fs,
         path::PathBuf,
+        rc::Rc,
     };
 
     use crate::{
@@ -1487,9 +1530,26 @@ mod tests {
     };
 
     use super::{
-        persist_shell_executable, persist_shell_timeout, try_apply_pending_configuration,
-        try_save_file_search_configuration,
+        LanguageChangeHook, notify_language_change, persist_shell_executable,
+        persist_shell_timeout, try_apply_pending_configuration, try_save_file_search_configuration,
     };
+
+    #[test]
+    fn language_refresh_can_replace_its_own_handler() {
+        let hook = LanguageChangeHook::default();
+        let next = Rc::clone(&hook);
+        let refreshed = Rc::new(Cell::new(false));
+        let marker = Rc::clone(&refreshed);
+        hook.replace(Some(Rc::new(move || {
+            let marker = Rc::clone(&marker);
+            next.replace(Some(Rc::new(move || marker.set(true))));
+        })));
+
+        notify_language_change(&hook);
+        assert!(!refreshed.get());
+        notify_language_change(&hook);
+        assert!(refreshed.get());
+    }
 
     struct ImportFixture {
         directory: PathBuf,
@@ -1859,6 +1919,37 @@ mod tests {
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .is_some()
         );
+    }
+
+    #[test]
+    fn system_managed_shortcuts_survive_configuration_import() {
+        let fixture = ImportFixture::new();
+        let failed = try_apply_pending_configuration(
+            &fixture.pending,
+            &fixture.preferences,
+            &fixture.favorites,
+            &fixture.applications,
+            None,
+            &|_| anyhow::bail!("language activation failed"),
+            &|_| Ok(()),
+        );
+        assert!(failed.is_err());
+        let imported = try_apply_pending_configuration(
+            &fixture.pending,
+            &fixture.preferences,
+            &fixture.favorites,
+            &fixture.applications,
+            None,
+            &|_| Ok(()),
+            &|_| Ok(()),
+        )
+        .unwrap();
+        assert!(imported.kept_shortcuts);
+        assert_eq!(
+            imported.preferences.shortcuts(),
+            ShortcutPreferences::default()
+        );
+        assert_eq!(imported.preferences.language(), LanguagePreference::German);
     }
 
     #[test]

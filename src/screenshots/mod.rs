@@ -14,7 +14,7 @@ use std::{
     io::{BufWriter, Cursor, Write},
     path::{Path, PathBuf},
     process::Command,
-    sync::Arc,
+    sync::{Arc, OnceLock},
     time::Duration,
 };
 
@@ -80,6 +80,12 @@ impl CaptureFailure {
 impl fmt::Display for CaptureFailure {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.details.fmt(formatter)
+    }
+}
+
+impl std::error::Error for CaptureFailure {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.details.source()
     }
 }
 
@@ -239,6 +245,16 @@ pub struct ScreenshotDocument {
     pixels: Arc<RgbaImage>,
 }
 
+fn checked_rgba_len(width: u32, height: u32) -> Result<u64> {
+    if width == 0 || height == 0 || width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE {
+        bail!("the image dimensions are outside the supported range");
+    }
+    (u64::from(width) * u64::from(height))
+        .checked_mul(4)
+        .filter(|bytes| *bytes <= MAX_IMAGE_ALLOCATION)
+        .context("the image exceeds the editor's RGBA size limit")
+}
+
 impl ScreenshotDocument {
     /// Decodes a local image selected by the user or returned by the portal.
     ///
@@ -255,16 +271,11 @@ impl ScreenshotDocument {
         limits.max_image_height = Some(MAX_IMAGE_EDGE);
         limits.max_alloc = Some(MAX_IMAGE_ALLOCATION);
         reader.limits(limits);
-        let pixels = reader
-            .decode()
-            .context("failed to decode the image")?
-            .into_rgba8();
-        if pixels.width() == 0 || pixels.height() == 0 {
-            bail!("the image is empty");
-        }
-        Ok(Self {
-            pixels: Arc::new(pixels),
-        })
+        let image = reader.decode().context("failed to decode the image")?;
+        // The decoder limits the source channels. Converting grayscale or RGB
+        // to the editor's RGBA format can require a much larger allocation.
+        checked_rgba_len(image.width(), image.height())?;
+        Ok(Self::from_pixels(image.into_rgba8()))
     }
 
     pub(crate) fn from_pixels(pixels: RgbaImage) -> Self {
@@ -282,14 +293,7 @@ impl ScreenshotDocument {
     pub fn from_rgba(width: usize, height: usize, bytes: &[u8]) -> Result<Self> {
         let width = u32::try_from(width).context("the image width is too large")?;
         let height = u32::try_from(height).context("the image height is too large")?;
-        if width == 0 || height == 0 || width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE {
-            bail!("the image dimensions are outside the supported range");
-        }
-        let allocation = u64::from(width)
-            .checked_mul(u64::from(height))
-            .and_then(|pixels| pixels.checked_mul(4))
-            .context("the image dimensions overflow")?;
-        if allocation > MAX_IMAGE_ALLOCATION || allocation != bytes.len() as u64 {
+        if checked_rgba_len(width, height)? != bytes.len() as u64 {
             bail!("the image pixel buffer has an invalid size");
         }
         let pixels = RgbaImage::from_raw(width, height, bytes.to_vec())
@@ -462,7 +466,7 @@ enum AnnotationContent {
     None,
     Step(u16),
     Text(String),
-    Stroke(Vec<Point>),
+    Stroke(Arc<[Point]>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -541,7 +545,7 @@ pub struct AnnotationEffectPreview {
 pub struct ScreenshotEditorDocument {
     source: ScreenshotDocument,
     preview_source: Arc<RgbaImage>,
-    preview: Arc<RgbaImage>,
+    preview: OnceLock<Arc<RgbaImage>>,
     annotations: Vec<Annotation>,
     selection: Selection,
     awaiting_initial_area: bool,
@@ -583,7 +587,7 @@ impl ScreenshotEditorDocument {
         Self {
             source,
             preview_source,
-            preview,
+            preview: preview.into(),
             annotations: Vec::new(),
             selection: Selection::FULL,
             awaiting_initial_area: false,
@@ -715,8 +719,7 @@ impl ScreenshotEditorDocument {
             style,
         };
         let index = self.annotations.len();
-        let render_scale = self.preview_render_scale();
-        render_annotation(Arc::make_mut(&mut self.preview), &annotation, render_scale);
+        self.append_to_preview(&annotation);
         self.annotations.push(annotation.clone());
         self.record_edit(EditorEdit::Insert { index, annotation });
         true
@@ -732,8 +735,8 @@ impl ScreenshotEditorDocument {
         let points = prepare_brush_points(
             points,
             self.selection,
-            self.preview.width(),
-            self.preview.height(),
+            self.preview_source.width(),
+            self.preview_source.height(),
         );
         let Some((start, end)) = stroke_bounds(&points) else {
             return false;
@@ -742,12 +745,11 @@ impl ScreenshotEditorDocument {
             tool: AnnotationTool::Brush,
             start,
             end,
-            content: AnnotationContent::Stroke(points),
+            content: AnnotationContent::Stroke(points.into()),
             style,
         };
         let index = self.annotations.len();
-        let render_scale = self.preview_render_scale();
-        render_annotation(Arc::make_mut(&mut self.preview), &annotation, render_scale);
+        self.append_to_preview(&annotation);
         self.annotations.push(annotation.clone());
         self.record_edit(EditorEdit::Insert { index, annotation });
         true
@@ -802,8 +804,7 @@ impl ScreenshotEditorDocument {
             style,
         };
         let index = self.annotations.len();
-        let render_scale = self.preview_render_scale();
-        render_annotation(Arc::make_mut(&mut self.preview), &annotation, render_scale);
+        self.append_to_preview(&annotation);
         self.annotations.push(annotation.clone());
         self.record_edit(EditorEdit::Insert { index, annotation });
         true
@@ -856,15 +857,15 @@ impl ScreenshotEditorDocument {
             .rev()
             .find_map(|(index, annotation)| {
                 let object = self.annotation_object(index, annotation);
-                let preview_width = dimension_as_f32(self.preview.width().max(1));
-                let preview_height = dimension_as_f32(self.preview.height().max(1));
+                let preview_width = dimension_as_f32(self.preview_source.width().max(1));
+                let preview_height = dimension_as_f32(self.preview_source.height().max(1));
                 let display_scale = (display_width / preview_width)
                     .min(display_height / preview_height)
                     .max(f32::MIN_POSITIVE);
                 let display_brush = dimension_as_f32(
                     annotation
                         .style
-                        .brush(&self.preview, self.preview_render_scale()),
+                        .brush(&self.preview_source, self.preview_render_scale()),
                 ) * display_scale;
                 annotation_hit_test(
                     annotation,
@@ -902,18 +903,24 @@ impl ScreenshotEditorDocument {
         let points = prepare_brush_points(
             points,
             self.selection,
-            self.preview.width(),
-            self.preview.height(),
+            self.preview_source.width(),
+            self.preview_source.height(),
         );
         let pixel_points = points
             .iter()
-            .map(|point| pixel_point(*point, self.preview.width(), self.preview.height()))
+            .map(|point| {
+                pixel_point(
+                    *point,
+                    self.preview_source.width(),
+                    self.preview_source.height(),
+                )
+            })
             .collect::<Vec<_>>();
-        let brush = style.brush(&self.preview, self.preview_render_scale());
+        let brush = style.brush(&self.preview_source, self.preview_render_scale());
         let (left, top, width, height) = stroke_pixel_bounds(
             &pixel_points,
-            self.preview.width(),
-            self.preview.height(),
+            self.preview_source.width(),
+            self.preview_source.height(),
             brush,
         )?;
         let mut layer = RgbaImage::from_pixel(width, height, Rgba([0, 0, 0, 0]));
@@ -927,8 +934,8 @@ impl ScreenshotEditorDocument {
             })
             .collect::<Vec<_>>();
         draw_brush_stroke(&mut layer, &local_points, brush, style.rgba());
-        let image_width = dimension_as_f32(self.preview.width().max(1));
-        let image_height = dimension_as_f32(self.preview.height().max(1));
+        let image_width = dimension_as_f32(self.preview_source.width().max(1));
+        let image_height = dimension_as_f32(self.preview_source.height().max(1));
         Some(AnnotationEffectPreview {
             pixels: rgba_to_slint_buffer(&layer),
             x: dimension_as_f32(left) / image_width,
@@ -1050,12 +1057,12 @@ impl ScreenshotEditorDocument {
         }
 
         let bounds = Selection::normalized(left, top, width, height)?;
-        let image_width = self.preview.width().max(1);
-        let image_height = self.preview.height().max(1);
+        let image_width = self.preview_source.width().max(1);
+        let image_height = self.preview_source.height().max(1);
         let (pixel_x, pixel_y, pixel_width, pixel_height) =
             bounds.pixel_bounds(image_width, image_height);
         let mut pixels = image::imageops::crop_imm(
-            self.preview.as_ref(),
+            self.preview().as_ref(),
             pixel_x,
             pixel_y,
             pixel_width,
@@ -1206,7 +1213,7 @@ impl ScreenshotEditorDocument {
 
     #[must_use]
     pub fn slint_image(&self) -> Image {
-        rgba_to_slint(&self.preview)
+        rgba_to_slint(self.preview())
     }
 
     /// When an imported image is larger than the editable preview, sample the
@@ -1216,7 +1223,7 @@ impl ScreenshotEditorDocument {
     pub(crate) fn loupe_tile(&self, x: u32, y: u32) -> Option<RgbaImage> {
         let pixels = self.source.pixels.as_ref();
         if !self.annotations.is_empty()
-            || self.preview.dimensions() == pixels.dimensions()
+            || self.preview_source.dimensions() == pixels.dimensions()
             || x >= pixels.width()
             || y >= pixels.height()
         {
@@ -1240,13 +1247,13 @@ impl ScreenshotEditorDocument {
     /// loop before it is wrapped in an [`Image`].
     #[must_use]
     pub fn slint_pixel_buffer(&self) -> SharedPixelBuffer<Rgba8Pixel> {
-        rgba_to_slint_buffer(&self.preview)
+        rgba_to_slint_buffer(self.preview())
     }
 
     #[must_use]
     pub fn crop(&self, selection: Selection) -> RgbaImage {
-        if self.preview.dimensions() == self.source.pixels.dimensions() {
-            return crop_pixels(&self.preview, selection);
+        if self.preview_source.dimensions() == self.source.pixels.dimensions() {
+            return crop_pixels(self.preview(), selection);
         }
         if self.annotations.is_empty() {
             return self.source.crop(selection);
@@ -1307,13 +1314,13 @@ impl ScreenshotEditorDocument {
     fn annotation_object(&self, index: usize, annotation: &Annotation) -> AnnotationObject {
         let (mut left, mut right) = ordered_float(annotation.start.x, annotation.end.x);
         let (mut top, mut bottom) = ordered_float(annotation.start.y, annotation.end.y);
-        let preview_width = dimension_as_f32(self.preview.width().max(1));
-        let preview_height = dimension_as_f32(self.preview.height().max(1));
+        let preview_width = dimension_as_f32(self.preview_source.width().max(1));
+        let preview_height = dimension_as_f32(self.preview_source.height().max(1));
         match annotation.tool {
             AnnotationTool::Step => {
                 let radius = dimension_as_f32(step_radius(
-                    self.preview.width(),
-                    self.preview.height(),
+                    self.preview_source.width(),
+                    self.preview_source.height(),
                     self.preview_render_scale(),
                 ));
                 let radius_x = radius / preview_width;
@@ -1324,8 +1331,10 @@ impl ScreenshotEditorDocument {
                 bottom = annotation.end.y + radius_y;
             }
             AnnotationTool::Arrow => {
-                let maximum_x = dimension_as_f32(self.preview.width().saturating_sub(1).max(1));
-                let maximum_y = dimension_as_f32(self.preview.height().saturating_sub(1).max(1));
+                let maximum_x =
+                    dimension_as_f32(self.preview_source.width().saturating_sub(1).max(1));
+                let maximum_y =
+                    dimension_as_f32(self.preview_source.height().saturating_sub(1).max(1));
                 let geometry = arrow_geometry(
                     (
                         annotation.start.x * maximum_x,
@@ -1335,7 +1344,7 @@ impl ScreenshotEditorDocument {
                     dimension_as_f32(
                         annotation
                             .style
-                            .brush(&self.preview, self.preview_render_scale()),
+                            .brush(&self.preview_source, self.preview_render_scale()),
                     ),
                 );
                 let points = [
@@ -1445,17 +1454,40 @@ impl ScreenshotEditorDocument {
         }
     }
 
+    /// Keep the last committed edits, but leave the worker sole owner of
+    /// the mutable pixel cache. Only a failed edit needs to replay them.
+    pub(crate) fn edit_checkpoint(&self) -> Self {
+        Self {
+            preview: OnceLock::new(),
+            ..self.clone()
+        }
+    }
+
+    fn preview(&self) -> &Arc<RgbaImage> {
+        self.preview.get_or_init(|| self.render_preview())
+    }
+
+    fn append_to_preview(&mut self, annotation: &Annotation) {
+        let scale = self.preview_render_scale();
+        if let Some(preview) = self.preview.get_mut() {
+            render_annotation(Arc::make_mut(preview), annotation, scale);
+        }
+    }
+
     fn rebuild_preview(&mut self) {
+        self.preview = self.render_preview().into();
+    }
+
+    fn render_preview(&self) -> Arc<RgbaImage> {
         if self.annotations.is_empty() {
-            self.preview = Arc::clone(&self.preview_source);
-            return;
+            return Arc::clone(&self.preview_source);
         }
         let mut pixels = self.preview_source.as_ref().clone();
         let render_scale = self.preview_render_scale();
         for annotation in &self.annotations {
             render_annotation(&mut pixels, annotation, render_scale);
         }
-        self.preview = Arc::new(pixels);
+        Arc::new(pixels)
     }
 
     fn render_full_resolution(&self) -> RgbaImage {
@@ -1468,8 +1500,8 @@ impl ScreenshotEditorDocument {
 
     fn preview_render_scale(&self) -> f32 {
         render_scale(
-            self.preview.width(),
-            self.preview.height(),
+            self.preview_source.width(),
+            self.preview_source.height(),
             self.source.width(),
             self.source.height(),
         )
@@ -1535,12 +1567,14 @@ fn constrain_annotation_bounds(
 ) -> AnnotationObject {
     bounds.width = bounds.width.min(selection.width);
     bounds.height = bounds.height.min(selection.height);
+    // Compute travel first: (origin + size) - size can round below origin.
     bounds.x = bounds
         .x
-        .clamp(selection.x, selection.x + selection.width - bounds.width);
-    bounds.y = bounds
-        .y
-        .clamp(selection.y, selection.y + selection.height - bounds.height);
+        .clamp(selection.x, selection.x + (selection.width - bounds.width));
+    bounds.y = bounds.y.clamp(
+        selection.y,
+        selection.y + (selection.height - bounds.height),
+    );
     bounds
 }
 
@@ -1556,7 +1590,7 @@ fn transform_annotation_geometry(
         return;
     }
     if let AnnotationContent::Stroke(points) = &mut annotation.content {
-        for point in &mut *points {
+        for point in Arc::make_mut(points) {
             *point = transform_point(*point, before, after);
         }
         if let Some((start, end)) = stroke_bounds(points) {
@@ -1636,7 +1670,7 @@ fn annotation_hit_test(
                 return false;
             };
             let tolerance = HIT_TOLERANCE_PX + display_brush;
-            if let [stroke_point] = points.as_slice() {
+            if let [stroke_point] = points.as_ref() {
                 let stroke_point = (
                     stroke_point.x * display_width,
                     stroke_point.y * display_height,
@@ -1714,19 +1748,18 @@ fn prepare_brush_points(
 }
 
 fn smooth_brush_points(points: &[Point]) -> Vec<Point> {
+    let [first, .., last] = points else {
+        return points.to_vec();
+    };
     let mut smoothed = Vec::with_capacity(points.len());
-    smoothed.push(points[0]);
+    smoothed.push(*first);
     for window in points.windows(3) {
         smoothed.push(Point::normalized(
             (window[0].x + window[1].x * 14.0 + window[2].x) / 16.0,
             (window[0].y + window[1].y * 14.0 + window[2].y) / 16.0,
         ));
     }
-    smoothed.push(
-        *points
-            .last()
-            .expect("a brush stroke has at least three points"),
-    );
+    smoothed.push(*last);
     smoothed
 }
 
@@ -2619,6 +2652,19 @@ mod tests {
     };
 
     #[test]
+    fn image_limits_cover_the_expanded_rgba_pixels() {
+        assert_eq!(
+            super::checked_rgba_len(8192, 4096).unwrap(),
+            super::MAX_IMAGE_ALLOCATION
+        );
+        assert!(super::checked_rgba_len(8192, 4097).is_err());
+        assert!(super::checked_rgba_len(u32::MAX, u32::MAX).is_err());
+        assert!(ScreenshotDocument::from_rgba(0, 1, &[]).is_err());
+        assert!(ScreenshotDocument::from_rgba(1, 1, &[0; 3]).is_err());
+        assert!(ScreenshotDocument::from_rgba(1, 1, &[0; 4]).is_ok());
+    }
+
+    #[test]
     fn selection_is_clamped_to_the_source() {
         let selection = Selection::normalized(0.8, 0.7, 0.8, 0.9).unwrap();
         assert!((selection.x - 0.8).abs() < f32::EPSILON);
@@ -2838,6 +2884,24 @@ mod tests {
     }
 
     #[test]
+    fn rollback_keeps_committed_pixels_and_history_without_sharing_the_writable_cache() {
+        let source = ScreenshotDocument::from_pixels(RgbaImage::new(120, 90));
+        let mut editor = ScreenshotEditorDocument::new(source);
+        assert!(editor.apply(AnnotationTool::Rectangle, 0.1, 0.1, 0.4, 0.4));
+        let first = editor.crop(editor.selection());
+        let pixels = editor.preview().as_ptr();
+        let mut checkpoint = editor.edit_checkpoint();
+        assert!(checkpoint.preview.get().is_none());
+        assert!(editor.apply(AnnotationTool::Arrow, 0.6, 0.6, 0.9, 0.9));
+        assert_eq!(pixels, editor.preview().as_ptr());
+        assert_ne!(editor.crop(editor.selection()), first);
+        assert_eq!(checkpoint.crop(checkpoint.selection()), first);
+        assert!(checkpoint.undo());
+        assert!(checkpoint.redo());
+        assert_eq!(checkpoint.crop(checkpoint.selection()), first);
+    }
+
+    #[test]
     fn annotations_can_be_selected_transformed_deleted_and_undone() {
         let pixels = RgbaImage::from_pixel(120, 90, Rgba([8, 10, 12, 255]));
         let mut editor = ScreenshotEditorDocument::new(ScreenshotDocument::from_pixels(pixels));
@@ -2899,6 +2963,26 @@ mod tests {
         assert!(editor.redo());
         assert_eq!(editor.selection(), crop);
         assert!(editor.next_redo_changes_pixels());
+    }
+
+    #[test]
+    fn resizing_an_annotation_to_fill_an_offset_crop_keeps_valid_bounds() {
+        let pixels = RgbaImage::from_pixel(200, 120, Rgba([8, 10, 12, 255]));
+        let mut editor = ScreenshotEditorDocument::new(ScreenshotDocument::from_pixels(pixels));
+        let crop = Selection::normalized(0.1, 0.1, 0.4, 0.4).unwrap();
+        assert!(editor.commit_selection(crop));
+        assert!(editor.apply(AnnotationTool::Rectangle, 0.15, 0.15, 0.3, 0.3));
+        let original = editor.annotation(0).unwrap();
+        assert!(editor.transform_annotation(0, 0.1, 0.1, 0.4, 0.4));
+        let filled = editor.annotation(0).unwrap();
+        assert_eq!(
+            (filled.x, filled.y, filled.width, filled.height),
+            crop.coordinates()
+        );
+        assert!(editor.undo());
+        assert_eq!(editor.annotation(0), Some(original));
+        assert!(editor.redo());
+        assert_eq!(editor.annotation(0), Some(filled));
     }
 
     #[test]
@@ -3081,7 +3165,7 @@ mod tests {
         let editor = ScreenshotEditorDocument::new(ScreenshotDocument::from_pixels(pixels.clone()));
         let selection = Selection::normalized(0.2, 0.25, 0.55, 0.5).unwrap();
         let (x, y, width, height) =
-            selection.pixel_bounds(editor.preview.width(), editor.preview.height());
+            selection.pixel_bounds(editor.preview().width(), editor.preview().height());
         let original_region = image::imageops::crop_imm(&pixels, x, y, width, height).to_image();
 
         for tool in [AnnotationTool::Blur, AnnotationTool::Pixelate] {
@@ -3142,7 +3226,7 @@ mod tests {
             super::CaptureTarget::Window,
         ] {
             let mut editor = ScreenshotEditorDocument::for_capture(source.clone(), target);
-            assert!(std::sync::Arc::ptr_eq(&editor.preview, &source.pixels));
+            assert!(std::sync::Arc::ptr_eq(editor.preview(), &source.pixels));
             let initial = editor.slint_pixel_buffer();
             assert_eq!((initial.width(), initial.height()), (3840, 128));
             assert_eq!(initial.as_bytes(), source.pixels.as_raw());
@@ -3156,7 +3240,7 @@ mod tests {
             editor.save_png(selection, &path).unwrap();
             assert_eq!(image::open(&path).unwrap().into_rgba8(), expected);
             assert!(editor.undo());
-            assert!(std::sync::Arc::ptr_eq(&editor.preview, &source.pixels));
+            assert!(std::sync::Arc::ptr_eq(editor.preview(), &source.pixels));
             assert_eq!(editor.slint_pixel_buffer().as_bytes(), initial.as_bytes());
         }
     }

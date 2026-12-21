@@ -1,9 +1,5 @@
 use std::{
-    sync::mpsc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -11,12 +7,12 @@ use anyhow::{Context, Result};
 use slint::{ComponentHandle, Timer, TimerMode};
 
 use crate::{
-    i18n::{NativeText, ShortcutPreferences, native_text},
+    i18n::{Preferences, ShortcutPreferences},
     ui::{I18n, LauncherWindow, MainWindow, runtime},
 };
 
-const LAUNCHER: &str = "toggle";
-const CLIPBOARD: &str = "clipboard";
+#[cfg(all(unix, not(target_os = "macos")))]
+mod wayland;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum Registration {
@@ -54,10 +50,6 @@ pub struct HotkeyService {
     preferences: ShortcutPreferences,
     #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
     native: Option<NativeHotkey>,
-    #[cfg(all(unix, not(target_os = "macos")))]
-    _portal_thread: Option<std::thread::JoinHandle<()>>,
-    #[cfg(all(unix, not(target_os = "macos")))]
-    portal_stop: Option<Arc<AtomicBool>>,
 }
 
 impl HotkeyService {
@@ -69,42 +61,29 @@ impl HotkeyService {
     pub fn install(
         main: &MainWindow,
         launcher: &LauncherWindow,
-        preference: ShortcutPreferences,
+        preferences: &Arc<Mutex<Preferences>>,
     ) -> Result<Self> {
+        let preference = preferences
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .shortcuts();
         preference.validate()?;
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s.eq_ignore_ascii_case("wayland")) {
+            wayland::install(main, launcher, preference, Arc::clone(preferences))?;
+            return Ok(Self::default());
+        }
         main.set_hotkey_display(preference.launcher.display_name().into());
         main.set_clipboard_shortcut(preference.clipboard.display_name().into());
-        Self::register(main, launcher, preference, Registration::Startup)
+        Self::register_native(main, launcher, preference, Registration::Startup)
     }
 
-    fn register(
+    fn register_native(
         main: &MainWindow,
         launcher: &LauncherWindow,
         preference: ShortcutPreferences,
         mode: Registration,
     ) -> Result<Self> {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        {
-            if std::env::var("XDG_SESSION_TYPE")
-                .is_ok_and(|session| session.eq_ignore_ascii_case("wayland"))
-            {
-                let stop = Arc::new(AtomicBool::new(false));
-                let portal_thread = install_wayland_portal(
-                    main.as_weak(),
-                    launcher.as_weak(),
-                    preference,
-                    mode,
-                    Arc::clone(&stop),
-                )?;
-                return Ok(Self {
-                    preferences: preference,
-                    native: None,
-                    _portal_thread: Some(portal_thread),
-                    portal_stop: Some(stop),
-                });
-            }
-        }
-
         #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
         {
             let native = NativeHotkey::install(main, launcher, preference, mode)?;
@@ -117,10 +96,6 @@ impl HotkeyService {
             Ok(Self {
                 preferences: preference,
                 native: Some(native),
-                #[cfg(all(unix, not(target_os = "macos")))]
-                _portal_thread: None,
-                #[cfg(all(unix, not(target_os = "macos")))]
-                portal_stop: None,
             })
         }
 
@@ -141,6 +116,10 @@ impl HotkeyService {
         launcher: &LauncherWindow,
         preference: ShortcutPreferences,
     ) -> Result<()> {
+        anyhow::ensure!(
+            !main.get_system_shortcuts(),
+            "the desktop manages global shortcuts"
+        );
         preference.validate()?;
         let mode = Registration::replacement(
             self.preferences,
@@ -156,17 +135,8 @@ impl HotkeyService {
             self.preferences = preference;
             return Ok(());
         }
-        *self = Self::register(main, launcher, preference, mode)?;
+        *self = Self::register_native(main, launcher, preference, mode)?;
         Ok(())
-    }
-}
-
-impl Drop for HotkeyService {
-    fn drop(&mut self) {
-        #[cfg(all(unix, not(target_os = "macos")))]
-        if let Some(stop) = &self.portal_stop {
-            stop.store(true, Ordering::Release);
-        }
     }
 }
 
@@ -178,12 +148,6 @@ struct NativeHotkey {
     manager: global_hotkey::GlobalHotKeyManager,
     keys: std::rc::Rc<std::cell::Cell<[Option<HotKey>; 2]>>,
     poll_timer: Timer,
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-enum PortalEvent {
-    Activated(ashpd::desktop::global_shortcuts::Activated),
-    ShortcutsChanged(ashpd::desktop::global_shortcuts::ShortcutsChanged),
 }
 
 #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
@@ -305,256 +269,9 @@ fn change_bindings(
     Ok(next)
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
-fn install_wayland_portal(
-    main: slint::Weak<MainWindow>,
-    launcher: slint::Weak<LauncherWindow>,
-    preference: ShortcutPreferences,
-    mode: Registration,
-    stop: Arc<AtomicBool>,
-) -> Result<std::thread::JoinHandle<()>> {
-    let (ready_sender, ready_receiver) = mpsc::sync_channel(1);
-    let portal_thread = std::thread::spawn(move || {
-        let registration_sender = ready_sender.clone();
-        if let Err(error) = async_io::block_on(run_wayland_portal(
-            main.clone(),
-            launcher.clone(),
-            preference,
-            Arc::clone(&stop),
-            mode,
-            (mode != Registration::Startup).then_some(registration_sender),
-        )) {
-            let details = format!("{error:#}");
-            if mode == Registration::Startup || ready_sender.send(Err(details.clone())).is_err() {
-                crate::diagnostics::error("Wayland global shortcut", &details);
-                PortalBindings::default().publish(&main, &launcher, &stop);
-            }
-        }
-    });
-    // Startup must not block the first window on a portal consent dialog.
-    if mode == Registration::Startup {
-        return Ok(portal_thread);
-    }
-    match ready_receiver
-        .recv()
-        .context("the Wayland global shortcut registration task stopped")?
-    {
-        Ok(()) => Ok(portal_thread),
-        Err(details) => {
-            let _ = portal_thread.join();
-            anyhow::bail!("{details}");
-        }
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-async fn run_wayland_portal(
-    main: slint::Weak<MainWindow>,
-    launcher: slint::Weak<LauncherWindow>,
-    preference: ShortcutPreferences,
-    stop: Arc<AtomicBool>,
-    mode: Registration,
-    ready: Option<mpsc::SyncSender<std::result::Result<(), String>>>,
-) -> Result<()> {
-    use ashpd::desktop::global_shortcuts::{BindShortcutsOptions, GlobalShortcuts, NewShortcut};
-    use futures_util::StreamExt;
-
-    super::portal::ensure_host_app_registered().await?;
-    let portal = GlobalShortcuts::new()
-        .await
-        .context("the desktop does not provide the GlobalShortcuts portal")?;
-    #[allow(clippy::default_trait_access)]
-    let session = portal
-        .create_session(Default::default())
-        .await
-        .context("failed to create a global shortcut session")?;
-    let trigger = preference.launcher.portal_trigger();
-    let clipboard = preference.clipboard.portal_trigger();
-    let shortcuts = [
-        NewShortcut::new(LAUNCHER, native_text(NativeText::ShowOksyd))
-            .preferred_trigger(Some(trigger.as_str())),
-        NewShortcut::new(CLIPBOARD, native_text(NativeText::OpenClipboard))
-            .preferred_trigger(Some(clipboard.as_str())),
-    ];
-    let request = portal
-        .bind_shortcuts(&session, &shortcuts, None, BindShortcutsOptions::default())
-        .await
-        .context("failed to request global shortcuts")?;
-    let response = request
-        .response()
-        .context("the user or system rejected the shortcut binding")?;
-    // ashpd uses one bus connection for all of our sessions. During a
-    // rebind both the old and new listeners may receive the same signal.
-    // Session's public serialization is the portal object path.
-    let handle = serde_json::to_value(&session)?;
-    let handle = handle
-        .as_str()
-        .context("invalid global shortcut session handle")?;
-    let bindings = PortalBindings::read(response.shortcuts());
-    let [require_launcher, require_clipboard] = mode.required();
-    if (require_launcher && bindings.launcher.is_none())
-        || (require_clipboard && bindings.clipboard.is_empty())
-    {
-        session.close().await?;
-        anyhow::bail!("the portal did not bind the requested global shortcuts");
-    }
-
-    let activations = portal
-        .receive_activated()
-        .await
-        .context("failed to listen for global shortcut events")?
-        .map(PortalEvent::Activated);
-    let changes = portal
-        .receive_shortcuts_changed()
-        .await
-        .context("failed to listen for global shortcut changes")?
-        .map(PortalEvent::ShortcutsChanged);
-    let mut events = futures_util::stream::select(activations, changes);
-    if let Some(ready) = ready {
-        ready
-            .send(Ok(()))
-            .context("the shortcut registration owner stopped waiting")?;
-    }
-    bindings.publish(&main, &launcher, &stop);
-    loop {
-        if stop.load(Ordering::Acquire) {
-            session
-                .close()
-                .await
-                .context("failed to close the replaced global shortcut session")?;
-            return Ok(());
-        }
-        let event = Box::pin(events.next());
-        let timer = Box::pin(async_io::Timer::after(Duration::from_millis(100)));
-        if let futures_util::future::Either::Left((event, _)) =
-            futures_util::future::select(event, timer).await
-        {
-            let Some(event) = event else {
-                anyhow::bail!("the global shortcut portal session ended");
-            };
-            if event.belongs_to(handle) && !stop.load(Ordering::Acquire) {
-                handle_portal_event(event, &main, &launcher, &stop);
-            }
-        }
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-fn handle_portal_event(
-    event: PortalEvent,
-    main: &slint::Weak<MainWindow>,
-    launcher: &slint::Weak<LauncherWindow>,
-    stop: &Arc<AtomicBool>,
-) {
-    match event {
-        PortalEvent::Activated(activation) if activation.shortcut_id() == CLIPBOARD => {
-            let stop = Arc::clone(stop);
-            let _ = main.upgrade_in_event_loop(move |ui| {
-                if !stop.load(Ordering::Acquire) {
-                    ui.invoke_open_clipboard(true);
-                }
-            });
-        }
-        PortalEvent::Activated(activation) if activation.shortcut_id() == LAUNCHER => {
-            let stop = Arc::clone(stop);
-            let _ = launcher.upgrade_in_event_loop(move |ui| {
-                if !stop.load(Ordering::Acquire) {
-                    runtime::toggle_launcher(&ui);
-                }
-            });
-        }
-        PortalEvent::ShortcutsChanged(changes) => {
-            PortalBindings::read(changes.shortcuts()).publish(main, launcher, stop);
-        }
-        PortalEvent::Activated(_) => {}
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-impl PortalEvent {
-    fn belongs_to(&self, handle: &str) -> bool {
-        match self {
-            Self::Activated(event) => event.session_handle().as_str() == handle,
-            Self::ShortcutsChanged(event) => event.session_handle().as_str() == handle,
-        }
-    }
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-#[derive(Default)]
-struct PortalBindings {
-    launcher: Option<String>,
-    clipboard: String,
-}
-
-#[cfg(all(unix, not(target_os = "macos")))]
-impl PortalBindings {
-    fn read(shortcuts: &[ashpd::desktop::global_shortcuts::Shortcut]) -> Self {
-        Self::from_descriptions(
-            shortcuts
-                .iter()
-                .map(|item| (item.id(), item.trigger_description())),
-        )
-    }
-
-    fn from_descriptions<'a>(items: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
-        let mut bindings = Self::default();
-        for (id, description) in items {
-            let label = description.trim();
-            match id {
-                LAUNCHER if !label.is_empty() => bindings.launcher = Some(label.to_owned()),
-                CLIPBOARD => label.clone_into(&mut bindings.clipboard),
-                _ => {}
-            }
-        }
-        bindings
-    }
-
-    fn publish(
-        self,
-        main: &slint::Weak<MainWindow>,
-        launcher: &slint::Weak<LauncherWindow>,
-        stop: &Arc<AtomicBool>,
-    ) {
-        let main = main.clone();
-        let launcher = launcher.clone();
-        let stop = Arc::clone(stop);
-        let _ = slint::invoke_from_event_loop(move || {
-            if stop.load(Ordering::Acquire) {
-                return;
-            }
-            if let Some(main) = main.upgrade() {
-                main.set_clipboard_shortcut_error(self.clipboard.is_empty());
-                if !self.clipboard.is_empty() {
-                    main.set_clipboard_shortcut(self.clipboard.into());
-                }
-                main.set_hotkey_error(self.launcher.is_none());
-                let messages = main.global::<I18n>();
-                if let Some(description) = &self.launcher {
-                    main.set_hotkey_display(description.as_str().into());
-                    main.set_hotkey_status(messages.invoke_hotkey_ready());
-                } else {
-                    main.set_hotkey_status(messages.invoke_hotkey_unavailable());
-                }
-            }
-            if let Some(launcher) = launcher.upgrade() {
-                let messages = launcher.global::<I18n>();
-                if let Some(description) = self.launcher {
-                    launcher.invoke_present_status(
-                        messages.invoke_hotkey_ready_launcher(description.into()),
-                        false,
-                    );
-                } else {
-                    launcher.invoke_present_status(messages.invoke_hotkey_portal_status(), true);
-                }
-            }
-        });
-    }
-}
-
 #[cfg(all(test, unix, not(target_os = "macos")))]
 mod tests {
-    use super::{CLIPBOARD, HotKey, LAUNCHER, PortalBindings, Registration, change_bindings};
+    use super::{HotKey, Registration, change_bindings};
     use crate::i18n::{HotkeyPreference, ShortcutPreferences};
 
     #[test]
@@ -634,23 +351,5 @@ mod tests {
         );
         assert!(result.is_err());
         assert_eq!(released, [next]);
-    }
-
-    #[test]
-    fn portal_reports_only_assigned_keys_by_id() {
-        let bindings = PortalBindings::from_descriptions([
-            (CLIPBOARD, " Super+Shift+V "),
-            ("ignored", "Alt+I"),
-            (LAUNCHER, "Alt+Space"),
-        ]);
-        assert_eq!(bindings.launcher.as_deref(), Some("Alt+Space"));
-        assert_eq!(bindings.clipboard, "Super+Shift+V");
-
-        let partial = PortalBindings::from_descriptions([(LAUNCHER, " "), (CLIPBOARD, "Alt+C")]);
-        assert!(partial.launcher.is_none());
-        assert_eq!(partial.clipboard, "Alt+C");
-
-        let legacy = PortalBindings::from_descriptions([(LAUNCHER, "Alt+Space")]);
-        assert_eq!(legacy.clipboard, "");
     }
 }

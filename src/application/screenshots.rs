@@ -23,6 +23,7 @@ use crate::{
         AnnotationDraftPreview, AnnotationSelection, I18n, OksydTheme, ScreenshotEditorWindow,
         runtime,
     },
+    worker::{self, RecoverLock},
 };
 
 use super::{UiHandles, set_launcher_status, set_main_status};
@@ -276,6 +277,19 @@ impl<Document> SessionState<Document> {
         Some(commit_ticket)
     }
 
+    // A worker may fail either before or during the clipboard write. Check
+    // both phases, without ever releasing a different operation or session.
+    fn finish_analysis(&mut self, ticket: OperationTicket) -> bool {
+        if !matches!(ticket.kind, OperationKind::Ocr | OperationKind::Qr) {
+            return false;
+        }
+        self.finish_operation(ticket)
+            || self.finish_operation(OperationTicket {
+                kind: OperationKind::AnalysisCommit,
+                ..ticket
+            })
+    }
+
     fn commit_operation(&mut self, ticket: OperationTicket, document: Document) -> bool {
         let Some(active) = self.active.as_mut() else {
             return false;
@@ -387,17 +401,11 @@ impl Default for Session {
 
 impl Session {
     fn register_ocr(&self, ticket: OperationTicket, cancellation: OcrCancellationToken) {
-        *self
-            .ocr_cancellation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((ticket, cancellation));
+        *self.ocr_cancellation.lock_recover() = Some((ticket, cancellation));
     }
 
     fn finish_ocr(&self, ticket: OperationTicket) {
-        let mut active = self
-            .ocr_cancellation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut active = self.ocr_cancellation.lock_recover();
         if active
             .as_ref()
             .is_some_and(|(active_ticket, _)| *active_ticket == ticket)
@@ -407,10 +415,7 @@ impl Session {
     }
 
     fn cancel_ocr(&self, ticket: OperationTicket) {
-        let active = self
-            .ocr_cancellation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let active = self.ocr_cancellation.lock_recover();
         if let Some((active_ticket, cancellation)) = active.as_ref()
             && *active_ticket == ticket
         {
@@ -419,22 +424,14 @@ impl Session {
     }
 
     fn cancel_any_ocr(&self) {
-        let cancellation = self
-            .ocr_cancellation
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let cancellation = self.ocr_cancellation.lock_recover().take();
         if let Some((_, cancellation)) = cancellation {
             cancellation.cancel();
         }
     }
 
     fn cancel_busy_operation(&self) -> bool {
-        let ticket = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .cancel_busy_operation();
+        let ticket = self.state.lock_recover().cancel_busy_operation();
         let Some(ticket) = ticket else {
             return false;
         };
@@ -445,10 +442,7 @@ impl Session {
     }
 
     fn begin_analysis_commit(&self, ticket: OperationTicket) -> Option<OperationTicket> {
-        self.state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .begin_analysis_commit(ticket)
+        self.state.lock_recover().begin_analysis_commit(ticket)
     }
 }
 
@@ -497,12 +491,7 @@ fn wire_cancel(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &A
     let close_windows = windows.clone();
     let close_session = Arc::clone(session);
     editor.window().on_close_requested(move || {
-        if close_session
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .editor_close_is_blocked()
-        {
+        if close_session.state.lock_recover().editor_close_is_blocked() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
         if let Some(editor) = close_editor.upgrade() {
@@ -522,8 +511,7 @@ fn wire_copy(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc
         };
         let operation = session
             .state
-            .lock()
-            .expect("screenshot session lock")
+            .lock_recover()
             .begin_operation(OperationKind::Copy);
         let Some((ticket, document)) = operation else {
             return;
@@ -549,32 +537,44 @@ fn wire_copy(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc
         let weak = weak.clone();
         let windows = windows.clone();
         let completion_session = Arc::clone(&session);
-        thread::spawn(move || {
-            if !operation_is_current(&completion_session, ticket) {
-                return;
-            }
-            let result = document.copy(selection);
-            let _ = weak.upgrade_in_event_loop(move |editor| match result {
-                Ok(()) => {
-                    let Some(finished) = finish_operation_and_session(&completion_session, ticket)
-                    else {
-                        return;
-                    };
-                    finish_editor_ui(&editor, true);
-                    finished.restore_with_status(&windows, |i18n| i18n.invoke_screenshot_copied());
+        let active = Arc::clone(&session);
+        worker::run(
+            "oksyd-screenshot-copy",
+            move || {
+                if operation_is_current(&active, ticket) {
+                    document.copy(selection)?;
                 }
-                Err(error) => {
-                    if !finish_operation(&completion_session, ticket) {
-                        return;
+                Ok(())
+            },
+            move |result| {
+                let Some(editor) = weak.upgrade() else { return };
+                match result {
+                    Ok(()) => {
+                        let Some(finished) =
+                            finish_operation_and_session(&completion_session, ticket)
+                        else {
+                            return;
+                        };
+                        finish_editor_ui(&editor, true);
+                        finished
+                            .restore_with_status(&windows, |i18n| i18n.invoke_screenshot_copied());
                     }
-                    editor.set_busy(false);
-                    editor.set_busy_cancelable(false);
-                    crate::diagnostics::error("screenshot clipboard export", &format!("{error:#}"));
-                    let message = editor.global::<I18n>().invoke_screenshot_copy_failed();
-                    present_editor_status(&editor, message, true);
+                    Err(error) => {
+                        if !finish_operation(&completion_session, ticket) {
+                            return;
+                        }
+                        editor.set_busy(false);
+                        editor.set_busy_cancelable(false);
+                        crate::diagnostics::error(
+                            "screenshot clipboard export",
+                            &format!("{error:#}"),
+                        );
+                        let message = editor.global::<I18n>().invoke_screenshot_copy_failed();
+                        present_editor_status(&editor, message, true);
+                    }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -588,8 +588,7 @@ fn wire_save(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc
         };
         let operation = session
             .state
-            .lock()
-            .expect("screenshot session lock")
+            .lock_recover()
             .begin_operation(OperationKind::Save);
         let Some((ticket, document)) = operation else {
             return;
@@ -629,57 +628,58 @@ fn start_save_task(
     ticket: OperationTicket,
 ) {
     let weak = weak.clone();
-    thread::spawn(move || {
-        let destination = pollster::block_on(crate::screenshots::choose_save_path(&labels));
-        if !operation_is_current(&session, ticket) {
-            return;
-        }
-        let result = destination.and_then(|destination| {
-            destination
-                .map(|path| {
-                    if !operation_is_current(&session, ticket) {
-                        return Ok(path);
+    let active = Arc::clone(&session);
+    worker::run(
+        "oksyd-screenshot-save",
+        move || {
+            let Some(path) = pollster::block_on(crate::screenshots::choose_save_path(&labels))?
+            else {
+                return Ok(None);
+            };
+            if !operation_is_current(&active, ticket) {
+                return Ok(None);
+            }
+            document.save_png(selection, &path)?;
+            Ok(Some(path))
+        },
+        move |result| {
+            let Some(editor) = weak.upgrade() else { return };
+            match result {
+                Ok(Some(path)) => {
+                    let Some(finished) = finish_operation_and_session(&session, ticket) else {
+                        return;
+                    };
+                    finish_editor_ui(&editor, true);
+                    let name = path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("PNG");
+                    finished.restore_with_status(&windows, |i18n| {
+                        i18n.invoke_screenshot_saved(SharedString::from(name))
+                    });
+                }
+                Ok(None) => {
+                    if !finish_operation(&session, ticket) {
+                        return;
                     }
-                    document.save_png(selection, &path)?;
-                    Ok(path)
-                })
-                .transpose()
-        });
-        let _ = weak.upgrade_in_event_loop(move |editor| match result {
-            Ok(Some(path)) => {
-                let Some(finished) = finish_operation_and_session(&session, ticket) else {
-                    return;
-                };
-                finish_editor_ui(&editor, true);
-                let name = path
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("PNG");
-                finished.restore_with_status(&windows, |i18n| {
-                    i18n.invoke_screenshot_saved(SharedString::from(name))
-                });
-            }
-            Ok(None) => {
-                if !finish_operation(&session, ticket) {
-                    return;
+                    editor.set_busy(false);
+                    editor.set_busy_cancelable(false);
+                    editor.set_status_error(false);
+                    editor.set_status_visible(false);
                 }
-                editor.set_busy(false);
-                editor.set_busy_cancelable(false);
-                editor.set_status_error(false);
-                editor.set_status_visible(false);
-            }
-            Err(error) => {
-                if !finish_operation(&session, ticket) {
-                    return;
+                Err(error) => {
+                    if !finish_operation(&session, ticket) {
+                        return;
+                    }
+                    editor.set_busy(false);
+                    editor.set_busy_cancelable(false);
+                    crate::diagnostics::error("screenshot file export", &format!("{error:#}"));
+                    let message = editor.global::<I18n>().invoke_screenshot_save_failed();
+                    present_editor_status(&editor, message, true);
                 }
-                editor.set_busy(false);
-                editor.set_busy_cancelable(false);
-                crate::diagnostics::error("screenshot file export", &format!("{error:#}"));
-                let message = editor.global::<I18n>().invoke_screenshot_save_failed();
-                present_editor_status(&editor, message, true);
             }
-        });
-    });
+        },
+    );
 }
 
 #[derive(Clone)]
@@ -727,8 +727,7 @@ fn wire_edits(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
         };
         let tile = loupe
             .state
-            .lock()
-            .expect("screenshot session lock")
+            .lock_recover()
             .editing_document()
             .and_then(|document| document.loupe_tile(x, y));
         tile.as_ref()
@@ -741,6 +740,10 @@ fn wire_edits(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
     wire_annotation_selection(editor, session);
     wire_annotation_mutations(editor, session);
     wire_edit_history(editor, session);
+}
+
+fn next_preview_id(sequence: &AtomicU64) -> u64 {
+    sequence.fetch_add(1, Ordering::AcqRel).wrapping_add(1)
 }
 
 fn wire_effect_preview(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
@@ -764,15 +767,11 @@ fn wire_effect_preview(editor: &ScreenshotEditorWindow, session: &Arc<Session>) 
         let Some(tool) = AnnotationTool::from_ui_index(tool) else {
             return;
         };
-        let context = preview_session
-            .state
-            .lock()
-            .expect("screenshot session lock")
-            .preview_context();
+        let context = preview_session.state.lock_recover().preview_context();
         let Some((session_id, view_epoch, document)) = context else {
             return;
         };
-        let request_id = next_request.fetch_add(1, Ordering::AcqRel) + 1;
+        let request_id = next_preview_id(&next_request);
         let _ = requests.send(EffectPreviewRequest {
             request_id,
             session_id,
@@ -820,13 +819,15 @@ fn run_effect_preview_worker(
         {
             continue;
         }
-        let Some(preview) = request.document.annotation_effect_preview(
-            request.tool,
-            request.start_x,
-            request.start_y,
-            request.end_x,
-            request.end_y,
-        ) else {
+        let Ok(Some(preview)) = worker::attempt("screenshot effect preview", || {
+            request.document.annotation_effect_preview(
+                request.tool,
+                request.start_x,
+                request.start_y,
+                request.end_x,
+                request.end_y,
+            )
+        }) else {
             continue;
         };
         if request.request_id != current_request.load(Ordering::Acquire)
@@ -942,17 +943,11 @@ fn wire_brush(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
     let begin_generation = Arc::clone(&gesture_generation);
     let begin_session = Arc::clone(session);
     editor.on_begin_brush(move |color, weight, x, y, display_width, display_height| {
-        let context = begin_session
-            .state
-            .lock()
-            .expect("screenshot session lock")
-            .preview_context();
+        let context = begin_session.state.lock_recover().preview_context();
         let Some((session_id, view_epoch, document)) = context else {
             return false;
         };
-        let gesture_generation = begin_generation
-            .fetch_add(1, Ordering::AcqRel)
-            .wrapping_add(1);
+        let gesture_generation = next_preview_id(&begin_generation);
         let mut next = BrushDraft::new(
             session_id,
             view_epoch,
@@ -961,17 +956,13 @@ fn wire_brush(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
             AnnotationStyle::from_ui(color, weight),
         );
         next.push(x, y, display_width, display_height);
-        *begin_draft.lock().expect("screenshot brush draft lock") = Some(next);
+        *begin_draft.lock_recover() = Some(next);
         true
     });
 
     let extend_draft = Arc::clone(&draft);
     editor.on_extend_brush(move |x, y, display_width, display_height| {
-        if let Some(draft) = extend_draft
-            .lock()
-            .expect("screenshot brush draft lock")
-            .as_mut()
-        {
+        if let Some(draft) = extend_draft.lock_recover().as_mut() {
             draft.push(x, y, display_width, display_height);
         }
     });
@@ -979,11 +970,7 @@ fn wire_brush(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
     let preview_draft = Arc::clone(&draft);
     let preview_requests = requests.clone();
     editor.on_request_brush_preview(move || {
-        let Some(draft) = preview_draft
-            .lock()
-            .expect("screenshot brush draft lock")
-            .clone()
-        else {
+        let Some(draft) = preview_draft.lock_recover().clone() else {
             return;
         };
         let _ = preview_requests.send(BrushRenderRequest {
@@ -996,21 +983,14 @@ fn wire_brush(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
     let cancel_generation = Arc::clone(&gesture_generation);
     editor.on_cancel_brush(move || {
         cancel_generation.fetch_add(1, Ordering::AcqRel);
-        cancel_draft
-            .lock()
-            .expect("screenshot brush draft lock")
-            .take();
+        cancel_draft.lock_recover().take();
     });
 
     let commit_draft = Arc::clone(&draft);
     let commit_session = Arc::clone(session);
     let commit_editor = editor.as_weak();
     editor.on_commit_brush(move || {
-        let Some(draft) = commit_draft
-            .lock()
-            .expect("screenshot brush draft lock")
-            .take()
-        else {
+        let Some(draft) = commit_draft.lock_recover().take() else {
             return;
         };
         if !preview_is_current(&commit_session, draft.session_id, draft.view_epoch) {
@@ -1067,9 +1047,13 @@ fn run_brush_render_worker(
         {
             continue;
         }
-        let preview = draft
-            .document
-            .annotation_brush_preview(draft.style, &draft.points);
+        // A missing preview must not consume the user's final brush commit.
+        let preview = worker::attempt("screenshot brush preview", || {
+            draft
+                .document
+                .annotation_brush_preview(draft.style, &draft.points)
+        })
+        .unwrap_or_default();
         if draft.gesture_generation != current_generation.load(Ordering::Acquire)
             || !preview_is_current(session, draft.session_id, draft.view_epoch)
         {
@@ -1123,10 +1107,7 @@ fn wire_crop_selection(editor: &ScreenshotEditorWindow, session: &Arc<Session>) 
     let selection_editor = editor.as_weak();
     editor.on_commit_selection(move |x, y, width, height| {
         let history = {
-            let mut state = selection_session
-                .state
-                .lock()
-                .expect("screenshot session lock");
+            let mut state = selection_session.state.lock_recover();
             let Some(document) = state.editing_document_mut() else {
                 return;
             };
@@ -1177,8 +1158,7 @@ fn wire_annotation_selection(editor: &ScreenshotEditorWindow, session: &Arc<Sess
     editor.on_select_annotation(move |x, y, display_width, display_height| {
         let document = selection_session
             .state
-            .lock()
-            .expect("screenshot session lock")
+            .lock_recover()
             .editing_document()
             .cloned();
         document
@@ -1209,15 +1189,11 @@ fn wire_annotation_selection(editor: &ScreenshotEditorWindow, session: &Arc<Sess
         let Ok(index) = usize::try_from(index) else {
             return;
         };
-        let context = selection_session
-            .state
-            .lock()
-            .expect("screenshot session lock")
-            .preview_context();
+        let context = selection_session.state.lock_recover().preview_context();
         let Some((session_id, view_epoch, document)) = context else {
             return;
         };
-        let request_id = next_request.fetch_add(1, Ordering::AcqRel) + 1;
+        let request_id = next_preview_id(&next_request);
         let _ = requests.send(AnnotationPreviewRequest {
             request_id,
             session_id,
@@ -1251,11 +1227,12 @@ fn run_annotation_preview_worker(
         {
             continue;
         }
-        let selection = request
-            .document
-            .annotation(request.index)
-            .and_then(|object| prepare_annotation_selection(&request.document, object));
-        let Some(selection) = selection else {
+        let Ok(Some(selection)) = worker::attempt("screenshot annotation preview", || {
+            request
+                .document
+                .annotation(request.index)
+                .and_then(|object| prepare_annotation_selection(&request.document, object))
+        }) else {
             continue;
         };
         if request.request_id != current_request.load(Ordering::Acquire)
@@ -1366,7 +1343,7 @@ fn apply_crop_history(
     undo: bool,
 ) -> bool {
     let update = {
-        let mut state = session.state.lock().expect("screenshot session lock");
+        let mut state = session.state.lock_recover();
         let Some(document) = state.editing_document_mut() else {
             return true;
         };
@@ -1412,8 +1389,7 @@ fn start_edit(
 ) {
     let operation = session
         .state
-        .lock()
-        .expect("screenshot session lock")
+        .lock_recover()
         .begin_operation(OperationKind::Edit);
     let Some((ticket, document)) = operation else {
         if let Some(editor) = weak.upgrade() {
@@ -1438,15 +1414,37 @@ fn start_edit(
 
     let weak = weak.clone();
     let session = Arc::clone(session);
-    thread::spawn(move || {
-        if !operation_is_current(&session, ticket) {
-            return;
-        }
-        let completed = complete_edit(document, request, capture_mode);
-        let _ = weak.upgrade_in_event_loop(move |editor| {
+    let checkpoint = document.edit_checkpoint();
+    let rejection = edit_rejection(&request);
+    let active = Arc::clone(&session);
+    worker::run(
+        "oksyd-screenshot-edit",
+        move || {
+            Ok(operation_is_current(&active, ticket)
+                .then(|| complete_edit(document, request, capture_mode)))
+        },
+        move |result| {
+            let Some(editor) = weak.upgrade() else { return };
+            let completed = match result {
+                Ok(Some(completed)) => completed,
+                Ok(None) => return,
+                Err(_) => CompletedEdit {
+                    selection: checkpoint.selection(),
+                    can_undo: checkpoint.can_undo(),
+                    can_redo: checkpoint.can_redo(),
+                    document: checkpoint,
+                    pixels: None,
+                    followup: SelectionFollowup::Clear,
+                    prepared_selection: None,
+                    rejection: Some(rejection.unwrap_or(EditRejection {
+                        reason: EditRejectionReason::Rejected,
+                        placement: None,
+                    })),
+                },
+            };
             present_completed_edit(&editor, &session, ticket, completed);
-        });
-    });
+        },
+    );
 }
 
 #[derive(Clone, Copy)]
@@ -1801,8 +1799,7 @@ fn wire_ocr(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
         };
         let operation = analysis_session
             .state
-            .lock()
-            .expect("screenshot session lock")
+            .lock_recover()
             .begin_operation(OperationKind::Ocr);
         let Some((ticket, document)) = operation else {
             return;
@@ -1817,57 +1814,59 @@ fn wire_ocr(editor: &ScreenshotEditorWindow, session: &Arc<Session>) {
             present_editor_status(&editor, message, false);
         }
         let weak = weak.clone();
-        let completion_session = Arc::clone(&analysis_session);
-        thread::spawn(move || {
-            if !operation_is_current(&completion_session, ticket) {
-                completion_session.finish_ocr(ticket);
-                return;
-            }
-            let (completion_ticket, result) =
-                match document.recognize_text_cancellable(selection, &cancellation) {
-                    Ok(text) => {
-                        let Some(commit_ticket) = completion_session.begin_analysis_commit(ticket)
-                        else {
-                            completion_session.finish_ocr(ticket);
-                            return;
-                        };
-                        let result = arboard::Clipboard::new()
-                            .context("failed to access the system clipboard")
-                            .and_then(|mut clipboard| {
-                                clipboard
-                                    .set_text(text)
-                                    .context("failed to copy recognized text")
-                            });
-                        (commit_ticket, result)
-                    }
-                    Err(error) => (ticket, Err(error)),
-                };
-            completion_session.finish_ocr(ticket);
-            let _ = weak.upgrade_in_event_loop(move |editor| {
-                if !finish_operation(&completion_session, completion_ticket) {
+        let active = Arc::clone(&analysis_session);
+        let session = Arc::clone(&analysis_session);
+        worker::run(
+            "oksyd-screenshot-ocr",
+            move || {
+                if !operation_is_current(&active, ticket) {
+                    return Ok(());
+                }
+                let text = document.recognize_text_cancellable(selection, &cancellation)?;
+                if active.begin_analysis_commit(ticket).is_none() {
+                    return Ok(());
+                }
+                arboard::Clipboard::new()
+                    .context("failed to access the system clipboard")?
+                    .set_text(text)
+                    .context("failed to copy recognized text")
+            },
+            move |result| {
+                session.finish_ocr(ticket);
+                if !session.state.lock_recover().finish_analysis(ticket) {
                     return;
                 }
+                let Some(editor) = weak.upgrade() else { return };
                 editor.set_busy(false);
                 editor.set_busy_cancelable(false);
+                let messages = editor.global::<I18n>();
                 match result {
-                    Ok(()) => {
-                        let message = editor.global::<I18n>().invoke_screenshot_text_copied();
-                        present_editor_status(&editor, message, false);
-                    }
+                    Ok(()) => present_editor_status(
+                        &editor,
+                        messages.invoke_screenshot_text_copied(),
+                        false,
+                    ),
                     Err(error) => {
                         crate::diagnostics::error(
                             "screenshot local text recognition",
                             &format!("{error:#}"),
                         );
-                        let message = editor
-                            .global::<I18n>()
-                            .invoke_screenshot_text_recognition_failed();
-                        present_editor_status(&editor, message, true);
+                        present_editor_status(
+                            &editor,
+                            messages.invoke_screenshot_text_recognition_failed(),
+                            true,
+                        );
                     }
                 }
-            });
-        });
+            },
+        );
     });
+}
+
+enum QrOutcome {
+    Missing,
+    Copied,
+    Totp(OperationTicket, String),
 }
 
 fn wire_qr(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc<Session>) {
@@ -1880,8 +1879,7 @@ fn wire_qr(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc<S
         };
         let operation = analysis_session
             .state
-            .lock()
-            .expect("screenshot session lock")
+            .lock_recover()
             .begin_operation(OperationKind::Qr);
         let Some((ticket, document)) = operation else {
             return;
@@ -1895,75 +1893,59 @@ fn wire_qr(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc<S
         }
         let weak = weak.clone();
         let windows = windows.clone();
-        let analysis_session = Arc::clone(&analysis_session);
-        thread::spawn(move || {
-            if !operation_is_current(&analysis_session, ticket) {
-                return;
-            }
-            let payload = document.scan_qr(selection).into_iter().next();
-            let is_totp = payload
-                .as_deref()
-                .is_some_and(|payload| payload.starts_with("otpauth://totp/"));
-            let completion_ticket = if payload.is_some() {
-                let Some(commit_ticket) = analysis_session.begin_analysis_commit(ticket) else {
-                    return;
-                };
-                commit_ticket
-            } else {
-                ticket
-            };
-            let copy_result = if is_totp || payload.is_none() {
-                Ok(())
-            } else {
-                copy_qr_payload(payload.as_deref().unwrap_or_default())
-            };
-            let _ = weak.upgrade_in_event_loop(move |editor| {
-                let messages = editor.global::<I18n>();
-                let Some(payload) = payload else {
-                    if !finish_operation(&analysis_session, completion_ticket) {
-                        return;
-                    }
-                    editor.set_busy(false);
-                    editor.set_busy_cancelable(false);
-                    present_editor_status(&editor, messages.invoke_screenshot_qr_not_found(), true);
-                    return;
-                };
-                if is_totp {
-                    if finish_operation_and_session(&analysis_session, completion_ticket).is_none()
-                    {
-                        return;
-                    }
-                    finish_editor_ui(&editor, true);
-                    if let Some(launcher) = windows.launcher.upgrade() {
-                        launcher.invoke_reset_for_show();
-                        launcher.invoke_open_totp_form(payload.into());
-                        runtime::show_prepared_launcher(&launcher);
-                    }
-                } else if let Err(error) = copy_result {
-                    if !finish_operation(&analysis_session, completion_ticket) {
-                        return;
-                    }
-                    editor.set_busy(false);
-                    editor.set_busy_cancelable(false);
-                    crate::diagnostics::error(
-                        "screenshot QR clipboard export",
-                        &format!("{error:#}"),
-                    );
-                    present_editor_status(
-                        &editor,
-                        messages.invoke_screenshot_qr_copy_failed(),
-                        true,
-                    );
-                } else {
-                    if !finish_operation(&analysis_session, completion_ticket) {
-                        return;
-                    }
-                    editor.set_busy(false);
-                    editor.set_busy_cancelable(false);
-                    present_editor_status(&editor, messages.invoke_screenshot_qr_copied(), false);
+        let active = Arc::clone(&analysis_session);
+        let session = Arc::clone(&analysis_session);
+        worker::run(
+            "oksyd-screenshot-qr",
+            move || {
+                if !operation_is_current(&active, ticket) {
+                    return Ok(QrOutcome::Missing);
                 }
-            });
-        });
+                let Some(payload) = document.scan_qr(selection).into_iter().next() else {
+                    return Ok(QrOutcome::Missing);
+                };
+                let Some(commit) = active.begin_analysis_commit(ticket) else {
+                    return Ok(QrOutcome::Missing);
+                };
+                if payload.starts_with("otpauth://totp/") {
+                    return Ok(QrOutcome::Totp(commit, payload));
+                }
+                copy_qr_payload(&payload)?;
+                Ok(QrOutcome::Copied)
+            },
+            move |result| {
+                let Some(editor) = weak.upgrade() else { return };
+                let messages = editor.global::<I18n>();
+                let (message, error) = match result {
+                    Ok(QrOutcome::Totp(commit, payload)) => {
+                        if finish_operation_and_session(&session, commit).is_none() {
+                            return;
+                        }
+                        finish_editor_ui(&editor, true);
+                        if let Some(launcher) = windows.launcher.upgrade() {
+                            launcher.invoke_reset_for_show();
+                            launcher.invoke_open_totp_form(payload.into());
+                            runtime::show_prepared_launcher(&launcher);
+                        }
+                        return;
+                    }
+                    Ok(QrOutcome::Missing) => (messages.invoke_screenshot_qr_not_found(), true),
+                    Ok(QrOutcome::Copied) => (messages.invoke_screenshot_qr_copied(), false),
+                    Err(error) => {
+                        crate::diagnostics::error(
+                            "screenshot QR clipboard export",
+                            &format!("{error:#}"),
+                        );
+                        (messages.invoke_screenshot_qr_copy_failed(), true)
+                    }
+                };
+                if session.state.lock_recover().finish_analysis(ticket) {
+                    editor.set_busy(false);
+                    editor.set_busy_cancelable(false);
+                    present_editor_status(&editor, message, error);
+                }
+            },
+        );
     });
 }
 
@@ -2075,8 +2057,7 @@ fn begin_capture_session(
     let restore_main = CaptureOrigin::Main.is_visible(windows);
     let id = session
         .state
-        .lock()
-        .expect("screenshot session lock")
+        .lock_recover()
         .begin_capture(restore_main, LifecyclePhase::Authorizing)?;
 
     // Reserve every entry point before authorization or a capture delay so
@@ -2164,15 +2145,18 @@ fn start_external_image(
 
     let windows = windows.clone();
     let session = Arc::clone(session);
-    thread::spawn(move || {
-        let result = load().map(|document| {
-            document.map(|document| {
-                let document = ScreenshotEditorDocument::new(document);
-                let pixels = document.slint_pixel_buffer();
-                (document, pixels)
+    worker::run(
+        "oksyd-image-import",
+        move || {
+            load().map(|document| {
+                document.map(|document| {
+                    let document = ScreenshotEditorDocument::new(document);
+                    let pixels = document.slint_pixel_buffer();
+                    (document, pixels)
+                })
             })
-        });
-        let _ = slint::invoke_from_event_loop(move || {
+        },
+        move |result| {
             if !is_in_phase(&session, session_id, LifecyclePhase::Authorizing) {
                 return;
             }
@@ -2196,8 +2180,8 @@ fn start_external_image(
                     origin.status(&windows, true, |i18n| i18n.invoke_image_open_failed());
                 }
             }
-        });
-    });
+        },
+    );
 }
 
 fn prepare_and_capture(
@@ -2290,7 +2274,7 @@ fn hide_for_capture(
         return false;
     }
     {
-        let mut state = session.state.lock().expect("screenshot session lock");
+        let mut state = session.state.lock_recover();
         if !state.mark_capture_pending(session_id) || !state.mark_origin_hidden(session_id) {
             return false;
         }
@@ -2326,19 +2310,21 @@ fn schedule_capture(
         if !is_in_phase(&session, session_id, LifecyclePhase::CapturePending) {
             return;
         }
-        thread::spawn(move || {
-            if !is_in_phase(&session, session_id, LifecyclePhase::CapturePending) {
-                return;
-            }
-            let result =
-                pollster::block_on(crate::screenshots::capture(prepared, target)).map(|document| {
-                    document.map(|document| {
-                        let document = ScreenshotEditorDocument::for_capture(document, target);
-                        let pixels = document.slint_pixel_buffer();
-                        (document, pixels)
-                    })
-                });
-            let _ = slint::invoke_from_event_loop(move || {
+        let active = Arc::clone(&session);
+        worker::run(
+            "oksyd-screenshot-capture",
+            move || {
+                if !is_in_phase(&active, session_id, LifecyclePhase::CapturePending) {
+                    return Ok(None);
+                }
+                let document = pollster::block_on(crate::screenshots::capture(prepared, target))?;
+                Ok(document.map(|document| {
+                    let document = ScreenshotEditorDocument::for_capture(document, target);
+                    let pixels = document.slint_pixel_buffer();
+                    (document, pixels)
+                }))
+            },
+            move |result| {
                 if !is_in_phase(&session, session_id, LifecyclePhase::CapturePending) {
                     return;
                 }
@@ -2365,12 +2351,18 @@ fn schedule_capture(
                         crate::diagnostics::error("screenshot capture", &format!("{error:#}"));
                         if let Some(finished) = finish_capture_session(&session, session_id) {
                             restore_after_capture(&windows, origin, finished);
-                            show_capture_error(&windows, origin, &error);
+                            if let Some(cause) = error.downcast_ref::<CaptureFailure>() {
+                                show_capture_error(&windows, origin, cause);
+                            } else {
+                                origin.status(&windows, true, |i18n| {
+                                    i18n.invoke_screenshot_capture_failed()
+                                });
+                            }
                         }
                     }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -2434,8 +2426,7 @@ fn show_editor(
     let height = i32::try_from(document.height()).unwrap_or(i32::MAX);
     if !session
         .state
-        .lock()
-        .expect("screenshot session lock")
+        .lock_recover()
         .open_editor(session_id, document)
     {
         return;
@@ -2470,11 +2461,7 @@ fn show_editor(
         return;
     }
 
-    let finished = session
-        .state
-        .lock()
-        .expect("screenshot session lock")
-        .finish_editor(session_id);
+    let finished = session.state.lock_recover().finish_editor(session_id);
     if let Some(editor) = windows.screenshot_editor.upgrade() {
         finish_editor_ui(&editor, false);
     } else {
@@ -2494,11 +2481,7 @@ fn cancel_editor_session(
     editor: &ScreenshotEditorWindow,
     hide: bool,
 ) {
-    let finished = session
-        .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .cancel_editor();
+    let finished = session.state.lock_recover().cancel_editor();
     if finished.is_some() {
         session.cancel_any_ocr();
     }
@@ -2520,45 +2503,28 @@ fn finish_editor_ui(editor: &ScreenshotEditorWindow, hide: bool) {
 }
 
 fn finish_capture_session(session: &Session, session_id: SessionId) -> Option<FinishedSession> {
-    let finished = session
-        .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .finish_capture(session_id)?;
+    let finished = session.state.lock_recover().finish_capture(session_id)?;
     runtime::set_screenshot_editor_active(false);
     Some(finished)
 }
 
 fn is_in_phase(session: &Session, session_id: SessionId, phase: LifecyclePhase) -> bool {
-    session
-        .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .is_in_phase(session_id, phase)
+    session.state.lock_recover().is_in_phase(session_id, phase)
 }
 
 fn operation_is_current(session: &Session, ticket: OperationTicket) -> bool {
-    session
-        .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .operation_is_current(ticket)
+    session.state.lock_recover().operation_is_current(ticket)
 }
 
 fn preview_is_current(session: &Session, session_id: SessionId, view_epoch: u64) -> bool {
     session
         .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_recover()
         .preview_is_current(session_id, view_epoch)
 }
 
 fn finish_operation(session: &Session, ticket: OperationTicket) -> bool {
-    session
-        .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .finish_operation(ticket)
+    session.state.lock_recover().finish_operation(ticket)
 }
 
 fn commit_operation(
@@ -2568,8 +2534,7 @@ fn commit_operation(
 ) -> bool {
     session
         .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_recover()
         .commit_operation(ticket, document)
 }
 
@@ -2579,8 +2544,7 @@ fn finish_operation_and_session(
 ) -> Option<FinishedSession> {
     let finished = session
         .state
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_recover()
         .finish_operation_and_session(ticket)?;
     runtime::set_screenshot_editor_active(false);
     Some(finished)
@@ -2818,6 +2782,33 @@ mod tests {
     }
 
     #[test]
+    fn failed_edit_scheduling_restores_the_editor_and_its_undo_history() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let editor = ScreenshotEditorWindow::new().unwrap();
+        let source = ScreenshotDocument::from_pixels(image::RgbaImage::new(120, 90));
+        let mut document = ScreenshotEditorDocument::new(source);
+        assert!(document.apply(AnnotationTool::Arrow, 0.2, 0.2, 0.6, 0.6));
+        let first = document.crop(document.selection());
+        let (state, _) = editing_state(document, false);
+        let session = Arc::new(Session {
+            state: Mutex::new(state),
+            ..Session::default()
+        });
+        // The snapshot backend has no event loop proxy. Scheduling must fail
+        // after the worker has taken ownership, without losing the document.
+        start_edit(&editor.as_weak(), &session, EditRequest::Undo);
+        assert!(!editor.get_busy());
+        assert!(editor.get_can_undo());
+        assert!(editor.get_status_error());
+        let mut state = session.state.lock_recover();
+        let document = state.editing_document_mut().unwrap();
+        assert_eq!(document.crop(document.selection()), first);
+        assert!(document.undo());
+        assert!(document.redo());
+        assert_eq!(document.crop(document.selection()), first);
+    }
+
+    #[test]
     fn edit_worker_owns_the_document_until_it_returns_it() {
         let (mut state, _) = editing_state(Arc::new(42), false);
         let (ticket, mut document) = state.begin_operation(OperationKind::Edit).unwrap();
@@ -2899,6 +2890,23 @@ mod tests {
     }
 
     #[test]
+    fn analysis_failure_releases_only_the_current_operation_in_either_phase() {
+        let (mut state, _) = editing_state(5, false);
+        for kind in [OperationKind::Ocr, OperationKind::Qr] {
+            let (cancelled, _) = state.begin_operation(kind).unwrap();
+            assert_eq!(state.cancel_busy_operation(), Some(cancelled));
+            let (before, _) = state.begin_operation(kind).unwrap();
+            assert!(!state.finish_analysis(cancelled));
+            assert!(state.finish_analysis(before));
+            let (after, _) = state.begin_operation(kind).unwrap();
+            state.begin_analysis_commit(after).unwrap();
+            assert!(!state.finish_analysis(before));
+            assert!(state.finish_analysis(after));
+            assert_eq!(state.editing_document(), Some(&5));
+        }
+    }
+
+    #[test]
     fn analysis_side_effect_commit_closes_the_cancellation_race() {
         let (mut state, _) = editing_state(5, false);
         let (ticket, _) = state
@@ -2928,6 +2936,14 @@ mod tests {
         assert!(state.commit_operation(ticket, 9));
         assert!(!state.preview_is_current(session_id, view_epoch));
         assert_eq!(state.editing_document(), Some(&9));
+    }
+
+    #[test]
+    fn preview_id_matches_the_atomic_sequence_across_wraparound() {
+        let sequence = AtomicU64::new(u64::MAX);
+        assert_eq!(next_preview_id(&sequence), 0);
+        assert_eq!(sequence.load(Ordering::Acquire), 0);
+        assert_eq!(next_preview_id(&sequence), 1);
     }
 
     #[test]

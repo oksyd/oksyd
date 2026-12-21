@@ -26,9 +26,9 @@ test = true
 [dependencies]
 anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
+async-channel = { version = "2.5.0", default-features = false, features = ["std"] }
 async-trait = { version = "0.1.92", default-features = false }
 atomic-write-file = { version = "0.3.1", default-features = false }
-blocking = { version = "1.7.0", default-features = false }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 coset = { version = "0.4.2", default-features = false }
 data-encoding = { version = "2.11.1", default-features = false, features = ["std"] }

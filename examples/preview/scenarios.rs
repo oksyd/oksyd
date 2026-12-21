@@ -475,6 +475,27 @@ pub const SCENARIOS: &[Scenario] = &[
     ),
     Scenario::main("main-settings-error-min", 2, "status-error", (760, 520), 1),
     Scenario::main(
+        "main-settings-system-shortcuts-min",
+        2,
+        "settings-system-shortcuts",
+        (760, 520),
+        1,
+    ),
+    Scenario::main(
+        "main-settings-shortcut-setup-min",
+        2,
+        "settings-shortcut-setup",
+        (760, 520),
+        1,
+    ),
+    Scenario::main(
+        "main-settings-clipboard-retry-min",
+        2,
+        "settings-clipboard-retry",
+        (760, 520),
+        1,
+    ),
+    Scenario::main(
         "main-settings-hotkey-recording-min",
         2,
         "hotkey-recording",
@@ -764,7 +785,7 @@ fn create_clipboard(
         ui.set_expanded(state == ClipboardState::Preview);
         ui.set_confirming(state == ClipboardState::Confirm);
     }
-    ui.invoke_focus_search();
+    ui.invoke_prepare_for_show();
     settle_window(ui.window())?;
     ui.invoke_reveal_selection();
     Ok(ui)
@@ -1359,7 +1380,7 @@ fn create_main(
     ui.set_active_page(active_page);
     ui.set_settings_section(match overlay {
         "settings-search" => 1,
-        "settings-clipboard" => 2,
+        "settings-clipboard" | "settings-clipboard-retry" => 2,
         "settings-commands" | "settings-shell-dirty" => 3,
         "settings-browser" => 4,
         "settings-data" | "config-import" => 5,
@@ -1392,8 +1413,28 @@ fn create_main(
     ui.set_status_text(messages.invoke_indexed_ubuntu_applications(6));
     ui.set_hotkey_status(messages.invoke_hotkey_ready());
     ui.set_clipboard_shortcut("Super + Shift + V".into());
-    if overlay == "settings-clipboard" {
+    if matches!(overlay, "settings-clipboard" | "settings-clipboard-retry") {
         ui.set_clipboard_history_enabled(true);
+    }
+    match overlay {
+        "settings-system-shortcuts" => {
+            ui.set_system_shortcuts(true);
+            ui.set_launcher_managed(true);
+            ui.set_clipboard_managed(true);
+        }
+        "settings-shortcut-setup" | "settings-clipboard-retry" => {
+            ui.set_system_shortcuts(true);
+            ui.set_clipboard_shortcut("".into());
+            ui.set_clipboard_suggestion("Super + Shift + V".into());
+            if overlay == "settings-clipboard-retry" {
+                ui.set_launcher_managed(true);
+                ui.set_clipboard_shortcut_error(true);
+            } else {
+                ui.set_hotkey_display("".into());
+                ui.set_launcher_suggestion("Alt + Space".into());
+            }
+        }
+        _ => {}
     }
     ui.set_tray_connected(true);
     ui.set_tray_status(messages.invoke_tray_connected());
@@ -2228,7 +2269,13 @@ mod tests {
         assert_eq!(dismissed.get(), 0);
         ui.window()
             .dispatch_event(WindowEvent::WindowActiveChanged(false));
-        settle_window(ui.window())?;
+        // This runs Slint's change handlers inside draw_contents, just like
+        // a Wayland redraw before the next event-loop turn.
+        let _ = ui.window().take_snapshot()?;
+        assert_eq!(dismissed.get(), 0, "must not hide while rendering");
+        slint::platform::update_timers_and_animations();
+        assert_eq!(dismissed.get(), 1);
+        slint::platform::update_timers_and_animations();
         assert_eq!(dismissed.get(), 1);
         Ok(())
     }
@@ -3666,6 +3713,215 @@ mod tests {
     }
 
     #[test]
+    fn managed_shortcuts_open_the_desktop_even_without_a_binding() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(
+            &runtime,
+            2,
+            "settings-system-shortcuts",
+            (760, 520),
+            1,
+            false,
+        )?;
+        let window = ui.window();
+        let requests = Rc::new(Cell::new(0_u32));
+        let count = Rc::clone(&requests);
+        ui.on_configure_shortcuts(move || count.set(count.get() + 1));
+        let recorded = Rc::new(Cell::new(false));
+        let flag = Rc::clone(&recorded);
+        ui.on_set_hotkey(move |_, _, _, _, _, _| flag.set(true));
+        settle_window(window)?;
+        for id in ["settings-hotkey", "settings-clipboard-hotkey"] {
+            assert!(is_visible(&runtime, window, &format!("{id}-value"))?);
+            assert!(!is_visible(&runtime, window, &format!("{id}-authorize"))?);
+            click_control(&runtime, window, id)?;
+            runtime.shortcut(window, &[Key::Meta], 'v')?;
+        }
+        assert_eq!(requests.get(), 2);
+        assert!(!recorded.get());
+
+        let value = "settings-clipboard-hotkey-value";
+        let previous = runtime.find_by_id(window, value)?.bounds();
+        ui.set_clipboard_shortcut("Super + V".into());
+        settle_window(window)?;
+        let updated = runtime.find_by_id(window, value)?;
+        assert!(updated.is_visible() && updated.bounds().width < previous.width);
+
+        ui.set_clipboard_shortcut("".into());
+        ui.set_clipboard_shortcut_error(true);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, value)?);
+        assert!(!is_visible(
+            &runtime,
+            window,
+            "settings-clipboard-hotkey-authorize"
+        )?);
+        click_control(&runtime, window, "settings-clipboard-hotkey")?;
+        assert_eq!(requests.get(), 3);
+        ui.set_busy(true);
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, "settings-hotkey")?;
+        assert_eq!(requests.get(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn first_shortcut_requires_explicit_authorization_and_blocks_reentry()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ShortcutTarget;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-shortcut-setup", (760, 520), 1, false)?;
+        let window = ui.window();
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let log = Rc::clone(&requests);
+        ui.on_authorize_shortcut(move |target| log.borrow_mut().push(target));
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "settings-clipboard-hotkey")?);
+        assert!(!is_visible(&runtime, window, "settings-hotkey-value")?);
+        assert!(is_visible(&runtime, window, "settings-hotkey-suggestion")?);
+        assert!(requests.borrow().is_empty());
+        click_control(&runtime, window, "settings-hotkey-authorize")?;
+        ui.set_shortcuts_pending(true);
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, "settings-hotkey")?;
+        probe_disabled_control(&runtime, window, "settings-hotkey-authorize")?;
+        assert_eq!(requests.borrow().as_slice(), &[ShortcutTarget::Launcher]);
+        ui.set_hotkey_display("Ctrl + Space".into());
+        ui.set_launcher_managed(true);
+        ui.set_shortcuts_pending(false);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "settings-hotkey-value")?);
+        assert!(!is_visible(&runtime, window, "settings-hotkey-suggestion")?);
+        assert!(!is_visible(&runtime, window, "settings-hotkey-authorize")?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_suggestions_are_editable_across_authorization_retries()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ShortcutTarget;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-shortcut-setup", (760, 520), 1, false)?;
+        let window = ui.window();
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let log = Rc::clone(&requests);
+        ui.on_authorize_shortcut(move |target| log.borrow_mut().push(target));
+        let edits = Rc::new(RefCell::new(Vec::new()));
+        let log = Rc::clone(&edits);
+        ui.on_set_hotkey(move |target, key, ctrl, alt, shift, meta| {
+            log.borrow_mut()
+                .push((target, key, [ctrl, alt, shift, meta]));
+        });
+        let enabled = Rc::new(Cell::new(false));
+        let flag = Rc::clone(&enabled);
+        ui.on_set_clipboard_history(move |on| flag.set(on));
+        let edit = "settings-clipboard-hotkey";
+        let submit = "settings-clipboard-hotkey-authorize";
+        let suggestion = "settings-clipboard-hotkey-suggestion";
+        settle_window(window)?;
+        click_control(&runtime, window, "settings-section-2")?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, edit)?);
+        click_control(&runtime, window, "settings-clipboard-history")?;
+        settle_window(window)?;
+        assert!(enabled.get());
+        assert!(is_visible(&runtime, window, suggestion)?);
+        assert!(requests.borrow().is_empty());
+        click_control(&runtime, window, edit)?;
+        settle_window(window)?;
+        assert!(!runtime.find_by_id(window, submit)?.is_enabled());
+        runtime.shortcut(window, &[Key::Meta], 'v')?;
+        assert_eq!(
+            edits.borrow().as_slice(),
+            &[(
+                ShortcutTarget::Clipboard,
+                "v".into(),
+                [false, false, false, true]
+            )]
+        );
+        ui.set_clipboard_suggestion("Super + V".into());
+        settle_window(window)?;
+        assert!(requests.borrow().is_empty());
+        click_control(&runtime, window, submit)?;
+        ui.set_shortcuts_pending(true);
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, edit)?;
+        probe_disabled_control(&runtime, window, submit)?;
+
+        ui.set_shortcuts_pending(false);
+        ui.set_clipboard_shortcut_error(true);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, suggestion)?);
+        click_control(&runtime, window, edit)?;
+        runtime.shortcut(window, &[Key::Alt], 'c')?;
+        assert_eq!(edits.borrow().len(), 2);
+        ui.set_clipboard_suggestion("Alt + C".into());
+        settle_window(window)?;
+        click_control(&runtime, window, submit)?;
+        assert_eq!(
+            requests.borrow().as_slice(),
+            &[ShortcutTarget::Clipboard; 2]
+        );
+        ui.set_clipboard_shortcut_error(false);
+        ui.set_clipboard_managed(true);
+        ui.set_clipboard_shortcut("Alt + C".into());
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, edit)?);
+        assert!(is_visible(
+            &runtime,
+            window,
+            "settings-clipboard-hotkey-value"
+        )?);
+        assert!(!is_visible(&runtime, window, suggestion)?);
+        assert!(!is_visible(&runtime, window, submit)?);
+        click_control(&runtime, window, "settings-section-0")?;
+        settle_window(window)?;
+        assert!(is_visible(
+            &runtime,
+            window,
+            "settings-clipboard-hotkey-value"
+        )?);
+        assert!(!is_visible(&runtime, window, submit)?);
+        Ok(())
+    }
+
+    #[test]
+    fn enabling_history_from_the_workspace_does_not_authorize_a_shortcut()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "settings-shortcut-setup", (760, 520), 1, false)?;
+        let window = ui.window();
+        let requests = Rc::new(Cell::new(0_u32));
+        let count = Rc::clone(&requests);
+        ui.on_authorize_shortcut(move |_| count.set(count.get() + 1));
+        let weak = ui.as_weak();
+        ui.on_set_clipboard_history(move |enabled| {
+            weak.unwrap().set_clipboard_history_enabled(enabled);
+        });
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-enable-history")?;
+        assert!(ui.get_clipboard_history_enabled());
+        ui.set_active_page(2);
+        settle_window(window)?;
+        assert!(is_visible(
+            &runtime,
+            window,
+            "settings-clipboard-hotkey-suggestion"
+        )?);
+        assert!(!is_visible(
+            &runtime,
+            window,
+            "settings-clipboard-hotkey-value"
+        )?);
+        ui.set_clipboard_shortcut_error(true);
+        ui.set_clipboard_history_enabled(false);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "settings-clipboard-hotkey")?);
+        assert_eq!(requests.get(), 0);
+        Ok(())
+    }
+
+    #[test]
     fn shortcut_editors_capture_their_own_chord_and_cancel_cleanly() -> Result<(), Box<dyn Error>> {
         use oksyd::ui::ShortcutTarget;
         let runtime = crate::preview_runtime()?;
@@ -3677,9 +3933,17 @@ mod tests {
                 .push((action, key.to_string(), [ctrl, alt, shift, meta]));
         });
         settle_window(ui.window())?;
+        assert!(!is_visible(
+            &runtime,
+            ui.window(),
+            "settings-hotkey-authorize"
+        )?);
         click_control(&runtime, ui.window(), "settings-clipboard-hotkey")?;
         runtime.shortcut(ui.window(), &[Key::Control], '2')?;
         assert_eq!(ui.get_active_page(), 2);
+        settle_window(ui.window())?;
+        click_control(&runtime, ui.window(), "settings-clipboard-hotkey")?;
+        runtime.shortcut(ui.window(), &[Key::Meta], 'v')?;
         settle_window(ui.window())?;
         click_control(&runtime, ui.window(), "settings-hotkey")?;
         runtime.press_key(ui.window(), Key::Escape)?;
@@ -3693,6 +3957,11 @@ mod tests {
                     ShortcutTarget::Clipboard,
                     "2".to_owned(),
                     [true, false, false, false]
+                ),
+                (
+                    ShortcutTarget::Clipboard,
+                    "v".to_owned(),
+                    [false, false, false, true]
                 ),
                 (
                     ShortcutTarget::Launcher,

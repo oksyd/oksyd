@@ -210,7 +210,7 @@ export component ShortcutPanel inherits Rectangle {
                         first: "Ctrl";
                         second: ",";
                     }
-                    if root.workspace: ShortcutRow {
+                    if root.workspace && root.global-shortcut != "": ShortcutRow {
                         action: @tr("Open quick launcher");
                         first: root.global-shortcut;
                         second: "";

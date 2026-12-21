@@ -14,6 +14,13 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 const MAX_STATE_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Do not create an endpoint or change stored data without a fresh ID.
+pub(crate) fn random_uuid() -> Result<uuid::Uuid> {
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).context("failed to generate a random identifier")?;
+    Ok(uuid::Builder::from_random_bytes(bytes).into_uuid())
+}
+
 /// Check the opened object, not an earlier path lookup. The second size
 /// check also covers a file growing between `metadata()` and `read_to_end()`.
 pub(crate) fn read_bounded(path: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -157,10 +164,7 @@ fn quarantine_invalid_file(path: &Path) -> Result<Option<PathBuf>> {
         .extension()
         .and_then(|value| value.to_str())
         .map_or(String::new(), |value| format!(".{value}"));
-    let recovery_name = format!(
-        "{file_stem}.corrupt-{}{extension}",
-        uuid::Uuid::new_v4().simple()
-    );
+    let recovery_name = format!("{file_stem}.corrupt-{}{extension}", random_uuid()?.simple());
     let recovery_path = path.with_file_name(recovery_name);
     fs::rename(path, &recovery_path).with_context(|| {
         format!(

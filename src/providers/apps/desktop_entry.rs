@@ -384,7 +384,7 @@ pub(super) fn icon_candidate_score(path: &Path, root_index: usize) -> i32 {
             .filter_map(|value| value.to_str())
             .find_map(|segment| {
                 let (width, _) = segment.split_once('x')?;
-                width.parse::<i32>().ok()
+                width.parse::<i32>().ok().filter(|size| *size > 0)
             })
             .map_or(1_000, |size| 1_000 + size.min(256))
     };

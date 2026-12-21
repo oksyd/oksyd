@@ -1,6 +1,6 @@
 use std::{
     io::{self, BufReader, BufWriter},
-    path::{Path, PathBuf},
+    path::Path,
     sync::{Arc, Mutex},
 };
 
@@ -98,13 +98,10 @@ struct PromptState {
     outcome: Option<Authorization>,
 }
 
-struct UnlockWork {
-    path: PathBuf,
+struct UnlockContext {
     operation: Operation,
     rp_id: String,
     allow_credential_ids: Option<Vec<Vec<u8>>>,
-    setup: bool,
-    password: Zeroizing<String>,
 }
 
 fn wire_approval(
@@ -115,10 +112,12 @@ fn wire_approval(
 ) {
     let weak = prompt.as_weak();
     let path = vault_path.to_path_buf();
-    let operation = context.operation;
-    let rp_id = context.rp_id.clone();
-    let allow_credential_ids = context.allow_credential_ids.clone();
-    let setup = !context.vault_exists && matches!(operation, super::protocol::Operation::Create);
+    let setup = !context.vault_exists && matches!(context.operation, Operation::Create);
+    let unlock = Arc::new(UnlockContext {
+        operation: context.operation,
+        rp_id: context.rp_id.clone(),
+        allow_credential_ids: context.allow_credential_ids.clone(),
+    });
     prompt.on_approve(move |password, confirmation, selected_index| {
         let Some(prompt) = weak.upgrade() else {
             return;
@@ -139,16 +138,23 @@ fn wire_approval(
 
         prompt.set_error_text("".into());
         prompt.set_busy(true);
-        unlock_vault_async(
-            prompt.as_weak(),
-            state.clone(),
-            UnlockWork {
-                path: path.clone(),
-                operation,
-                rp_id: rp_id.clone(),
-                allow_credential_ids: allow_credential_ids.clone(),
-                setup,
-                password,
+        let path = path.clone();
+        let weak = prompt.as_weak();
+        let state = Arc::clone(&state);
+        let unlock = Arc::clone(&unlock);
+        crate::worker::run(
+            "oksyd-passkey-unlock",
+            move || {
+                if setup {
+                    VaultSession::create(path, &password)
+                } else {
+                    VaultSession::open(path, &password)
+                }
+            },
+            move |result| {
+                if let Some(prompt) = weak.upgrade() {
+                    finish_unlock(&prompt, &state, &unlock, result);
+                }
             },
         );
     });
@@ -202,56 +208,39 @@ fn validate_setup_password(
     true
 }
 
-fn unlock_vault_async(
-    weak: slint::Weak<PasskeyPrompt>,
-    state: Arc<Mutex<PromptState>>,
-    work: UnlockWork,
-) {
-    std::thread::spawn(move || {
-        let result = if work.setup {
-            VaultSession::create(work.path.clone(), &work.password)
-        } else {
-            VaultSession::open(work.path.clone(), &work.password)
-        };
-        let _ = slint::invoke_from_event_loop(move || {
-            let Some(prompt) = weak.upgrade() else {
-                return;
-            };
-            prompt.set_busy(false);
-            if state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .outcome
-                .is_some()
-            {
-                return;
-            }
-            finish_unlock(&prompt, &state, &work, result);
-        });
-    });
-}
-
 fn finish_unlock(
     prompt: &PasskeyPrompt,
     state: &Arc<Mutex<PromptState>>,
-    work: &UnlockWork,
+    context: &UnlockContext,
     result: Result<VaultSession>,
 ) {
+    prompt.set_busy(false);
+    if state
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .outcome
+        .is_some()
+    {
+        return;
+    }
+    prompt.set_password("".into());
+    prompt.set_password_confirmation("".into());
     let session = match result {
         Ok(session) => session,
         Err(error) => {
             crate::diagnostics::warn("passkey vault unlock", &format!("{error:#}"));
-            prompt.set_password("".into());
-            prompt.set_password_confirmation("".into());
-            prompt.set_error_text(prompt.global::<I18n>().invoke_vault_unlock_failed());
+            let message = if error.is::<crate::worker::WorkerFailure>() {
+                native_text(NativeText::PasskeyOperationFailed).into()
+            } else {
+                prompt.global::<I18n>().invoke_vault_unlock_failed()
+            };
+            prompt.set_error_text(message);
             prompt.invoke_focus_password();
             return;
         }
     };
 
-    prompt.set_password("".into());
-    prompt.set_password_confirmation("".into());
-    if matches!(work.operation, Operation::Create) {
+    if matches!(context.operation, Operation::Create) {
         state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -259,16 +248,16 @@ fn finish_unlock(
         close_prompt(prompt);
         return;
     }
-    finish_authentication_unlock(prompt, state, session, work);
+    finish_authentication_unlock(prompt, state, session, context);
 }
 
 fn finish_authentication_unlock(
     prompt: &PasskeyPrompt,
     state: &Arc<Mutex<PromptState>>,
     mut session: VaultSession,
-    work: &UnlockWork,
+    context: &UnlockContext,
 ) {
-    let choices = session.summaries_for(&work.rp_id, work.allow_credential_ids.as_deref());
+    let choices = session.summaries_for(&context.rp_id, context.allow_credential_ids.as_deref());
     if choices.is_empty() {
         prompt.set_blocking_message(prompt.global::<I18n>().invoke_no_passkey_for_site());
         prompt.invoke_focus_primary_control();
@@ -334,15 +323,13 @@ fn wire_completion(prompt: &PasskeyPrompt, state: Arc<Mutex<PromptState>>) {
         }
     });
 
-    let weak = prompt.as_weak();
     prompt.window().on_close_requested(move || {
         state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .outcome = Some(Authorization::Denied);
-        if let Some(prompt) = weak.upgrade() {
-            close_prompt(&prompt);
-        }
+        // The close response already hides the window.
+        let _ = slint::quit_event_loop();
         slint::CloseRequestResponse::HideWindow
     });
 }
@@ -364,11 +351,8 @@ fn display_site(context: &PromptContext) -> String {
 ///
 /// # Errors
 ///
-/// Returns an error for framing failures or if the response cannot be written.
+/// Returns an error if framing, disconnect monitoring or writing the response fails.
 pub fn run() -> Result<()> {
-    if let Err(error) = crate::diagnostics::init("native-host") {
-        eprintln!("oksyd diagnostics initialization failed: {error:#}");
-    }
     let (preferences, warning) = Preferences::load_resilient()?;
     i18n::record_resolved_language(preferences.language());
     if let Some(warning) = warning {
@@ -377,7 +361,7 @@ pub fn run() -> Result<()> {
     let mut reader = BufReader::new(io::stdin().lock());
     let request = read_message(&mut reader)?;
     drop(reader);
-    monitor_browser_disconnect();
+    monitor_browser_disconnect()?;
     let id = request.id.clone();
     let vault_path = default_vault_path()?;
     let response = process(
@@ -399,31 +383,76 @@ pub fn run() -> Result<()> {
     write_message(&mut writer, &response)
 }
 
-fn monitor_browser_disconnect() {
-    std::thread::spawn(|| {
-        use std::io::Read;
+fn monitor_browser_disconnect() -> Result<()> {
+    std::thread::Builder::new()
+        .name("oksyd-browser-disconnect".into())
+        .spawn(|| {
+            use std::io::Read;
 
-        let mut byte = [0_u8; 1];
-        loop {
-            match io::stdin().read(&mut byte) {
-                Ok(0) => {
-                    let _ = slint::invoke_from_event_loop(|| {
-                        let _ = slint::quit_event_loop();
-                    });
-                    break;
-                }
-                Ok(_) => {}
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                }
-                Err(_) => {
-                    let _ = slint::invoke_from_event_loop(|| {
-                        let _ = slint::quit_event_loop();
-                    });
-                    break;
+            let mut byte = [0_u8; 1];
+            loop {
+                match io::stdin().read(&mut byte) {
+                    Ok(0) => {
+                        let _ = slint::invoke_from_event_loop(|| {
+                            let _ = slint::quit_event_loop();
+                        });
+                        break;
+                    }
+                    Ok(_) => {}
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(std::time::Duration::from_millis(10));
+                    }
+                    Err(_) => {
+                        let _ = slint::invoke_from_event_loop(|| {
+                            let _ = slint::quit_event_loop();
+                        });
+                        break;
+                    }
                 }
             }
-        }
-    });
+        })
+        .context("failed to monitor browser connection")?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Arc, Mutex, NativeText, Operation, PasskeyPrompt, PromptState, UnlockContext,
+        finish_unlock, native_text,
+    };
+
+    #[test]
+    fn failed_unlock_allows_retry_without_approving() -> Result<(), Box<dyn std::error::Error>> {
+        let _runtime = slint_snapshot::SnapshotRuntime::new()?;
+        let prompt = PasskeyPrompt::new()?;
+        prompt.set_busy(true);
+        prompt.set_setup_vault(true);
+        prompt.set_password("test input".into());
+        prompt.set_password_confirmation("test input".into());
+        let state = Arc::new(Mutex::new(PromptState::default()));
+        let context = UnlockContext {
+            operation: Operation::Create,
+            rp_id: "example.test".into(),
+            allow_credential_ids: None,
+        };
+
+        let result = pollster::block_on(crate::worker::unblock("test-passkey-unlock", || {
+            panic!("simulated worker failure")
+        }));
+        finish_unlock(&prompt, &state, &context, result);
+
+        assert!(!prompt.get_busy());
+        assert_eq!(
+            prompt.get_error_text().as_str(),
+            native_text(NativeText::PasskeyOperationFailed)
+        );
+        assert!(prompt.get_password().is_empty());
+        assert!(prompt.get_password_confirmation().is_empty());
+        let state = state.lock().unwrap();
+        assert!(state.outcome.is_none());
+        assert!(state.unlocked.is_none());
+        Ok(())
+    }
 }

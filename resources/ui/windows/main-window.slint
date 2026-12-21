@@ -96,6 +96,12 @@ export component MainWindow inherits OksydWindow {
     in-out property <bool> tray-error: false;
     in-out property <bool> autostart-enabled: false;
     in-out property <int> theme-preference: 0;
+    in property <bool> system-shortcuts;
+    in-out property <bool> shortcuts-pending;
+    in-out property <bool> launcher-managed;
+    in-out property <bool> clipboard-managed;
+    in-out property <string> launcher-suggestion;
+    in-out property <string> clipboard-suggestion;
     in-out property <string> hotkey-display: "Alt + Space";
     in-out property <string> shell-executable;
     in-out property <string> shell-saved-executable;
@@ -263,6 +269,8 @@ export component MainWindow inherits OksydWindow {
     callback set-autostart(bool);
     callback set-language(int);
     callback set-theme(int);
+    callback configure-shortcuts();
+    callback authorize-shortcut(ShortcutTarget);
     callback set-hotkey(ShortcutTarget, string, bool, bool, bool, bool);
     callback save-shell-executable(string);
     callback set-shell-timeout(int);
@@ -958,6 +966,12 @@ export component MainWindow inherits OksydWindow {
                 passkey-vault-created: root.passkey-vault-created;
                 language-preference: root.language-preference;
                 theme-preference: root.theme-preference;
+                system-shortcuts: root.system-shortcuts;
+                shortcuts-pending: root.shortcuts-pending;
+                launcher-managed: root.launcher-managed;
+                clipboard-managed: root.clipboard-managed;
+                launcher-suggestion: root.launcher-suggestion;
+                clipboard-suggestion: root.clipboard-suggestion;
                 hotkey-display: root.hotkey-display;
                 recording-shortcut <=> root.settings-recording-shortcut;
                 shell-executable <=> root.shell-executable;
@@ -983,6 +997,8 @@ export component MainWindow inherits OksydWindow {
                 set-theme(theme) => {
                     root.set-theme(theme);
                 }
+                configure-shortcuts => { root.configure-shortcuts(); }
+                authorize-shortcut(target) => { root.authorize-shortcut(target); }
                 set-hotkey(target, key, control, alt, shift, meta) => {
                     root.set-hotkey(target, key, control, alt, shift, meta);
                 }

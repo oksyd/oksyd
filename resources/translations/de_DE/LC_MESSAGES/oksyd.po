@@ -504,6 +504,9 @@ msgstr "{} konnte nicht gestartet werden"
 msgid "Couldn't create the application launch task"
 msgstr "Die Aufgabe zum Starten der Anwendung konnte nicht erstellt werden"
 
+msgid "Search failed"
+msgstr "Suche fehlgeschlagen"
+
 msgid "Enter a shell command"
 msgstr "Shell-Befehl eingeben"
 
@@ -1789,3 +1792,21 @@ msgstr "Tastenkürzel für „{}“ ändern"
 
 msgid "Manage accounts"
 msgstr "Konten verwalten"
+
+msgid "Suggested: {}"
+msgstr "Vorschlag: {}"
+
+msgid "Enable"
+msgstr "Aktivieren"
+
+msgid "Retry"
+msgstr "Erneut versuchen"
+
+msgid "Global shortcut"
+msgstr "Globales Tastenkürzel"
+
+msgid "Couldn't open system shortcut settings"
+msgstr "Die Systemeinstellungen für Tastenkürzel konnten nicht geöffnet werden"
+
+msgid "Configuration imported. System shortcuts were kept."
+msgstr "Konfiguration importiert. Systemtastenkürzel wurden beibehalten."

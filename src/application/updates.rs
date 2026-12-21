@@ -1,7 +1,6 @@
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
-    thread,
     time::Duration,
 };
 
@@ -13,6 +12,7 @@ use crate::{
     process::CancellationToken,
     ui::{I18n, MainWindow, UpdateStatus, Updates},
     updates::{self, Check, Release},
+    worker::{self, RecoverLock},
 };
 
 const STARTUP_DELAY: Duration = Duration::from_secs(20);
@@ -22,20 +22,17 @@ pub(super) fn wire(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
     let ui = main.global::<Updates>();
     wire_proxy(main, Arc::clone(preferences));
     let preferences = Arc::clone(preferences);
-    ui.set_automatic(
-        preferences
-            .lock()
-            .expect("preferences lock")
-            .update_checks(),
-    );
+    ui.set_automatic(preferences.lock_recover().update_checks());
     let window = main.as_weak();
     ui.on_set_automatic(move |enabled| {
         let Some(main) = window.upgrade() else { return };
         let ui = main.global::<Updates>();
-        let mut preferences = preferences.lock().expect("preferences lock");
+        let mut preferences = preferences.lock_recover();
         if let Err(error) = preferences.save_update_checks(enabled) {
+            let previous = preferences.update_checks();
+            drop(preferences);
             crate::diagnostics::error("update preference", &format!("{error:#}"));
-            ui.set_automatic(preferences.update_checks());
+            ui.set_automatic(previous);
             super::set_main_status(
                 &main,
                 main.global::<I18n>().invoke_setting_save_failed(),
@@ -43,6 +40,7 @@ pub(super) fn wire(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
             );
             return;
         }
+        drop(preferences);
         ui.set_automatic(enabled);
         if enabled {
             check(&main, true);
@@ -59,13 +57,7 @@ pub(super) fn wire(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
 
 fn wire_proxy(main: &MainWindow, preferences: Arc<Mutex<Preferences>>) {
     let ui = main.global::<Updates>();
-    ui.set_proxy(
-        preferences
-            .lock()
-            .expect("preferences lock")
-            .update_proxy()
-            .into(),
-    );
+    ui.set_proxy(preferences.lock_recover().update_proxy().into());
     ui.invoke_reset_proxy();
     let window = main.as_weak();
     ui.on_save_proxy(move |address| {
@@ -74,8 +66,9 @@ fn wire_proxy(main: &MainWindow, preferences: Arc<Mutex<Preferences>>) {
         if ui.get_busy() {
             return;
         }
-        let mut preferences = preferences.lock().expect("preferences lock");
+        let mut preferences = preferences.lock_recover();
         if preferences.save_update_proxy(&address).is_err() {
+            drop(preferences);
             if updates::proxy_address(&address).is_err() {
                 ui.set_proxy_invalid(true);
             } else {
@@ -87,7 +80,9 @@ fn wire_proxy(main: &MainWindow, preferences: Arc<Mutex<Preferences>>) {
             }
             return;
         }
-        ui.set_proxy(preferences.update_proxy().into());
+        let proxy = preferences.update_proxy().into();
+        drop(preferences);
+        ui.set_proxy(proxy);
         ui.invoke_reset_proxy();
         if ui.get_status() == UpdateStatus::Failed {
             ui.set_status(UpdateStatus::Idle);
@@ -118,9 +113,11 @@ fn check(main: &MainWindow, automatic: bool) {
     let proxy = ui.get_proxy().to_string();
     ui.set_status(UpdateStatus::Checking);
     let window = main.as_weak();
-    thread::spawn(move || {
-        let result = updates::check(&proxy);
-        let _ = window.upgrade_in_event_loop(move |main| {
+    worker::run(
+        "oksyd-update-check",
+        move || updates::check(&proxy),
+        move |result| {
+            let Some(main) = window.upgrade() else { return };
             let ui = main.global::<Updates>();
             if automatic && !ui.get_automatic() {
                 ui.set_status(previous);
@@ -146,8 +143,8 @@ fn check(main: &MainWindow, automatic: bool) {
                     });
                 }
             }
-        });
-    });
+        },
+    );
 }
 
 fn show_release(main: &MainWindow, release: Release) {
@@ -179,15 +176,24 @@ fn download(main: &MainWindow, release: Arc<Release>) {
     let cancel = cancellation.clone();
     ui.on_cancel(move || cancel.cancel());
     let window = main.as_weak();
-    thread::spawn(move || {
-        let result = release.download(&proxy, |percent| {
-            ensure!(!cancellation.is_cancelled(), "download cancelled");
-            window.upgrade_in_event_loop(move |main| {
-                main.global::<Updates>().set_progress(i32::from(percent));
-            })?;
-            Ok(())
-        });
-        let _ = window.upgrade_in_event_loop(move |main| {
+    let progress = window.clone();
+    let token = cancellation.clone();
+    worker::run(
+        "oksyd-update-download",
+        move || {
+            release.download(&proxy, |percent| {
+                ensure!(!token.is_cancelled(), "download cancelled");
+                progress.upgrade_in_event_loop(move |main| {
+                    let ui = main.global::<Updates>();
+                    if ui.get_status() == UpdateStatus::Downloading {
+                        ui.set_progress(i32::from(percent));
+                    }
+                })?;
+                Ok(())
+            })
+        },
+        move |result| {
+            let Some(main) = window.upgrade() else { return };
             let ui = main.global::<Updates>();
             if cancellation.is_cancelled() {
                 ui.set_status(UpdateStatus::Idle);
@@ -199,8 +205,8 @@ fn download(main: &MainWindow, release: Arc<Release>) {
                 crate::diagnostics::warn("update download", "download or verification failed");
                 ui.set_status(UpdateStatus::DownloadFailed);
             }
-        });
-    });
+        },
+    );
 }
 
 fn open(window: &slint::Weak<MainWindow>, target: PathBuf, installer: bool) {
@@ -212,13 +218,17 @@ fn open(window: &slint::Weak<MainWindow>, target: PathBuf, installer: bool) {
     let previous = ui.get_status();
     ui.set_status(UpdateStatus::Opening);
     let window = window.clone();
-    thread::spawn(move || {
-        let result = if installer {
-            crate::platform::open::installer(&target)
-        } else {
-            crate::platform::open::open(&target)
-        };
-        let _ = window.upgrade_in_event_loop(move |main| {
+    worker::run(
+        "oksyd-update-open",
+        move || {
+            if installer {
+                crate::platform::open::installer(&target)
+            } else {
+                crate::platform::open::open(&target)
+            }
+        },
+        move |result| {
+            let Some(main) = window.upgrade() else { return };
             let ui = main.global::<Updates>();
             if result.is_err() {
                 ui.set_status(UpdateStatus::OpenFailed);
@@ -229,6 +239,6 @@ fn open(window: &slint::Weak<MainWindow>, target: PathBuf, installer: bool) {
             } else {
                 ui.set_status(previous);
             }
-        });
-    });
+        },
+    );
 }

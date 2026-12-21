@@ -1,6 +1,7 @@
 //! Privacy-preserving local diagnostics.
 
 use std::{
+    fmt::Write as _,
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
@@ -13,11 +14,18 @@ use anyhow::{Context, Result, anyhow};
 use directories::{BaseDirs, ProjectDirs};
 use serde::Serialize;
 
+mod panic_report;
+
 const LOG_FILE_NAME: &str = "oksyd.log";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
 const ROTATION_COUNT: usize = 19;
 const SUMMARY_LOG_BYTES: usize = 48 * 1024;
 const MAX_LOG_AGE: Duration = Duration::from_hours(168);
+const BUILD: &str = if cfg!(debug_assertions) {
+    "debug"
+} else {
+    "release"
+};
 
 static LOGGER: OnceLock<Logger> = OnceLock::new();
 
@@ -32,8 +40,42 @@ struct Record<'a> {
     timestamp: u64,
     level: &'a str,
     process: &'a str,
+    pid: u32,
+    version: &'static str,
+    build: &'static str,
     component: &'a str,
     message: &'a str,
+}
+
+/// Runs an application entry point without changing its exit status or panic handling.
+///
+/// # Errors
+///
+/// Returns the original application error. Diagnostics are always best-effort.
+pub fn run(process: &'static str, application: impl FnOnce() -> Result<()>) -> Result<()> {
+    if let Err(error) = init(process) {
+        let _ = writeln!(
+            std::io::stderr(),
+            "oksyd diagnostics initialization failed: {error:#}"
+        );
+    }
+    let result = application();
+    match &result {
+        Ok(()) => info("lifecycle", "process exited normally"),
+        Err(cause) => {
+            // Dynamic error chains may contain command arguments, paths or native messages.
+            let mut message = String::from("process failed");
+            if let Some(context) = cause.downcast_ref::<&'static str>() {
+                message.push_str(": ");
+                message.push_str(context);
+            }
+            if let Some(io) = cause.downcast_ref::<std::io::Error>() {
+                let _ = write!(message, " ({:?})", io.kind());
+            }
+            error("lifecycle", &message);
+        }
+    }
+    result
 }
 
 /// Initializes the local rolling log. Failure is non-fatal to the application.
@@ -54,8 +96,10 @@ pub fn init(process: &'static str) -> Result<()> {
         process,
         write_lock: Mutex::new(()),
     };
-    let _ = LOGGER.set(logger);
-    info("lifecycle", "process started");
+    if LOGGER.set(logger).is_ok() {
+        panic_report::install();
+        info("lifecycle", "process started");
+    }
     Ok(())
 }
 
@@ -73,7 +117,7 @@ pub fn error(component: &str, message: &str) {
 
 fn emit(level: &str, component: &str, message: &str) {
     let message = redact(message);
-    eprintln!("oksyd {component}: {message}");
+    let _ = writeln!(std::io::stderr(), "oksyd {component}: {message}");
     let Some(logger) = LOGGER.get() else {
         return;
     };
@@ -82,18 +126,25 @@ fn emit(level: &str, component: &str, message: &str) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     prune_expired(logger);
+    append(logger, level, component, &message, true);
+}
+
+fn append(logger: &Logger, level: &str, component: &str, message: &str, rotate: bool) {
     let record = Record {
         timestamp: unix_timestamp(),
         level,
         process: logger.process,
+        pid: std::process::id(),
+        version: env!("CARGO_PKG_VERSION"),
+        build: BUILD,
         component,
-        message: &message,
+        message,
     };
     let Ok(mut line) = serde_json::to_vec(&record) else {
         return;
     };
     line.push(b'\n');
-    if rotate_if_needed(logger, line.len()).is_err() {
+    if rotate && rotate_if_needed(logger, line.len()).is_err() {
         return;
     }
     if let Ok(mut file) = private_append(&logger.directory.join(LOG_FILE_NAME)) {
@@ -105,9 +156,10 @@ fn emit(level: &str, component: &str, message: &str) {
 #[must_use]
 pub fn summary() -> String {
     let mut summary = format!(
-        "oksyd diagnostics\nversion: {}\nos: {}\nsession: {}\ndesktop: {}\n",
+        "oksyd diagnostics\nversion: {}\nbuild: {BUILD}\nos: {}\narch: {}\nsession: {}\ndesktop: {}\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
+        std::env::consts::ARCH,
         sanitized_environment("XDG_SESSION_TYPE"),
         sanitized_environment("XDG_CURRENT_DESKTOP"),
     );
@@ -116,15 +168,25 @@ pub fn summary() -> String {
             .write_lock
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Ok(logs) = fs::read(logger.directory.join(LOG_FILE_NAME)) {
+        let logs = recent_logs(&logger.directory);
+        if !logs.is_empty() {
             summary.push_str("\nrecent logs:\n");
-            summary.push_str(&String::from_utf8_lossy(tail_bytes(
-                &logs,
-                SUMMARY_LOG_BYTES,
-            )));
+            summary.push_str(&logs);
         }
     }
     redact(&summary)
+}
+
+fn recent_logs(directory: &Path) -> String {
+    // A restart can rotate the file that holds the preceding panic.
+    let mut logs = fs::read(directory.join(LOG_FILE_NAME)).unwrap_or_default();
+    if logs.len() < SUMMARY_LOG_BYTES
+        && let Ok(mut previous) = fs::read(rotated_path(directory, 1))
+    {
+        previous.append(&mut logs);
+        logs = previous;
+    }
+    String::from_utf8_lossy(tail_bytes(&logs, SUMMARY_LOG_BYTES)).into_owned()
 }
 
 /// Opens the local diagnostics directory using the desktop file manager.
@@ -333,6 +395,89 @@ mod tests {
     use directories::BaseDirs;
 
     use super::{redact, redact_urls, tail_bytes};
+
+    #[test]
+    fn restart_summary_keeps_the_preceding_rotated_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        let previous = super::rotated_path(dir.path(), 1);
+        let old = "x".repeat(super::SUMMARY_LOG_BYTES);
+        std::fs::write(previous, format!("{old}\nprevious panic\n")).unwrap();
+        std::fs::write(dir.path().join(super::LOG_FILE_NAME), "restart\n").unwrap();
+        let logs = super::recent_logs(dir.path());
+        assert!(logs.ends_with("previous panic\nrestart\n"));
+        assert!(logs.len() <= super::SUMMARY_LOG_BYTES);
+    }
+
+    // The test harness catches the original panic in a disposable process.
+    // Never install a global hook or change XDG directories in the test runner.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn lifecycle_and_real_panic_are_persisted_in_an_isolated_process() {
+        use anyhow::Context;
+        use std::{env, path::PathBuf, process::Command};
+
+        const CHILD: &str = "OKSYD_DIAGNOSTICS_TEST_CHILD";
+        const SECRET: &str = "private-test-payload";
+        if let Some(directory) = env::var_os(CHILD) {
+            assert_eq!(Some(&directory), env::var_os("XDG_DATA_HOME").as_ref());
+            assert_eq!(PathBuf::from(directory), env::current_dir().unwrap());
+            super::run("desktop", || Ok(())).unwrap();
+            let failure = super::run("desktop", || {
+                Err(anyhow::anyhow!("dynamic input {SECRET}")).context("test failure")
+            });
+            assert!(format!("{:#}", failure.unwrap_err()).contains(SECRET));
+            assert!(super::summary().contains("process exited normally"));
+            let _guard = super::LOGGER.get().unwrap().write_lock.lock().unwrap();
+            let _ = super::run("desktop", || panic!("{SECRET}"));
+            return;
+        }
+
+        let dir = tempfile::tempdir().unwrap();
+        let output = Command::new(env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "diagnostics::tests::lifecycle_and_real_panic_are_persisted_in_an_isolated_process",
+                "--nocapture",
+            ])
+            .current_dir(dir.path())
+            .env(CHILD, dir.path())
+            .env("XDG_DATA_HOME", dir.path())
+            .env("RUST_BACKTRACE", "0")
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(SECRET));
+        let log = std::fs::read_to_string(dir.path().join("oksyd/logs/oksyd.log")).unwrap();
+        assert!(!log.contains(SECRET));
+        assert!(!log.contains(dir.path().to_str().unwrap()));
+        let records: Vec<serde_json::Value> = log
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(records.iter().all(|record| {
+            record["version"] == env!("CARGO_PKG_VERSION")
+                && record["build"] == super::BUILD
+                && record["process"] == "desktop"
+                && record["pid"].as_u64().is_some_and(|pid| pid > 0)
+        }));
+        let messages: Vec<_> = records
+            .iter()
+            .map(|record| record["message"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            &messages[..3],
+            &[
+                "process started",
+                "process exited normally",
+                "process failed: test failure"
+            ]
+        );
+        assert_eq!(records[3]["component"], "panic");
+        assert!(messages[3].contains("diagnostics.rs:"));
+        assert!(messages[4].contains("Backtrace"));
+        assert!(messages[4].contains("file+0x"));
+        assert_eq!(messages.len(), 5);
+    }
 
     #[test]
     fn urls_are_removed_from_diagnostics() {

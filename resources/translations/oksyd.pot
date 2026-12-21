@@ -281,6 +281,9 @@ msgstr ""
 msgid "Couldn't create the application launch task"
 msgstr ""
 
+msgid "Search failed"
+msgstr ""
+
 #: resources/ui/i18n.slint:322
 msgid "Application preferences saved"
 msgstr ""
@@ -2563,4 +2566,22 @@ msgstr ""
 
 #: resources/ui/views/totp.slint:143
 msgid "Manage accounts"
+msgstr ""
+
+msgid "Suggested: {}"
+msgstr ""
+
+msgid "Enable"
+msgstr ""
+
+msgid "Retry"
+msgstr ""
+
+msgid "Global shortcut"
+msgstr ""
+
+msgid "Couldn't open system shortcut settings"
+msgstr ""
+
+msgid "Configuration imported. System shortcuts were kept."
 msgstr ""

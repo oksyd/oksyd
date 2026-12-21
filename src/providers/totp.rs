@@ -14,7 +14,6 @@ use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use sha1::Sha1;
 use sha2::{Sha256, Sha512};
-use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
 const KEYRING_SERVICE: &str = "io.oksyd.Oksyd.totp";
@@ -446,9 +445,10 @@ impl TotpRepository {
             }
         }
         let account = TotpAccount {
-            id: edit
-                .id
-                .map_or_else(|| Uuid::new_v4().to_string(), str::to_owned),
+            id: match edit.id {
+                Some(id) => id.to_owned(),
+                None => crate::persistence::random_uuid()?.to_string(),
+            },
             issuer: issuer.to_owned(),
             name: name.to_owned(),
             algorithm: settings.algorithm,

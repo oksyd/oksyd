@@ -11,10 +11,11 @@ use slint::ComponentHandle;
 use crate::{
     providers::files::FileSnapshot,
     search::{self, LauncherResult, SearchLabels},
-    ui::LauncherWindow,
+    ui::{I18n, LauncherWindow},
+    worker::{self, RecoverLock},
 };
 
-use super::{State, present_results};
+use super::{State, present_results, set_launcher_status};
 
 pub(super) enum Work {
     Files {
@@ -54,6 +55,10 @@ pub(in crate::application) struct SearchJobs {
 }
 
 impl SearchJobs {
+    pub(in crate::application) fn epoch(&self) -> u64 {
+        self.epoch
+    }
+
     pub(super) fn cancel(&mut self) {
         self.epoch = self.epoch.wrapping_add(1);
         self.queued = None;
@@ -85,18 +90,19 @@ impl SearchJobs {
         self.pending = false;
         Some(std::mem::take(&mut self.accept))
     }
+
+    fn runner_unavailable(&mut self) {
+        self.cancel();
+        self.active = false;
+    }
 }
 
 pub(super) fn start(launcher: &LauncherWindow, state: &Arc<Mutex<State>>) {
     let weak = launcher.as_weak();
     let jobs = state.clone();
-    let worker = async move {
+    let runner = async move {
         loop {
-            let next = jobs
-                .lock()
-                .expect("launcher state lock")
-                .search_jobs
-                .take_next();
+            let next = jobs.lock_recover().search_jobs.take_next();
             let Some((
                 epoch,
                 Request {
@@ -112,19 +118,32 @@ pub(super) fn start(launcher: &LauncherWindow, state: &Arc<Mutex<State>>) {
                 Work::Files { files, .. } => Some(files.status.generation),
                 Work::Calculator(_) => None,
             };
-            let results = blocking::unblock(move || work.evaluate(&labels)).await;
+            let result = worker::unblock("oksyd-search", move || Ok(work.evaluate(&labels))).await;
             let Some(launcher) = weak.upgrade() else {
                 return;
             };
-            let accepted = {
-                let mut state = jobs.lock().expect("launcher state lock");
-                if generation.is_some_and(|value| state.files.status().generation != value) {
-                    // A notification for the newer snapshot triggers a refresh.
+            let (accepted, outdated) = {
+                let mut state = jobs.lock_recover();
+                let Some(accepted) = state.search_jobs.complete(epoch) else {
+                    continue;
+                };
+                (
+                    accepted,
+                    generation.is_some_and(|value| state.files.status().generation != value),
+                )
+            };
+            if outdated {
+                // A notification for the newer snapshot triggers a refresh.
+                launcher.set_search_pending(false);
+                continue;
+            }
+            let results = match result {
+                Ok(results) => results,
+                Err(error) => {
+                    search_failed(&launcher, &error);
                     continue;
                 }
-                state.search_jobs.complete(epoch)
             };
-            let Some(accepted) = accepted else { continue };
             let activate = accepted && !results.is_empty();
             present_results(
                 &launcher,
@@ -138,16 +157,56 @@ pub(super) fn start(launcher: &LauncherWindow, state: &Arc<Mutex<State>>) {
             }
         }
     };
-    if let Err(error) = slint::spawn_local(worker) {
-        crate::diagnostics::error("launcher search", &error.to_string());
-        state.lock().expect("launcher state lock").search_jobs = SearchJobs::default();
-        launcher.set_search_pending(false);
+    if let Err(error) = slint::spawn_local(runner) {
+        state.lock_recover().search_jobs.runner_unavailable();
+        search_failed(launcher, &error);
     }
+}
+
+fn search_failed(launcher: &LauncherWindow, error: &dyn std::fmt::Display) {
+    crate::diagnostics::error("launcher search", &format!("{error:#}"));
+    launcher.set_search_pending(false);
+    set_launcher_status(
+        launcher,
+        launcher.global::<I18n>().invoke_search_failed(),
+        true,
+    );
 }
 
 #[cfg(test)]
 mod tests {
     use super::SearchJobs;
+
+    #[test]
+    fn failed_search_allows_a_fresh_request_without_inheriting_enter()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::{I18n, LauncherWindow, Request, Work};
+        use slint::ComponentHandle;
+
+        let _runtime = slint_snapshot::SnapshotRuntime::new()?;
+        let launcher = LauncherWindow::new()?;
+        let request = || Request {
+            work: Work::Calculator("1+1".into()),
+            labels: super::super::search_labels(&launcher.global::<I18n>()),
+            selected_id: None,
+        };
+        let mut jobs = SearchJobs::default();
+        assert!(jobs.submit(request()));
+        jobs.accept_current();
+        let first = jobs.epoch();
+        launcher.set_search_pending(true);
+        jobs.runner_unavailable();
+        super::search_failed(&launcher, &"test worker unavailable");
+        assert!(!launcher.get_search_pending());
+        assert!(launcher.get_status_error());
+        assert!(jobs.submit(request()));
+        let (second, _) = jobs.take_next().unwrap();
+        assert_eq!(jobs.complete(first), None);
+        assert_eq!(jobs.complete(second), Some(false));
+        assert!(jobs.take_next().is_none());
+        assert!(jobs.submit(request()));
+        Ok(())
+    }
 
     #[test]
     fn completion_never_accepts_a_dismissed_or_superseded_query() {

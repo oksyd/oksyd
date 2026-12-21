@@ -258,6 +258,7 @@ export component EmptyState inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <string> action-text;
+    in property <string> action-id;
     in property <bool> show-action: false;
     in property <bool> enabled: true;
     in property <bool> error: false;
@@ -325,6 +326,7 @@ export component EmptyState inherits Rectangle {
                 alignment: center;
 
                 OksydButton {
+                    accessible-id: root.action-id;
                     text: root.action-text;
                     primary: true;
                     enabled: root.enabled;

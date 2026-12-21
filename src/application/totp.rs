@@ -22,6 +22,7 @@ use crate::{
     },
     screenshots::{ScreenshotDocument, ScreenshotEditorDocument, Selection},
     ui::{I18n, LauncherWindow, MainWindow, TotpItem},
+    worker::{self, RecoverLock},
 };
 
 use super::{
@@ -171,8 +172,10 @@ fn wire_reveal(main: &MainWindow, repository: &Arc<TotpRepository>) {
                 let generation = main.get_totp_reveal_generation();
                 drop(main);
                 let accounts = Arc::clone(&repository);
-                let result =
-                    blocking::unblock(move || accounts.current_code_with_validity(&id)).await;
+                let result = worker::unblock("oksyd-totp-reveal", move || {
+                    accounts.current_code_with_validity(&id)
+                })
+                .await;
                 let Some(main) = ui.upgrade() else {
                     break;
                 };
@@ -186,23 +189,28 @@ fn wire_reveal(main: &MainWindow, repository: &Arc<TotpRepository>) {
             }
             active.set(false);
         };
-        if slint::spawn_local(load).is_err() {
+        if let Err(error) = slint::spawn_local(load) {
             reading.set(false);
+            crate::diagnostics::error("TOTP reveal", &error.to_string());
             if let Some(main) = weak.upgrade() {
-                main.invoke_conceal_totp();
+                reveal_failed(&main);
             }
         }
     });
 }
 
+fn reveal_failed(main: &MainWindow) {
+    main.invoke_conceal_totp();
+    set_main_status(
+        main,
+        main.global::<I18n>().invoke_totp_reveal_failed(),
+        true,
+    );
+}
+
 fn present_code(main: &MainWindow, generation: i32, result: Result<CurrentCode>) {
     let Ok(code) = result else {
-        main.invoke_conceal_totp();
-        set_main_status(
-            main,
-            main.global::<I18n>().invoke_totp_reveal_failed(),
-            true,
-        );
+        reveal_failed(main);
         return;
     };
     let Ok(remaining) = code.valid_until.duration_since(SystemTime::now()) else {
@@ -222,19 +230,15 @@ fn present_code(main: &MainWindow, generation: i32, result: Result<CurrentCode>)
 }
 
 fn wire_backup(main: &MainWindow, state: &Arc<Mutex<State>>, repository: &Arc<TotpRepository>) {
-    let pending = Arc::new(Mutex::new(None::<PreparedImport>));
-    let pending_for_cancel = Arc::clone(&pending);
+    let pending = Rc::new(Cell::new(None::<PreparedImport>));
+    let pending_for_cancel = Rc::clone(&pending);
     main.on_cancel_totp_backup(move || {
-        pending_for_cancel
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        pending_for_cancel.take();
     });
 
     let weak = main.as_weak();
     let state = Arc::clone(state);
     let repository = Arc::clone(repository);
-    let pending_for_action = Arc::clone(&pending);
     main.on_backup_totp(move |mode, password| {
         let password = Zeroizing::new(password.to_string());
         if mode != 2 && password.chars().count() < 12 {
@@ -247,20 +251,19 @@ fn wire_backup(main: &MainWindow, state: &Arc<Mutex<State>>, repository: &Arc<To
         if main.get_totp_backup_busy() {
             return;
         }
-        let reviewed = pending_for_action
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .take();
+        let reviewed = pending.take();
         main.set_totp_backup_busy(true);
         main.set_totp_backup_error("".into());
         let labels = backup_labels(&main.global::<I18n>());
         let weak = weak.clone();
         let state = Arc::clone(&state);
         let repository = Arc::clone(&repository);
-        let pending = Arc::clone(&pending_for_action);
-        thread::spawn(move || {
-            let result = perform_backup(mode, &password, &labels, &repository, reviewed);
-            let _ = slint::invoke_from_event_loop(move || {
+        let accounts = Arc::clone(&repository);
+        let pending = Rc::clone(&pending);
+        worker::run(
+            "oksyd-totp-backup",
+            move || perform_backup(mode, &password, &labels, &accounts, reviewed),
+            move |result| {
                 let Some(main) = weak.upgrade() else {
                     return;
                 };
@@ -289,10 +292,7 @@ fn wire_backup(main: &MainWindow, state: &Arc<Mutex<State>>, repository: &Arc<To
                         if !main.get_show_totp_backup() {
                             return;
                         }
-                        pending
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner)
-                            .replace(prepared);
+                        pending.set(Some(prepared));
                         main.set_totp_backup_mode(2);
                         main.set_totp_backup_preview_total(
                             i32::try_from(preview.total).unwrap_or(i32::MAX),
@@ -316,8 +316,8 @@ fn wire_backup(main: &MainWindow, state: &Arc<Mutex<State>>, repository: &Arc<To
                         );
                     }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -417,7 +417,7 @@ fn reconcile_current_selection(
         main.get_active_page(),
         !available_ids.is_empty(),
     );
-    let mut state = state.lock().expect("launcher state lock");
+    let mut state = state.lock_recover();
     reconcile_management_selection(&mut state.selected_totp, &available_ids, management_active);
     (
         management_active,
@@ -435,11 +435,7 @@ fn wire_management_query(
     let repository_for_query = Arc::clone(repository);
     main.on_totp_query_edited(move |query| {
         if let Some(main) = weak.upgrade() {
-            state_for_query
-                .lock()
-                .expect("launcher state lock")
-                .selected_totp
-                .clear();
+            state_for_query.lock_recover().selected_totp.clear();
             main.set_totp_arrange_mode(false);
             main.set_show_bulk_totp_delete(false);
             refresh(
@@ -469,11 +465,7 @@ fn wire_management_mode(
                 main.get_active_page(),
                 has_accounts,
             );
-            state_for_mode
-                .lock()
-                .expect("launcher state lock")
-                .selected_totp
-                .clear();
+            state_for_mode.lock_recover().selected_totp.clear();
             main.set_totp_arrange_mode(enabled);
             main.set_show_bulk_totp_delete(false);
             refresh(
@@ -500,6 +492,9 @@ fn wire_management_move(
         let Some(main) = weak.upgrade() else {
             return;
         };
+        if main.get_busy() {
+            return;
+        }
         let account_exists = repository_for_move
             .accounts()
             .iter()
@@ -512,11 +507,7 @@ fn wire_management_move(
         );
         if !management_active || !matches!(direction, -1 | 1) {
             if !management_active {
-                state_for_move
-                    .lock()
-                    .expect("launcher state lock")
-                    .selected_totp
-                    .clear();
+                state_for_move.lock_recover().selected_totp.clear();
                 main.set_totp_arrange_mode(false);
                 main.set_show_bulk_totp_delete(false);
             }
@@ -528,25 +519,34 @@ fn wire_management_move(
             );
             return;
         }
-        let weak = weak.clone();
+        // Keep the displayed order stable until this move has committed.
+        main.set_busy(true);
         let windows = windows_for_move.clone();
         let state = Arc::clone(&state_for_move);
         let repository = Arc::clone(&repository_for_move);
+        let accounts = Arc::clone(&repository_for_move);
         let id = id.to_string();
-        thread::spawn(move || {
-            let result = repository.move_account(&id, direction);
-            let _ = weak.upgrade_in_event_loop(move |main| match result {
-                Ok(_) => refresh_all(&windows, &state, &repository),
-                Err(error) => {
-                    crate::diagnostics::error("TOTP ordering", &format!("{error:#}"));
-                    set_main_status(
-                        &main,
-                        main.global::<I18n>().invoke_totp_order_update_failed(),
-                        true,
-                    );
+        worker::run(
+            "oksyd-totp-move",
+            move || accounts.move_account(&id, direction),
+            move |result| {
+                let Some(main) = windows.main.upgrade() else {
+                    return;
+                };
+                main.set_busy(false);
+                match result {
+                    Ok(_) => refresh_all(&windows, &state, &repository),
+                    Err(error) => {
+                        crate::diagnostics::error("TOTP ordering", &format!("{error:#}"));
+                        set_main_status(
+                            &main,
+                            main.global::<I18n>().invoke_totp_order_update_failed(),
+                            true,
+                        );
+                    }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -571,7 +571,7 @@ fn wire_management_selection(
                 account_exists,
             );
             {
-                let mut state = state_for_selection.lock().expect("launcher state lock");
+                let mut state = state_for_selection.lock_recover();
                 if management_active && selected {
                     state.selected_totp.insert(id.to_string());
                 } else if management_active {
@@ -657,21 +657,21 @@ fn wire_management_bulk_delete(
         }
         main.set_bulk_totp_delete_error("".into());
         main.set_busy(true);
-        let weak = weak.clone();
         let windows = windows_for_delete.clone();
         let state = Arc::clone(&state_for_delete);
         let repository = Arc::clone(&repository_for_delete);
-        thread::spawn(move || {
-            let result = repository.delete_many(&ids);
-            let _ = weak.upgrade_in_event_loop(move |main| {
+        let accounts = Arc::clone(&repository_for_delete);
+        worker::run(
+            "oksyd-totp-bulk-delete",
+            move || accounts.delete_many(&ids),
+            move |result| {
+                let Some(main) = windows.main.upgrade() else {
+                    return;
+                };
                 main.set_busy(false);
                 match result {
                     Ok(count) => {
-                        state
-                            .lock()
-                            .expect("launcher state lock")
-                            .selected_totp
-                            .clear();
+                        state.lock_recover().selected_totp.clear();
                         main.invoke_close_bulk_totp_delete();
                         main.set_totp_arrange_mode(false);
                         set_main_status(
@@ -689,8 +689,8 @@ fn wire_management_bulk_delete(
                         );
                     }
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -812,9 +812,10 @@ fn start_qr_import(target: QrImportTarget, source: QrImageSource) {
             )
         }
     };
-    thread::spawn(move || {
-        let result = load_totp_qr(source, &labels);
-        let _ = slint::invoke_from_event_loop(move || match target {
+    worker::run(
+        "oksyd-totp-qr",
+        move || load_totp_qr(source, &labels),
+        move |result| match target {
             QrImportTarget::Main(weak) => {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_busy(false);
@@ -827,14 +828,14 @@ fn start_qr_import(target: QrImportTarget, source: QrImageSource) {
                     finish_qr_import_launcher(&ui, result);
                 }
             }
-        });
-    });
+        },
+    );
 }
 
 fn load_totp_qr(
     source: QrImageSource,
     labels: &(String, String, String),
-) -> Result<Option<String>> {
+) -> Result<Option<Zeroizing<String>>> {
     let document = match source {
         QrImageSource::Clipboard => {
             let image = clipboard::current_image()?;
@@ -865,12 +866,13 @@ fn load_totp_qr(
     let payload = ScreenshotEditorDocument::new(document)
         .scan_qr(Selection::FULL)
         .into_iter()
+        .map(Zeroizing::new)
         .find(|payload| parse_provisioning_uri(payload).is_ok())
         .context("the image does not contain a valid TOTP QR code")?;
     Ok(Some(payload))
 }
 
-fn finish_qr_import_main(main: &MainWindow, result: Result<Option<String>>) {
+fn finish_qr_import_main(main: &MainWindow, result: Result<Option<Zeroizing<String>>>) {
     match result {
         Ok(Some(uri)) => {
             apply_provisioning_to_main(main, &uri);
@@ -878,6 +880,9 @@ fn finish_qr_import_main(main: &MainWindow, result: Result<Option<String>>) {
         }
         Ok(None) => {}
         Err(error) => {
+            if error.is::<worker::WorkerFailure>() {
+                main.set_totp_secret("".into());
+            }
             crate::diagnostics::warn("TOTP QR import", &format!("{error:#}"));
             let message = main.global::<I18n>().invoke_totp_qr_import_failed();
             main.set_totp_form_error(message);
@@ -885,7 +890,7 @@ fn finish_qr_import_main(main: &MainWindow, result: Result<Option<String>>) {
     }
 }
 
-fn finish_qr_import_launcher(launcher: &LauncherWindow, result: Result<Option<String>>) {
+fn finish_qr_import_launcher(launcher: &LauncherWindow, result: Result<Option<Zeroizing<String>>>) {
     match result {
         Ok(Some(uri)) => {
             apply_provisioning_to_launcher(launcher, &uri);
@@ -893,6 +898,10 @@ fn finish_qr_import_launcher(launcher: &LauncherWindow, result: Result<Option<St
         }
         Ok(None) => {}
         Err(error) => {
+            if error.is::<worker::WorkerFailure>() {
+                launcher.set_totp_secret("".into());
+                launcher.set_totp_secret_visible(false);
+            }
             crate::diagnostics::warn("TOTP QR import", &format!("{error:#}"));
             let message = launcher.global::<I18n>().invoke_totp_qr_import_failed();
             launcher.set_totp_form_error(message);
@@ -963,12 +972,7 @@ fn wire_copy_cancellation(
         let state = Arc::clone(state);
         let windows = windows.clone();
         move || {
-            if state
-                .lock()
-                .expect("launcher state lock")
-                .totp_copy
-                .cancel(target)
-            {
+            if state.lock_recover().totp_copy.cancel(target) {
                 dismiss_copy(&windows, target);
             }
         }
@@ -996,7 +1000,7 @@ pub(super) fn refresh(
         !available_ids.is_empty(),
     );
     let (favorites, selected, applications) = {
-        let mut state = state.lock().expect("launcher state lock");
+        let mut state = state.lock_recover();
         reconcile_management_selection(&mut state.selected_totp, &available_ids, management_active);
         (
             state.favorites.clone(),
@@ -1145,23 +1149,25 @@ fn save(
         repository: Arc::clone(repository),
         preferences: Arc::clone(preferences),
     };
-    thread::spawn(move || {
-        let editing = !id.is_empty();
-        let result = context.repository.save(AccountEdit {
-            id: editing.then_some(id.as_str()),
-            issuer: &issuer,
-            name: &name,
-            secret: Some(&secret),
-            settings: Some(CodeSettings {
-                algorithm,
-                digits,
-                period,
-            }),
-        });
-        let _ = slint::invoke_from_event_loop(move || {
-            finish_save(&context, origin, editing, copy_after, result);
-        });
-    });
+    let editing = !id.is_empty();
+    let accounts = Arc::clone(repository);
+    worker::run(
+        "oksyd-totp-save",
+        move || {
+            accounts.save(AccountEdit {
+                id: editing.then_some(id.as_str()),
+                issuer: &issuer,
+                name: &name,
+                secret: Some(&secret),
+                settings: Some(CodeSettings {
+                    algorithm,
+                    digits,
+                    period,
+                }),
+            })
+        },
+        move |result| finish_save(&context, origin, editing, copy_after, result),
+    );
 }
 
 fn save_request_allowed(windows: &UiHandles, request: &SaveRequest) -> bool {
@@ -1218,7 +1224,12 @@ fn finish_save(
         }
         Err(error) => {
             crate::diagnostics::error("TOTP account save", &format!("{error:#}"));
-            report_save_failure(&context.windows, origin, editing);
+            report_save_failure(
+                &context.windows,
+                origin,
+                editing,
+                error.is::<worker::WorkerFailure>(),
+            );
         }
     }
 }
@@ -1254,10 +1265,13 @@ fn finish_successful_save(
     }
 }
 
-fn report_save_failure(windows: &UiHandles, origin: FormOrigin, editing: bool) {
+fn report_save_failure(windows: &UiHandles, origin: FormOrigin, editing: bool, clear_secret: bool) {
     match origin {
         FormOrigin::Main => {
             if let Some(main) = windows.main.upgrade() {
+                if clear_secret {
+                    main.set_totp_secret("".into());
+                }
                 let messages = main.global::<I18n>();
                 let message = if editing {
                     messages.invoke_totp_update_failed()
@@ -1269,6 +1283,10 @@ fn report_save_failure(windows: &UiHandles, origin: FormOrigin, editing: bool) {
         }
         FormOrigin::Launcher => {
             if let Some(launcher) = windows.launcher.upgrade() {
+                if clear_secret {
+                    launcher.set_totp_secret("".into());
+                    launcher.set_totp_secret_visible(false);
+                }
                 let message = launcher.global::<I18n>().invoke_totp_add_failed();
                 launcher.set_totp_form_error(message);
             }
@@ -1377,10 +1395,12 @@ fn delete(
 
     let windows = windows.clone();
     let state = Arc::clone(state);
+    let accounts = Arc::clone(repository);
     let repository = Arc::clone(repository);
-    thread::spawn(move || {
-        let result = repository.delete(&id);
-        let _ = slint::invoke_from_event_loop(move || {
+    worker::run(
+        "oksyd-totp-delete",
+        move || accounts.delete(&id),
+        move |result| {
             if let Some(main) = windows.main.upgrade() {
                 main.set_busy(false);
                 match &result {
@@ -1405,8 +1425,8 @@ fn delete(
             if result.is_ok() {
                 refresh_all(&windows, &state, &repository);
             }
-        });
-    });
+        },
+    );
 }
 
 pub(super) fn copy(
@@ -1418,7 +1438,7 @@ pub(super) fn copy(
     target: CopyTarget,
 ) {
     let (token, previous, clipboard, ticket) = {
-        let mut state = state.lock().expect("launcher state lock");
+        let mut state = state.lock_recover();
         let (token, previous) = state.totp_copy.begin(target);
         let query = matches!(target, CopyTarget::Launcher).then_some(state.query.as_str());
         let ticket = state.usage.begin(&format!("totp:{id}"), query);
@@ -1448,51 +1468,46 @@ pub(super) fn copy(
     let state = Arc::clone(state);
     let repository = Arc::clone(repository);
     let clear_after = preferences
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .lock_recover()
         .clipboard_clear()
         .seconds()
         .map(Duration::from_secs);
-    thread::spawn(move || {
-        let result = repository
-            .current_code_with_validity(&id)
-            .and_then(|mut code| {
-                if code.valid_for_seconds <= 2 {
-                    thread::sleep(Duration::from_millis(
-                        code.valid_for_seconds.saturating_mul(1_000) + 80,
-                    ));
-                    if token.is_cancelled() {
-                        return Ok(());
-                    }
-                    code = repository.current_code_with_validity(&id)?;
+    let current = token.clone();
+    worker::run(
+        "oksyd-totp-copy",
+        move || {
+            let mut code = repository.current_code_with_validity(&id)?;
+            if code.valid_for_seconds <= 2 {
+                thread::sleep(Duration::from_millis(
+                    code.valid_for_seconds.saturating_mul(1_000) + 80,
+                ));
+                if token.is_cancelled() {
+                    return Ok(id);
                 }
-                clipboard.copy_code(code.value, clear_after, || !token.is_cancelled())
-            });
-        if token.is_cancelled() {
-            return;
-        }
-        if result.is_ok()
-            && let Some(ticket) = ticket
-        {
-            ticket.complete();
-        }
-        let _ = slint::invoke_from_event_loop(move || {
-            if state
-                .lock()
-                .expect("launcher state lock")
-                .totp_copy
-                .finish(&token)
+                code = repository.current_code_with_validity(&id)?;
+            }
+            clipboard.copy_code(code.value, clear_after, || !token.is_cancelled())?;
+            if !token.is_cancelled()
+                && let Some(ticket) = ticket
             {
+                ticket.complete();
+            }
+            Ok(id)
+        },
+        move |result| {
+            if !state.lock_recover().totp_copy.finish(&current) {
+                return;
+            }
+            let result = result.map(|id| {
                 if matches!(target, CopyTarget::Main)
-                    && result.is_ok()
                     && let Some(main) = windows.main.upgrade()
                 {
                     main.set_totp_copied_id(id.into());
                 }
-                finish_copy_ui(&windows, target, result, clear_after);
-            }
-        });
-    });
+            });
+            finish_copy_ui(&windows, target, result, clear_after);
+        },
+    );
 }
 
 fn finish_copy_ui(
@@ -1568,6 +1583,33 @@ fn dismiss_copy(windows: &UiHandles, target: CopyTarget) {
 mod tests {
     use super::{CopyRequests, CopyTarget, management_is_active, reconcile_management_selection};
     use std::collections::BTreeSet;
+
+    #[test]
+    fn rejected_qr_import_releases_both_windows_and_clears_secret_inputs() {
+        use super::{LauncherWindow, MainWindow, QrImageSource, QrImportTarget, start_qr_import};
+        use slint::ComponentHandle;
+
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let launcher = LauncherWindow::new().unwrap();
+        // This backend rejects scheduling before any clipboard or file I/O.
+        assert!(slint::spawn_local(async {}).is_err());
+        main.set_totp_secret("example".into());
+        launcher.set_totp_secret("example".into());
+        launcher.set_totp_secret_visible(true);
+        start_qr_import(QrImportTarget::Main(main.as_weak()), QrImageSource::File);
+        start_qr_import(
+            QrImportTarget::Launcher(launcher.as_weak()),
+            QrImageSource::Clipboard,
+        );
+        assert!(!main.get_busy());
+        assert!(!launcher.get_busy());
+        assert!(main.get_totp_secret().is_empty());
+        assert!(launcher.get_totp_secret().is_empty());
+        assert!(!launcher.get_totp_secret_visible());
+        assert!(!main.get_totp_form_error().is_empty());
+        assert!(!launcher.get_totp_form_error().is_empty());
+    }
 
     #[test]
     fn cancellation_and_completion_are_scoped_to_the_current_window_request() {

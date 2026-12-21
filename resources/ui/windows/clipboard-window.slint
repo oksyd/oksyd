@@ -30,6 +30,7 @@ export component ClipboardWindow inherits OksydWindow {
     private property <ClipboardItem> current: root.items[root.selection];
     private property <bool> paste: root.can-paste && !root.current.is-image;
     private property <bool> focused: search.has-focus;
+    private property <bool> presented: false;
     pure callback preview-image(string) -> image;
     pure callback preview-text(string) -> string;
     callback filter(string);
@@ -42,10 +43,33 @@ export component ClipboardWindow inherits OksydWindow {
     callback dismiss();
     callback refresh();
 
-    public function focus-search() { search.focus(); }
-    changed focused => {
-        if !root.focused { root.dismiss(); }
+    public function prepare-for-show() {
+        dismiss-on-blur.stop();
+        root.presented = true;
+        search.focus();
+        list.reveal-selection();
     }
+
+    public function prepare-for-hide() {
+        root.presented = false;
+        dismiss-on-blur.stop();
+    }
+
+    // Slint can evaluate change handlers while drawing. On Wayland, hiding
+    // destroys the canvas, so leave the current frame before dismissing.
+    changed focused => {
+        if root.presented && !root.focused { dismiss-on-blur.start(); }
+        else { dismiss-on-blur.stop(); }
+    }
+    dismiss-on-blur := Timer {
+        running: false;
+        interval: 0ms;
+        triggered => {
+            self.stop();
+            if root.presented && !root.focused { root.dismiss(); }
+        }
+    }
+
     public function reveal-selection() { list.reveal-selection(); }
     function accept-current(copy-only: bool) {
         if root.busy { return; }

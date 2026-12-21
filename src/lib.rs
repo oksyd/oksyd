@@ -1,3 +1,17 @@
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 pub const APP_ID: &str = "io.oksyd.Oksyd";
 pub const APP_NAME: &str = "oksyd";
 
@@ -28,3 +42,4 @@ pub mod search;
 pub mod ui;
 mod updates;
 pub mod usage;
+mod worker;

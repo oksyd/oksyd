@@ -95,11 +95,15 @@ impl PendingConfigBackup {
         preferences: &mut Preferences,
         favorites: &FavoritesRepository,
         applications: &ApplicationPreferencesRepository,
+        active_shortcuts: ShortcutPreferences,
     ) -> Result<()> {
         let old_preferences = preferences.portable();
         let old_favorites = favorites.snapshot();
+        let mut imported = self.backup.preferences.clone();
+        imported.hotkey = active_shortcuts.launcher;
+        imported.clipboard_hotkey = active_shortcuts.clipboard;
         preferences
-            .replace_portable(self.backup.preferences.clone())
+            .replace_portable(imported)
             .context("failed to import preferences")?;
         if let Err(error) = favorites.replace_all(self.backup.favorites.clone()) {
             preferences
@@ -205,7 +209,12 @@ mod tests {
         assert_eq!(pending.preview().favorites, 1);
         assert_eq!(pending.preview().application_preferences, 1);
         pending
-            .apply(&mut preferences, &favorites, &applications)
+            .apply(
+                &mut preferences,
+                &favorites,
+                &applications,
+                pending.shortcuts(),
+            )
             .unwrap();
         assert!(favorites.snapshot().contains("desktop:firefox.desktop"));
         assert_eq!(

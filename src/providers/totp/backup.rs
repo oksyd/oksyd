@@ -6,7 +6,6 @@ use std::{collections::HashSet, fs, path::Path, sync::Arc};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 
 use super::{
@@ -171,7 +170,7 @@ impl TotpRepository {
         let mut account_labels = Vec::new();
         for entry in &payload.accounts {
             let account = TotpAccount {
-                id: Uuid::new_v4().to_string(),
+                id: crate::persistence::random_uuid()?.to_string(),
                 issuer: entry.issuer.trim().to_owned(),
                 name: entry.name.trim().to_owned(),
                 algorithm: entry.algorithm,

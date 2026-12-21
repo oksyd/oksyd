@@ -1,8 +1,6 @@
-use std::{
-    sync::{Arc, Mutex},
-    thread,
-    time::Duration,
-};
+use std::sync::{Arc, Mutex};
+#[cfg(all(unix, not(target_os = "macos")))]
+use std::{thread, time::Duration};
 
 use anyhow::Context;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
@@ -12,6 +10,7 @@ use crate::{
     matching::SearchText,
     providers::{apps, totp::TotpRepository},
     ui::{ApplicationActionItem, ApplicationItem, I18n, IconSampler, MainWindow},
+    worker::{self, RecoverLock},
 };
 
 use super::{
@@ -82,6 +81,7 @@ fn wire_preferences(
     repository: &Arc<ApplicationPreferencesRepository>,
 ) {
     wire_preference_editor(main, state);
+    wire_entry_reveal(main);
 
     let weak = main.as_weak();
     let windows_for_save = windows.clone();
@@ -121,24 +121,26 @@ fn wire_preferences(
         let state = Arc::clone(&state_for_save);
         let totp = Arc::clone(&totp_for_save);
         let repository = Arc::clone(&repository_for_save);
-        thread::spawn(move || {
-            let result = repository
-                .set(
+        worker::run(
+            "oksyd-app-save",
+            move || {
+                repository.set(
                     &id,
                     &alias,
                     &keywords,
                     hidden,
                     &hidden_actions,
                     preferred_action.as_deref(),
-                )
-                .map(|()| repository.snapshot());
-            let _ = weak.upgrade_in_event_loop(move |main| {
+                )?;
+                Ok((id, repository.snapshot()))
+            },
+            move |result| {
+                let Some(main) = weak.upgrade() else { return };
                 main.set_busy(false);
                 match result {
-                    Ok(snapshot) => {
+                    Ok((id, snapshot)) => {
                         state
-                            .lock()
-                            .expect("launcher state lock")
+                            .lock_recover()
                             .apply_application_preferences(snapshot, Some(&id));
                         main.invoke_close_application_details();
                         set_main_status(
@@ -159,25 +161,35 @@ fn wire_preferences(
                         );
                     }
                 }
-            });
-        });
+            },
+        );
     });
+}
 
+fn wire_entry_reveal(main: &MainWindow) {
     let weak = main.as_weak();
     main.on_reveal_application_entry(move |path| {
-        let path = std::path::PathBuf::from(path.as_str());
+        let path = path.to_string();
+        let target = std::path::PathBuf::from(&path);
         let weak = weak.clone();
-        thread::spawn(move || {
-            let result = crate::platform::open::reveal(&path);
-            let _ = weak.upgrade_in_event_loop(move |main| {
+        worker::run(
+            "oksyd-app-reveal",
+            move || crate::platform::open::reveal(&target),
+            move |result| {
                 if let Err(error) = result {
                     crate::diagnostics::error("application entry reveal", &format!("{error:#}"));
+                    let Some(main) = weak.upgrade() else { return };
+                    if !main.get_show_application_details()
+                        || main.get_selected_application().source_path.as_str() != path
+                    {
+                        return;
+                    }
                     main.set_application_details_error(
                         main.global::<I18n>().invoke_result_location_open_failed(),
                     );
                 }
-            });
-        });
+            },
+        );
     });
 }
 
@@ -194,7 +206,7 @@ fn wire_preference_editor(main: &MainWindow, state: &Arc<Mutex<State>>) {
             return;
         }
         let (application, favorite) = {
-            let state = state_for_open.lock().expect("launcher state lock");
+            let state = state_for_open.lock_recover();
             let selected = state.applications.iter().find(|app| app.id == id.as_str());
             (selected.cloned(), state.favorites.contains(id.as_str()))
         };
@@ -299,7 +311,7 @@ pub(super) fn start_scan(
     totp_repository: &Arc<TotpRepository>,
 ) {
     {
-        let mut state = state.lock().expect("launcher state lock");
+        let mut state = state.lock_recover();
         if state.scanning {
             state.rescan_requested = true;
             return;
@@ -323,66 +335,58 @@ pub(super) fn start_scan(
     let windows = windows.clone();
     let state = Arc::clone(state);
     let totp_repository = Arc::clone(totp_repository);
-    thread::spawn(move || {
-        let result = apps::discover();
-        let _ = slint::invoke_from_event_loop(move || {
-            let (count, status_error, rescan_requested) = match result {
-                Ok(mut applications) => {
-                    let preferences = state
-                        .lock()
-                        .expect("launcher state lock")
-                        .application_preferences
-                        .clone();
-                    for application in &mut applications {
-                        preferences.apply(application);
-                    }
-                    let count = applications.len();
-                    let mut state_guard = state.lock().expect("launcher state lock");
-                    state_guard.applications = applications.into();
-                    state_guard.scanning = false;
-                    let rescan_requested = std::mem::take(&mut state_guard.rescan_requested);
-                    (Some(count), false, rescan_requested)
+    worker::run("oksyd-app-index", apps::discover, move |result| {
+        let count = match result {
+            Ok(mut applications) => {
+                let preferences = state.lock_recover().application_preferences.clone();
+                for application in &mut applications {
+                    preferences.apply(application);
                 }
-                Err(error) => {
-                    crate::diagnostics::error("application indexing", &format!("{error:#}"));
-                    let mut state_guard = state.lock().expect("launcher state lock");
-                    state_guard.scanning = false;
-                    let rescan_requested = std::mem::take(&mut state_guard.rescan_requested);
-                    (None, true, rescan_requested)
-                }
-            };
-            if let Some(main) = windows.main.upgrade() {
-                main.set_indexing(false);
-                let messages = main.global::<I18n>();
-                let status = count.map_or_else(
-                    || messages.invoke_application_index_failed(),
-                    |count| {
-                        messages.invoke_indexed_ubuntu_applications(
-                            i32::try_from(count).unwrap_or(i32::MAX),
-                        )
-                    },
-                );
-                set_main_status(&main, status, status_error);
+                let count = applications.len();
+                state.lock_recover().applications = applications.into();
+                Some(count)
             }
-            if let Some(launcher) = windows.launcher.upgrade() {
-                launcher.set_indexing(false);
-                let messages = launcher.global::<I18n>();
-                let status = count.map_or_else(
-                    || messages.invoke_application_index_failed(),
-                    |count| {
-                        messages.invoke_indexed_ubuntu_applications(
-                            i32::try_from(count).unwrap_or(i32::MAX),
-                        )
-                    },
-                );
-                let status = messages.invoke_launcher_ready_status(status);
-                set_launcher_status(&launcher, status, status_error);
+            Err(error) => {
+                crate::diagnostics::error("application indexing", &format!("{error:#}"));
+                None
             }
-            refresh_all(&windows, &state, &totp_repository);
-            if rescan_requested {
-                start_scan(&windows, &state, &totp_repository);
-            }
-        });
+        };
+        let rescan_requested = {
+            let mut state = state.lock_recover();
+            state.scanning = false;
+            std::mem::take(&mut state.rescan_requested)
+        };
+        if let Some(main) = windows.main.upgrade() {
+            main.set_indexing(false);
+            let messages = main.global::<I18n>();
+            let status = count.map_or_else(
+                || messages.invoke_application_index_failed(),
+                |count| {
+                    messages.invoke_indexed_ubuntu_applications(
+                        i32::try_from(count).unwrap_or(i32::MAX),
+                    )
+                },
+            );
+            set_main_status(&main, status, count.is_none());
+        }
+        if let Some(launcher) = windows.launcher.upgrade() {
+            launcher.set_indexing(false);
+            let messages = launcher.global::<I18n>();
+            let status = count.map_or_else(
+                || messages.invoke_application_index_failed(),
+                |count| {
+                    messages.invoke_indexed_ubuntu_applications(
+                        i32::try_from(count).unwrap_or(i32::MAX),
+                    )
+                },
+            );
+            let status = messages.invoke_launcher_ready_status(status);
+            set_launcher_status(&launcher, status, count.is_none());
+        }
+        refresh_all(&windows, &state, &totp_repository);
+        if rescan_requested {
+            start_scan(&windows, &state, &totp_repository);
+        }
     });
 }
 
@@ -489,7 +493,7 @@ fn application_catalog_changed(event: &notify::Event) -> bool {
 pub(super) fn refresh(main: &MainWindow, state: &Arc<Mutex<State>>, query: &str) {
     let messages = main.global::<I18n>();
     let (snapshot, favorites) = {
-        let state = state.lock().expect("launcher state lock");
+        let state = state.lock_recover();
         (Arc::clone(&state.applications), state.favorites.clone())
     };
     let query = SearchText::new(query.trim());
@@ -628,12 +632,13 @@ pub(super) fn launch(
     origin: LaunchOrigin,
     action_id: Option<String>,
 ) {
-    let (catalog, ticket) = {
-        let state = state.lock().expect("launcher state lock");
+    let (catalog, ticket, epoch) = {
+        let state = state.lock_recover();
         let query = matches!(origin, LaunchOrigin::Launcher).then_some(state.query.as_str());
         (
             Arc::clone(&state.applications),
             state.usage.begin(id, query),
+            state.search_jobs.epoch(),
         )
     };
     let Some(index) = catalog.iter().position(|app| {
@@ -645,11 +650,11 @@ pub(super) fn launch(
     let name = catalog[index].display_name().to_owned();
     report_launch_started(windows, origin, &name);
 
-    let background_windows = windows.clone();
-    let background_name = name.clone();
-    let spawn_result = thread::Builder::new()
-        .name("oksyd-app-launch".into())
-        .spawn(move || {
+    let windows = windows.clone();
+    let state = Arc::clone(state);
+    worker::run(
+        "oksyd-app-launch",
+        move || {
             let application = &catalog[index];
             let result = match action_id {
                 Some(id) => application.launch_action(&id),
@@ -660,15 +665,17 @@ pub(super) fn launch(
             {
                 ticket.complete();
             }
-            let _ = slint::invoke_from_event_loop(move || {
-                report_launch_result(&background_windows, origin, &background_name, &result);
-            });
-        });
-
-    if let Err(error) = spawn_result {
-        crate::diagnostics::error("application launch task", &error.to_string());
-        report_launch_task_failure(windows, origin);
-    }
+            result
+        },
+        move |result| {
+            if matches!(origin, LaunchOrigin::Launcher)
+                && state.lock_recover().search_jobs.epoch() != epoch
+            {
+                return;
+            }
+            report_launch_result(&windows, origin, &name, &result);
+        },
+    );
 }
 
 fn report_launch_started(windows: &UiHandles, origin: LaunchOrigin, name: &str) {

@@ -10,6 +10,7 @@ export global I18n {
     pure callback setting-save-failed() -> string;
     pure callback operation-in-progress() -> string;
     pure callback shortcut-change-failed() -> string;
+    pure callback shortcut-settings-failed() -> string;
     pure callback shortcut-invalid() -> string;
     pure callback shortcut-conflict() -> string;
     pure callback usage-history-cleared() -> string;
@@ -69,6 +70,7 @@ export global I18n {
     pure callback application-started(string) -> string;
     pure callback application-start-failed(string) -> string;
     pure callback application-task-failed() -> string;
+    pure callback search-failed() -> string;
     pure callback application-preference-saved() -> string;
     pure callback application-preference-save-failed() -> string;
     pure callback application-source-user() -> string;
@@ -234,6 +236,7 @@ export global I18n {
     pure callback config-backup-filter() -> string;
     pure callback config-backup-exported() -> string;
     pure callback config-backup-imported() -> string;
+    pure callback config-backup-kept-shortcuts() -> string;
     pure callback config-backup-failed() -> string;
     pure callback config-backup-invalid() -> string;
     pure callback totp-backup-export-title() -> string;
@@ -255,6 +258,7 @@ export global I18n {
     setting-save-failed() => { return @tr("Couldn't save the setting"); }
     operation-in-progress() => { return @tr("Working…"); }
     shortcut-change-failed() => { return @tr("Couldn't register that global shortcut"); }
+    shortcut-settings-failed() => { return @tr("Couldn't open system shortcut settings"); }
     shortcut-invalid() => { return @tr("Press a shortcut with Ctrl, Alt, or Super"); }
     shortcut-conflict() => { return @tr("This shortcut is already in use by oksyd"); }
     usage-history-cleared() => { return @tr("Usage history cleared"); }
@@ -321,6 +325,7 @@ export global I18n {
     application-started(name) => { return @tr("Started {}", name); }
     application-start-failed(name) => { return @tr("Couldn't start {}", name); }
     application-task-failed() => { return @tr("Couldn't create the application launch task"); }
+    search-failed() => { return @tr("Search failed"); }
     application-preference-saved() => { return @tr("Application preferences saved"); }
     application-preference-save-failed() => { return @tr("Couldn't save the application preferences"); }
     application-source-user() => { return @tr("User application"); }
@@ -504,6 +509,7 @@ export global I18n {
     config-backup-filter() => { return @tr("oksyd configuration backup"); }
     config-backup-exported() => { return @tr("Configuration exported"); }
     config-backup-imported() => { return @tr("Configuration imported"); }
+    config-backup-kept-shortcuts() => { return @tr("Configuration imported. System shortcuts were kept."); }
     config-backup-failed() => { return @tr("Couldn't complete the configuration transfer"); }
     config-backup-invalid() => { return @tr("This isn't a valid oksyd configuration backup"); }
     totp-backup-export-title() => { return @tr("Export encrypted TOTP backup"); }

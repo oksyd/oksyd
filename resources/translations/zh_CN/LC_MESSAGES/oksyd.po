@@ -503,6 +503,9 @@ msgstr "无法启动 {}"
 msgid "Couldn't create the application launch task"
 msgstr "无法创建应用启动任务"
 
+msgid "Search failed"
+msgstr "搜索失败"
+
 msgid "Enter a shell command"
 msgstr "输入要执行的 Shell 命令"
 
@@ -1777,3 +1780,21 @@ msgstr "更改“{}”的快捷键"
 
 msgid "Manage accounts"
 msgstr "管理账户"
+
+msgid "Suggested: {}"
+msgstr "建议：{}"
+
+msgid "Enable"
+msgstr "启用"
+
+msgid "Retry"
+msgstr "重试"
+
+msgid "Global shortcut"
+msgstr "全局快捷键"
+
+msgid "Couldn't open system shortcut settings"
+msgstr "无法打开系统快捷键设置"
+
+msgid "Configuration imported. System shortcuts were kept."
+msgstr "配置已导入。已保留本机的系统快捷键。"

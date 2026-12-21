@@ -19,6 +19,7 @@ use crate::{
     },
     platform::file_dialog::{FileDialogKind, FileDialogOptions, choose_file},
     ui::{I18n, MainWindow, PasskeyItem},
+    worker,
 };
 
 use super::set_main_status;
@@ -39,6 +40,25 @@ struct Manager {
 }
 
 impl Manager {
+    fn new(main: &MainWindow) -> Rc<Self> {
+        Rc::new(Self {
+            main: main.as_weak(),
+            session: RefCell::default(),
+            pending: RefCell::default(),
+            timeout: Timer::default(),
+            epoch: Cell::default(),
+        })
+    }
+
+    fn selected_backup(&self) -> Option<PathBuf> {
+        // Leave the selection available for password retries, but release the
+        // borrow before any operation that may synchronously reset the vault.
+        match self.pending.borrow().as_ref()? {
+            PendingImport::Selected(path) => Some(path.clone()),
+            PendingImport::Reviewed(_) => None,
+        }
+    }
+
     fn reset(&self, main: &MainWindow) {
         self.epoch.set(self.epoch.get().wrapping_add(1));
         self.timeout.stop();
@@ -82,16 +102,20 @@ impl Manager {
     }
 
     fn refresh(&self, main: &MainWindow) {
-        if let Some(session) = self.session.borrow().as_ref() {
-            let entries = items(session, main, main.get_passkey_query().as_str());
+        let entries = self
+            .session
+            .borrow()
+            .as_ref()
+            .map(|session| items(session, main, main.get_passkey_query().as_str()));
+        if let Some(entries) = entries {
             main.set_passkey_credentials(ModelRc::new(VecModel::from(entries)));
         }
     }
 
-    fn run<T: 'static>(
+    fn run<T: Send + 'static>(
         self: &Rc<Self>,
         main: &MainWindow,
-        task: impl Future<Output = T> + 'static,
+        task: impl FnOnce() -> T + Send + 'static,
         finish: impl FnOnce(&Rc<Self>, &MainWindow, T) + 'static,
     ) {
         if main.get_passkey_manager_busy() {
@@ -102,20 +126,27 @@ impl Manager {
         self.touch();
         let manager = self.clone();
         let epoch = self.epoch.get();
-        let job = async move {
-            let result = task.await;
-            if manager.epoch.get() == epoch
-                && let Some(main) = manager.main.upgrade()
-            {
+        // An ordinary operation error may return a session for retry. A worker
+        // failure cannot, so discard all sensitive state and require an unlock.
+        worker::run(
+            "oksyd-passkeys",
+            move || Ok(task()),
+            move |result| {
+                if manager.epoch.get() != epoch {
+                    return;
+                }
+                let Some(main) = manager.main.upgrade() else {
+                    return;
+                };
+                let Ok(value) = result else {
+                    manager.locked(&main);
+                    return;
+                };
                 main.set_passkey_manager_busy(false);
-                finish(&manager, &main, result);
+                finish(&manager, &main, value);
                 manager.touch();
-            }
-        };
-        if let Err(error) = slint::spawn_local(job) {
-            crate::diagnostics::error("passkey task", &error.to_string());
-            self.locked(main);
-        }
+            },
+        );
     }
 
     fn error(&self, main: &MainWindow, error: &anyhow::Error, message: SharedString) {
@@ -142,10 +173,10 @@ impl Manager {
             self.locked(main);
             return;
         };
-        let job = blocking::unblock(move || {
+        let job = move || {
             let result = work(&mut vault);
             (vault, result)
-        });
+        };
         self.run(main, job, move |manager, main, (vault, result)| {
             manager.session.replace(Some(vault));
             match result {
@@ -156,14 +187,14 @@ impl Manager {
     }
 
     fn unlock(self: &Rc<Self>, main: &MainWindow, password: Zeroizing<String>, create: bool) {
+        clear_password(main);
         let Ok(path) = default_vault_path() else {
             main.set_passkey_manager_error(
                 main.global::<I18n>().invoke_vault_location_unavailable(),
             );
             return;
         };
-        clear_password(main);
-        let task = blocking::unblock(move || {
+        let task = move || {
             if create {
                 let mut session = VaultSession::create(path, &password)?;
                 session.persist()?;
@@ -171,7 +202,7 @@ impl Manager {
             } else {
                 VaultSession::open(path, &password)
             }
-        });
+        };
         self.run(main, task, move |manager, main, result| {
             let messages = main.global::<I18n>();
             match result {
@@ -212,10 +243,12 @@ impl Manager {
                 None,
             ),
         };
-        let filter = messages.invoke_passkey_backup_filter();
+        let title = title.to_string();
+        let accept = accept.to_string();
+        let filter = messages.invoke_passkey_backup_filter().to_string();
         // Never move a vault or its key into a potentially long-lived chooser.
-        let task = async move {
-            choose_file(&FileDialogOptions {
+        let task = move || {
+            pollster::block_on(choose_file(&FileDialogOptions {
                 kind,
                 title: &title,
                 accept_label: &accept,
@@ -223,8 +256,7 @@ impl Manager {
                 mime_types: &["application/json"],
                 globs: &["*.oksyd-passkeys"],
                 suggested_name,
-            })
-            .await
+            }))
         };
         self.run(main, task, move |manager, main, result| {
             let failure = main.global::<I18n>().invoke_passkey_backup_failed();
@@ -255,13 +287,7 @@ impl Manager {
 }
 
 pub(super) fn wire(main: &MainWindow) {
-    let manager = Rc::new(Manager {
-        main: main.as_weak(),
-        session: RefCell::default(),
-        pending: RefCell::default(),
-        timeout: Timer::default(),
-        epoch: Cell::default(),
-    });
+    let manager = Manager::new(main);
     let open = manager.clone();
     main.on_open_passkey_manager(move || {
         if let Some(main) = open.main.upgrade() {
@@ -435,11 +461,9 @@ fn wire_backup(main: &MainWindow, manager: &Rc<Manager>) {
             main.set_passkey_manager_error(messages.invoke_password_required());
             return;
         }
-        let pending = preview.pending.borrow();
-        let Some(PendingImport::Selected(path)) = pending.as_ref() else {
+        let Some(path) = preview.selected_backup() else {
             return;
         };
-        let path = path.clone();
         let password = Zeroizing::new(password.to_string());
         clear_password(&main);
         preview.with_session(
@@ -556,6 +580,63 @@ fn local_time(zone: &TimeZone, timestamp: u64, format: &str) -> SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn preview_with_a_lost_session_can_reset_the_pending_selection() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let manager = Manager::new(&main);
+        wire_backup(&main, &manager);
+        let path = PathBuf::from("backup.oksyd-passkeys");
+        manager
+            .pending
+            .replace(Some(PendingImport::Selected(path.clone())));
+        assert_eq!(manager.selected_backup(), Some(path));
+        main.set_passkey_manager_mode(5);
+        main.set_passkey_manager_unlocked(true);
+        main.set_passkey_manager_password("example".into());
+        main.set_passkey_manager_password_visible(true);
+        main.set_passkey_backup_preview("example account".into());
+
+        // No vault exists, so with_session synchronously cancels the preview.
+        // No chooser, decryption or worker is involved.
+        main.invoke_preview_passkey_backup(main.get_passkey_manager_password());
+
+        assert!(manager.pending.borrow().is_none());
+        assert!(!main.get_passkey_manager_busy());
+        assert!(!main.get_passkey_manager_unlocked());
+        assert_eq!(main.get_passkey_manager_mode(), 0);
+        assert!(main.get_passkey_manager_password().is_empty());
+        assert!(!main.get_passkey_manager_password_visible());
+        assert!(main.get_passkey_backup_preview().is_empty());
+        assert!(!main.get_passkey_manager_error().is_empty());
+    }
+
+    #[test]
+    fn rejected_vault_job_locks_and_drops_pending_sensitive_data() {
+        // The headless platform has no event-loop proxy. Scheduling must
+        // fail synchronously without leaving the UI busy or invoking finish.
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let manager = Manager::new(&main);
+        main.set_passkey_manager_unlocked(true);
+        main.set_passkey_manager_password("example".into());
+        main.set_passkey_manager_password_confirmation("example".into());
+        main.set_passkey_vault_delete_confirmation("example".into());
+        manager
+            .pending
+            .replace(Some(PendingImport::Selected("example".into())));
+        let epoch = manager.epoch.get();
+        manager.run(&main, || (), |_, _, ()| panic!("rejected task completed"));
+        assert_ne!(manager.epoch.get(), epoch);
+        assert!(!main.get_passkey_manager_busy());
+        assert!(!main.get_passkey_manager_unlocked());
+        assert!(main.get_passkey_manager_password().is_empty());
+        assert!(main.get_passkey_manager_password_confirmation().is_empty());
+        assert!(main.get_passkey_vault_delete_confirmation().is_empty());
+        assert!(manager.pending.borrow().is_none());
+        assert!(!main.get_passkey_manager_error().is_empty());
+    }
 
     #[test]
     fn passkey_dates_use_the_local_calendar_and_reject_out_of_range_times() {

@@ -23,6 +23,7 @@ use crate::{
     search::LauncherResult,
     ui::{ClipboardWindow, I18n, LauncherWindow, MainWindow, ScreenshotEditorWindow},
     usage::UsageRepository,
+    worker::RecoverLock,
 };
 
 mod applications;
@@ -106,18 +107,17 @@ enum LaunchOrigin {
     Launcher,
 }
 
-type LanguageChangeHook = Rc<RefCell<Option<Box<dyn Fn()>>>>;
+type LanguageChangeHook = Rc<RefCell<Option<Rc<dyn Fn()>>>>;
 // Implementations must install a replacement before releasing the active
 // binding. Returning an error therefore leaves the previous shortcut running,
 // which lets settings changes and configuration imports remain transactional.
-type HotkeyChangeHook = Rc<RefCell<Option<Box<dyn Fn(ShortcutPreferences) -> anyhow::Result<()>>>>>;
+type HotkeyChangeHook = Rc<dyn Fn(ShortcutPreferences) -> Result<()>>;
 
 pub struct Controller {
     state: Arc<Mutex<State>>,
     totp: Arc<TotpRepository>,
     windows: UiHandles,
     language_change_hook: LanguageChangeHook,
-    hotkey_change_hook: HotkeyChangeHook,
     _favorites: Arc<FavoritesRepository>,
     _application_preferences: Arc<ApplicationPreferencesRepository>,
     _clipboard_window: ClipboardWindow,
@@ -160,7 +160,6 @@ impl Controller {
             totp_warning,
         } = initialize_services(preferences)?;
         let language_change_hook = LanguageChangeHook::default();
-        let hotkey_change_hook = HotkeyChangeHook::default();
         let clipboard_window =
             ClipboardWindow::new().context("failed to create clipboard history")?;
         launcher.set_opaque_surface(main.get_opaque_surface());
@@ -207,6 +206,7 @@ impl Controller {
                 preferences: &preferences,
             },
         );
+        let hotkey_change_hook = settings::install_hotkeys(main, launcher, &preferences);
         settings::wire(
             main,
             settings::Dependencies {
@@ -236,7 +236,6 @@ impl Controller {
             totp,
             windows,
             language_change_hook,
-            hotkey_change_hook,
             _favorites: favorites,
             _application_preferences: application_preferences,
             _clipboard_window: clipboard_window,
@@ -253,19 +252,7 @@ impl Controller {
     /// Installs a callback for native surfaces whose cached labels must be
     /// invalidated after the language changes.
     pub fn set_language_change_hook(&self, hook: Box<dyn Fn()>) {
-        self.language_change_hook.replace(Some(hook));
-    }
-
-    /// Installs the platform-owned hotkey replacement callback after the
-    /// initial shortcut service has been created.
-    ///
-    /// The callback must leave the currently active shortcut untouched when it
-    /// returns an error.
-    pub fn set_hotkey_change_hook(
-        &self,
-        hook: Box<dyn Fn(ShortcutPreferences) -> anyhow::Result<()>>,
-    ) {
-        self.hotkey_change_hook.replace(Some(hook));
+        self.language_change_hook.replace(Some(hook.into()));
     }
 }
 
@@ -382,7 +369,7 @@ fn wire_favorites(
         let result = repository.toggle(id);
         if let Ok(favorite) = &result {
             let favorites = repository.snapshot();
-            state.lock().expect("launcher state lock").favorites = favorites;
+            state.lock_recover().favorites = favorites;
             if let Some(main) = windows.main.upgrade()
                 && main.get_show_application_details()
                 && main.get_selected_application().id == id
@@ -415,8 +402,7 @@ fn wire_favorites(
     launcher.on_toggle_pin(move |index| {
         let id = usize::try_from(index).ok().and_then(|index| {
             results
-                .lock()
-                .expect("launcher state lock")
+                .lock_recover()
                 .result(index)
                 .filter(|result| result.pinnable)
                 .map(|result| result.id.clone())
@@ -432,7 +418,7 @@ fn refresh_all(windows: &UiHandles, state: &Arc<Mutex<State>>, totp: &Arc<TotpRe
         refresh_dashboard(&main, state, totp);
     }
     if let Some(launcher) = windows.launcher.upgrade() {
-        let query = state.lock().expect("launcher state lock").query.clone();
+        let query = state.lock_recover().query.clone();
         launcher::refresh(&launcher, state, totp, &query);
     }
 }

@@ -26,7 +26,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(150);
 const IO_TIMEOUT: Duration = Duration::from_millis(300);
 const RETRY_DELAY: Duration = Duration::from_millis(50);
 const LISTENER_POLL_INTERVAL: Duration = Duration::from_millis(25);
-const MAX_REQUEST_BYTES: u64 = 512;
+const MAX_REQUEST_BYTES: u16 = 512;
 
 #[derive(Debug, Deserialize, Serialize)]
 struct Endpoint {
@@ -188,7 +188,7 @@ fn create_primary(lock_file: File, endpoint_path: &Path, app_id: &str) -> Result
         .local_addr()
         .context("failed to read the single-instance activation socket address")?
         .port();
-    let token = Uuid::new_v4().simple().to_string();
+    let token = crate::persistence::random_uuid()?.simple().to_string();
     let endpoint = Endpoint {
         protocol_version: PROTOCOL_VERSION,
         app_id: app_id.to_owned(),
@@ -266,7 +266,7 @@ fn send_activation(endpoint: &Endpoint, target: ActivationTarget) -> Result<()> 
 
     let mut response = String::new();
     BufReader::new(stream)
-        .take(MAX_REQUEST_BYTES)
+        .take(u64::from(MAX_REQUEST_BYTES))
         .read_line(&mut response)
         .context("failed to read the window activation response")?;
     if response.trim_end() != "OK" {
@@ -313,7 +313,7 @@ where
 
     let mut request = String::new();
     {
-        let mut reader = BufReader::new(&mut stream).take(MAX_REQUEST_BYTES);
+        let mut reader = BufReader::new(&mut stream).take(u64::from(MAX_REQUEST_BYTES));
         reader
             .read_line(&mut request)
             .context("failed to read the window activation request")?;
@@ -336,7 +336,7 @@ where
             .context("failed to reject an invalid activation request")?;
         return Ok(());
     };
-    if request.len() >= usize::try_from(MAX_REQUEST_BYTES).expect("request limit fits usize") {
+    if request.len() >= usize::from(MAX_REQUEST_BYTES) {
         stream
             .write_all(b"ERR\n")
             .context("failed to reject an invalid activation request")?;

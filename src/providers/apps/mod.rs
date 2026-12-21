@@ -543,6 +543,19 @@ Exec=/usr/bin/code --new-window
 
     #[cfg(all(unix, not(target_os = "macos")))]
     #[test]
+    fn malformed_icon_sizes_cannot_overflow_the_symbolic_score() {
+        use std::path::Path;
+
+        let malformed = Path::new("hicolor/-2147483648x16/apps/demo-symbolic.png");
+        let unknown = Path::new("hicolor/unknown/apps/demo-symbolic.png");
+        assert_eq!(
+            icon_candidate_score(malformed, 1),
+            icon_candidate_score(unknown, 1)
+        );
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
     fn recognizes_runtime_icon_formats() {
         assert!(has_supported_icon_extension(std::path::Path::new(
             "demo.svg"

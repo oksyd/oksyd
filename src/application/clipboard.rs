@@ -15,6 +15,7 @@ use crate::{
     platform::paste::PasteTarget,
     providers::clipboard::{ClipboardHistory, ClipboardKind, ClipboardPreview, ClipboardWatcher},
     ui::{ClipboardFilter, ClipboardItem, ClipboardWindow, I18n, MainWindow, OksydTheme, runtime},
+    worker,
 };
 
 struct Panel {
@@ -255,9 +256,13 @@ impl Panel {
         self.opening.set(true);
         let panel = Rc::clone(self);
         let generation = panel.generation.get();
-        if slint::spawn_local(async move {
-            let target = blocking::unblock(PasteTarget::focused).await;
-            if panel.generation.get() == generation {
+        worker::run(
+            "oksyd-clipboard-focus",
+            || Ok(PasteTarget::focused()),
+            move |target| {
+                if panel.generation.get() != generation {
+                    return;
+                }
                 panel.opening.set(false);
                 if !panel.blocked()
                     && !panel
@@ -266,15 +271,11 @@ impl Panel {
                         .upgrade()
                         .is_some_and(|launcher| launcher.window().is_visible())
                 {
-                    panel.show(target);
+                    // A failed focus lookup leaves the panel in copy-only mode.
+                    panel.show(target.unwrap_or_default());
                 }
-            }
-        })
-        .is_err()
-        {
-            self.opening.set(false);
-            self.show(None);
-        }
+            },
+        );
     }
 
     fn show(&self, target: Option<PasteTarget>) {
@@ -293,8 +294,7 @@ impl Panel {
             self.close();
             return;
         }
-        ui.invoke_focus_search();
-        ui.invoke_reveal_selection();
+        ui.invoke_prepare_for_show();
     }
 
     fn close(&self) {
@@ -302,7 +302,10 @@ impl Panel {
         self.opening.set(false);
         self.target.take();
         if let Some(ui) = self.windows.clipboard.upgrade() {
-            let _ = ui.hide();
+            ui.invoke_prepare_for_hide();
+            if let Err(error) = ui.hide() {
+                crate::diagnostics::error("clipboard window hide", &error.to_string());
+            }
             ui.set_query("".into());
             ui.set_error_message("".into());
             ui.set_selection(0);
@@ -458,28 +461,23 @@ impl Panel {
         main.set_busy(true);
         let history = Arc::clone(&self.history);
         let weak = main.as_weak();
-        let task = async move {
-            let result = blocking::unblock(move || history.copy(id)).await;
-            if let Some(main) = weak.upgrade() {
-                main.set_busy(false);
-                let messages = main.global::<I18n>();
-                if let Err(error) = result {
-                    crate::diagnostics::error("clipboard history copy", &format!("{error:#}"));
-                    super::set_main_status(&main, messages.invoke_result_copy_failed(), true);
-                    main.invoke_refresh_clipboard(true);
-                } else {
-                    super::set_main_status(&main, messages.invoke_result_copied(), false);
+        worker::run(
+            "oksyd-clipboard-copy",
+            move || history.copy(id),
+            move |result| {
+                if let Some(main) = weak.upgrade() {
+                    main.set_busy(false);
+                    let messages = main.global::<I18n>();
+                    if let Err(error) = result {
+                        crate::diagnostics::error("clipboard history copy", &format!("{error:#}"));
+                        super::set_main_status(&main, messages.invoke_result_copy_failed(), true);
+                        main.invoke_refresh_clipboard(true);
+                    } else {
+                        super::set_main_status(&main, messages.invoke_result_copied(), false);
+                    }
                 }
-            }
-        };
-        if slint::spawn_local(task).is_err() {
-            main.set_busy(false);
-            super::set_main_status(
-                &main,
-                main.global::<I18n>().invoke_result_copy_failed(),
-                true,
-            );
-        }
+            },
+        );
     }
 
     fn restore(self: &Rc<Self>, id: u64, paste: bool) {
@@ -494,41 +492,115 @@ impl Panel {
         let generation = panel.generation.get();
         let history = Arc::clone(&self.history);
         let window = ui.as_weak();
-        if slint::spawn_local(async move {
-            let result = blocking::unblock(move || history.restore(id)).await;
-            if panel.generation.get() != generation {
-                return;
-            }
-            let Some(ui) = window.upgrade() else {
-                return;
-            };
-            match result {
-                Ok(content) => {
-                    let target = panel.target.take();
-                    panel.close();
-                    if paste && let (Some(text), Some(target)) = (content, target) {
-                        blocking::unblock(move || target.paste(&text)).await;
+        worker::run(
+            "oksyd-clipboard-restore",
+            move || history.restore(id),
+            move |result| {
+                if panel.generation.get() != generation {
+                    return;
+                }
+                let Some(ui) = window.upgrade() else {
+                    return;
+                };
+                match result {
+                    Ok(content) => {
+                        let target = panel.target.take();
+                        panel.close();
+                        if paste && let (Some(text), Some(target)) = (content, target) {
+                            // Contents are already copied. Never retry an uncertain paste.
+                            worker::run(
+                                "oksyd-clipboard-paste",
+                                move || {
+                                    target.paste(&text);
+                                    Ok(())
+                                },
+                                drop,
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        crate::diagnostics::error(
+                            "clipboard history restore",
+                            &format!("{error:#}"),
+                        );
+                        ui.set_busy(false);
+                        ui.set_error_message(ui.global::<I18n>().invoke_result_copy_failed());
+                        panel.refresh(true);
                     }
                 }
-                Err(error) => {
-                    crate::diagnostics::error("clipboard history restore", &format!("{error:#}"));
-                    ui.set_busy(false);
-                    ui.set_error_message(ui.global::<I18n>().invoke_result_copy_failed());
-                    panel.refresh(true);
-                }
-            }
-        })
-        .is_err()
-        {
-            ui.set_busy(false);
-            ui.set_error_message(ui.global::<I18n>().invoke_result_copy_failed());
-        }
+            },
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{ClipboardItem, selected_index};
+
+    #[test]
+    fn clipboard_blur_only_closes_the_current_presentation()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use super::{ClipboardHistory, ClipboardWindow, MainWindow, UiHandles, screenshots};
+        use crate::ui::LauncherWindow;
+        use slint::{ComponentHandle, platform::WindowEvent};
+        use std::sync::Arc;
+
+        let runtime = slint_snapshot::SnapshotRuntime::new()?;
+        let main = MainWindow::new()?;
+        let launcher = LauncherWindow::new()?;
+        let panel = ClipboardWindow::new()?;
+        let window = panel.window();
+        runtime.set_size(window, (420, 554), 1.)?;
+        let windows = UiHandles {
+            main: main.as_weak(),
+            launcher: launcher.as_weak(),
+            clipboard: panel.as_weak(),
+            screenshot_editor: slint::Weak::default(),
+        };
+        // Keep history disabled: exercise the real callbacks without opening
+        // the system clipboard or probing another application's focus.
+        super::wire(
+            &main,
+            &panel,
+            &windows,
+            &Arc::new(ClipboardHistory::default()),
+            &Arc::new(screenshots::Session::default()),
+        )?;
+        let focus = |active| window.dispatch_event(WindowEvent::WindowActiveChanged(active));
+        main.invoke_open_clipboard(false);
+        focus(true);
+        let _ = window.take_snapshot()?;
+        focus(false);
+        let _ = window.take_snapshot()?;
+        focus(true);
+        slint::platform::update_timers_and_animations();
+        assert!(
+            window.is_visible(),
+            "a transient focus change must not dismiss the panel"
+        );
+
+        for _ in 0..3 {
+            panel.set_query("filter".into());
+            focus(false);
+            let _ = window.take_snapshot()?;
+            assert!(window.is_visible(), "drawing must not destroy the window");
+            window.dispatch_event(WindowEvent::CloseRequested);
+            assert!(!window.is_visible());
+            assert!(panel.get_query().is_empty());
+            main.invoke_open_clipboard(false);
+            slint::platform::update_timers_and_animations();
+            assert!(window.is_visible(), "stale blur after reopening");
+            focus(true);
+            let _ = window.take_snapshot()?;
+        }
+
+        focus(false);
+        let _ = window.take_snapshot()?;
+        assert!(window.is_visible());
+        slint::platform::update_timers_and_animations();
+        assert!(!window.is_visible());
+        Ok(())
+    }
 
     fn row(id: &str) -> ClipboardItem {
         ClipboardItem {

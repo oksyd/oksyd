@@ -78,10 +78,28 @@ export enum ShortcutTarget { launcher, clipboard }
 component ShortcutRow inherits SettingsRow {
     in property <string> automation-id;
     in property <string> shortcut;
+    in property <string> suggestion;
+    in property <bool> needs-authorization;
     in property <bool> recording;
     in property <bool> enabled;
-    callback record();
-    KeyHint { text: root.recording ? @tr("Press shortcut") : root.shortcut; }
+    callback edit();
+    callback authorize();
+    detail: root.error ? @tr("Global shortcut unavailable") : "";
+    if root.recording || (!root.needs-authorization && root.shortcut != ""): KeyHint {
+        accessible-role: text;
+        accessible-id: root.automation-id + (root.recording ? "-recording" : "-value");
+        accessible-label: self.text;
+        text: root.recording ? @tr("Press shortcut") : root.shortcut;
+    }
+    if root.needs-authorization && !root.recording && root.suggestion != "": Text {
+        accessible-role: text;
+        accessible-id: root.automation-id + "-suggestion";
+        accessible-label: self.text;
+        text: @tr("Suggested: {}", root.suggestion);
+        font-size: 13px;
+        color: OksydTheme.on-surface-variant;
+        horizontal-stretch: 0;
+    }
     OksydButton {
         compact: true;
         textual: true;
@@ -89,7 +107,13 @@ component ShortcutRow inherits SettingsRow {
         accessible-id: root.automation-id;
         accessible-name: root.recording ? @tr("Cancel") : @tr("Change shortcut for {}", root.label);
         icon: root.recording ? @image-url("../../assets/icons/close.svg") : @image-url("../../assets/icons/edit.svg");
-        clicked => { root.record(); }
+        clicked => { root.edit(); }
+    }
+    if root.needs-authorization: OksydButton {
+        accessible-id: root.automation-id + "-authorize";
+        text: root.error ? @tr("Retry") : @tr("Enable");
+        enabled: root.enabled && !root.recording && root.suggestion != "";
+        clicked => { root.authorize(); }
     }
 }
 
@@ -134,6 +158,12 @@ export component SettingsView inherits Rectangle {
     in property <bool> passkey-vault-created;
     in property <int> language-preference;
     in property <int> theme-preference;
+    in property <bool> system-shortcuts;
+    in property <bool> shortcuts-pending;
+    in property <bool> launcher-managed;
+    in property <bool> clipboard-managed;
+    in property <string> launcher-suggestion;
+    in property <string> clipboard-suggestion;
     in property <string> hotkey-display;
     in-out property <string> shell-executable;
     in property <string> shell-saved-executable;
@@ -152,6 +182,8 @@ export component SettingsView inherits Rectangle {
     callback set-autostart(bool);
     callback set-language(int);
     callback set-theme(int);
+    callback configure-shortcuts();
+    callback authorize-shortcut(ShortcutTarget);
     callback set-hotkey(ShortcutTarget, string, bool, bool, bool, bool);
     in-out property <bool> recording-shortcut: false;
     callback save-shell-executable(string);
@@ -182,8 +214,24 @@ export component SettingsView inherits Rectangle {
     private property <bool> compact: root.height < 612px;
     private property <int> confirm-clear: 0;
     private property <ShortcutTarget> recording-target;
+    private property <bool> shortcuts-enabled: !root.busy && !root.shortcuts-pending;
+    private property <bool> show-clipboard-shortcut: !root.system-shortcuts
+        || root.clipboard-history-enabled || root.clipboard-managed;
+    private property <bool> can-record: root.shortcuts-enabled
+        && (root.recording-target == ShortcutTarget.launcher
+            ? !root.launcher-managed
+            : !root.clipboard-managed && root.show-clipboard-shortcut);
 
-    function record(target: ShortcutTarget) {
+    changed can-record => {
+        if !root.can-record { root.recording-shortcut = false; }
+    }
+
+    function edit-shortcut(target: ShortcutTarget) {
+        if (target == ShortcutTarget.launcher ? root.launcher-managed : root.clipboard-managed) {
+            root.recording-shortcut = false;
+            root.configure-shortcuts();
+            return;
+        }
         root.recording-shortcut = !root.recording-shortcut || root.recording-target != target;
         root.recording-target = target;
         if root.recording-shortcut { shortcut-recorder.focus(); }
@@ -192,7 +240,7 @@ export component SettingsView inherits Rectangle {
     shortcut-recorder := FocusScope {
         width: 0px;
         height: 0px;
-        enabled: root.recording-shortcut;
+        enabled: root.recording-shortcut && root.can-record;
         focus-lost => { root.recording-shortcut = false; }
         key-pressed(event) => {
             if !root.recording-shortcut { return reject; }
@@ -345,24 +393,30 @@ export component SettingsView inherits Rectangle {
                     ShortcutRow {
                         compact: root.compact;
                         label: @tr("Quick launcher");
+                        needs-authorization: root.system-shortcuts && !root.launcher-managed;
                         shortcut: root.hotkey-display;
+                        suggestion: root.launcher-suggestion;
                         detail: root.hotkey-error ? root.hotkey-status : "";
                         error: root.hotkey-error;
                         automation-id: "settings-hotkey";
-                        enabled: !root.busy;
+                        enabled: root.shortcuts-enabled;
                         recording: root.recording-shortcut && root.recording-target == ShortcutTarget.launcher;
-                        record => { root.record(ShortcutTarget.launcher); }
+                        edit => { root.edit-shortcut(ShortcutTarget.launcher); }
+                        authorize => { root.authorize-shortcut(ShortcutTarget.launcher); }
+                        last: !root.show-clipboard-shortcut;
                     }
-                    ShortcutRow {
+                    if root.show-clipboard-shortcut: ShortcutRow {
                         compact: root.compact;
                         label: @tr("Clipboard history");
+                        needs-authorization: root.system-shortcuts && !root.clipboard-managed;
                         shortcut: root.clipboard-shortcut;
-                        detail: root.clipboard-shortcut-error ? @tr("Global shortcut unavailable") : "";
+                        suggestion: root.clipboard-suggestion;
                         error: root.clipboard-shortcut-error;
                         automation-id: "settings-clipboard-hotkey";
-                        enabled: !root.busy;
+                        enabled: root.shortcuts-enabled;
                         recording: root.recording-shortcut && root.recording-target == ShortcutTarget.clipboard;
-                        record => { root.record(ShortcutTarget.clipboard); }
+                        edit => { root.edit-shortcut(ShortcutTarget.clipboard); }
+                        authorize => { root.authorize-shortcut(ShortcutTarget.clipboard); }
                         last: true;
                     }
                 }
@@ -428,11 +482,24 @@ export component SettingsView inherits Rectangle {
                         label: @tr("Clipboard history");
                         detail: @tr("Text and images stay in memory until you quit.");
                         OksydSwitch {
+                            accessible-id: "settings-clipboard-history";
                             enabled: !root.busy;
                             accessible-name: @tr("Clipboard history");
                             checked <=> root.clipboard-history-enabled;
                             toggled => { root.set-clipboard-history(self.checked); }
                         }
+                    }
+                    if root.system-shortcuts && root.clipboard-history-enabled: ShortcutRow {
+                        label: @tr("Global shortcut");
+                        needs-authorization: !root.clipboard-managed;
+                        shortcut: root.clipboard-shortcut;
+                        suggestion: root.clipboard-suggestion;
+                        error: root.clipboard-shortcut-error;
+                        automation-id: "settings-clipboard-hotkey";
+                        enabled: root.shortcuts-enabled;
+                        recording: root.recording-shortcut && root.recording-target == ShortcutTarget.clipboard;
+                        edit => { root.edit-shortcut(ShortcutTarget.clipboard); }
+                        authorize => { root.authorize-shortcut(ShortcutTarget.clipboard); }
                     }
                     SettingsRow {
                         label: @tr("Clear all history");

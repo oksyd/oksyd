@@ -1,17 +1,31 @@
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::unreachable,
+        clippy::todo,
+        clippy::unimplemented,
+        clippy::print_stdout,
+        clippy::print_stderr
+    )
+)]
+
 use anyhow::{Context, Result};
 use oksyd::{
     APP_ID,
     application::Controller,
     diagnostics,
     i18n::{self, LanguagePreference, NativeText, Preferences, native_text},
-    platform::{
-        hotkey::HotkeyService,
-        instance::{ActivationTarget, InstanceRole, SingleInstance},
-    },
+    platform::instance::{ActivationTarget, InstanceRole, SingleInstance},
     ui::{I18n, LauncherWindow, MainWindow, OksydTheme, ScreenshotEditorWindow, runtime},
 };
 use slint::ComponentHandle;
-use std::{cell::RefCell, rc::Rc, time::Duration};
+use std::{
+    io::{self, Write},
+    time::Duration,
+};
 
 #[derive(Clone, Copy)]
 enum StartupMode {
@@ -26,15 +40,17 @@ fn main() -> Result<()> {
         .nth(1)
         .is_some_and(|arg| arg == "--version" || arg == "-V")
     {
-        println!("oksyd {}", env!("CARGO_PKG_VERSION"));
+        writeln!(io::stdout().lock(), "oksyd {}", env!("CARGO_PKG_VERSION"))?;
         return Ok(());
     }
-    if let Err(error) = diagnostics::init("desktop") {
-        eprintln!("oksyd diagnostics initialization failed: {error:#}");
-    }
-    let (preferences, preferences_warning) = Preferences::load_resilient()?;
+    diagnostics::run("desktop", start)
+}
+
+fn start() -> Result<()> {
+    let (preferences, preferences_warning) =
+        Preferences::load_resilient().context("failed to load preferences")?;
     i18n::record_resolved_language(preferences.language());
-    if run_maintenance_command()? {
+    if run_maintenance_command().context("maintenance command failed")? {
         if let Some(warning) = preferences_warning {
             diagnostics::warn("preferences", &format!("{warning:#}"));
         }
@@ -44,7 +60,6 @@ fn main() -> Result<()> {
 }
 
 fn run_desktop(preferences: Preferences, preferences_warning: Option<anyhow::Error>) -> Result<()> {
-    let initial_hotkey = preferences.shortcuts();
     let initial_theme = preferences.theme().ui_index();
     let startup_mode = startup_mode();
     let requested_activation = match startup_mode {
@@ -53,10 +68,16 @@ fn run_desktop(preferences: Preferences, preferences_warning: Option<anyhow::Err
         StartupMode::Clipboard => Some(ActivationTarget::Clipboard),
         StartupMode::Background => None,
     };
-    let mut instance = match SingleInstance::acquire(APP_ID, requested_activation)? {
+    let mut instance = match SingleInstance::acquire(APP_ID, requested_activation)
+        .context("failed to acquire the desktop instance")?
+    {
         InstanceRole::Primary(instance) => instance,
-        InstanceRole::Secondary => return Ok(()),
+        InstanceRole::Secondary => {
+            diagnostics::info("lifecycle", "secondary instance");
+            return Ok(());
+        }
     };
+    diagnostics::info("lifecycle", "primary instance");
 
     let main_window =
         runtime::create_main_window().context("failed to create the oksyd application window")?;
@@ -64,7 +85,7 @@ fn run_desktop(preferences: Preferences, preferences_warning: Option<anyhow::Err
         LanguagePreference::System => {
             i18n::record_resolved_language(LanguagePreference::System);
         }
-        language => i18n::activate(language)?,
+        language => i18n::activate(language).context("failed to activate the language")?,
     }
     let launcher = LauncherWindow::new().context("failed to create the oksyd quick launcher")?;
     let screenshot_editor =
@@ -77,36 +98,12 @@ fn run_desktop(preferences: Preferences, preferences_warning: Option<anyhow::Err
     #[cfg(all(unix, not(target_os = "macos")))]
     slint::set_xdg_app_id(APP_ID).context("failed to set the desktop application ID")?;
 
-    instance.start_listener(&main_window, &launcher)?;
-    let controller = Controller::install(&main_window, &launcher, &screenshot_editor, preferences)?;
+    instance
+        .start_listener(&main_window, &launcher)
+        .context("failed to start the instance listener")?;
+    let controller = Controller::install(&main_window, &launcher, &screenshot_editor, preferences)
+        .context("failed to initialize application services")?;
     report_preferences_warning(&main_window, preferences_warning);
-    let hotkey = match HotkeyService::install(&main_window, &launcher, initial_hotkey) {
-        Ok(hotkey) => hotkey,
-        Err(error) => {
-            diagnostics::error("global shortcut setup", &format!("{error:#}"));
-            main_window.set_hotkey_error(true);
-            main_window.set_clipboard_shortcut_error(true);
-            main_window.set_hotkey_status(main_window.global::<I18n>().invoke_hotkey_unavailable());
-            launcher
-                .invoke_present_status(launcher.global::<I18n>().invoke_hotkey_unavailable(), true);
-            HotkeyService::default()
-        }
-    };
-    let hotkey = Rc::new(RefCell::new(hotkey));
-    let hotkey_main = main_window.as_weak();
-    let hotkey_launcher = launcher.as_weak();
-    let hotkey_slot = Rc::clone(&hotkey);
-    controller.set_hotkey_change_hook(Box::new(move |preference| {
-        let main = hotkey_main
-            .upgrade()
-            .context("the main window is unavailable")?;
-        let launcher = hotkey_launcher
-            .upgrade()
-            .context("the quick launcher is unavailable")?;
-        hotkey_slot
-            .borrow_mut()
-            .replace(&main, &launcher, preference)
-    }));
 
     #[cfg(all(unix, not(target_os = "macos")))]
     let tray = match oksyd::platform::tray::TrayService::install(&main_window, &launcher) {
@@ -128,11 +125,11 @@ fn run_desktop(preferences: Preferences, preferences_warning: Option<anyhow::Err
     }
 
     show_startup_window(startup_mode, &main_window, &launcher)?;
+    diagnostics::info("lifecycle", "desktop event loop started");
     slint::run_event_loop_until_quit().context("the Slint event loop exited unexpectedly")?;
 
     #[cfg(all(unix, not(target_os = "macos")))]
     drop(tray);
-    drop(hotkey);
     drop(controller);
     drop(instance);
     Ok(())
@@ -192,15 +189,21 @@ fn show_startup_window(
 }
 
 fn run_maintenance_command() -> Result<bool> {
+    let mut output = io::stdout().lock();
     let arguments = std::env::args_os().skip(1).collect::<Vec<_>>();
     #[cfg(all(unix, not(target_os = "macos")))]
     if arguments
         .iter()
         .any(|argument| argument == "--install-desktop-integration")
     {
+        diagnostics::info("lifecycle", "maintenance: install desktop integration");
         let status = oksyd::platform::desktop_integration::install_for_current_build()?;
-        println!("{}", native_text(NativeText::DesktopIntegrationInstalled));
-        print_desktop_integration_status(&status);
+        writeln!(
+            output,
+            "{}",
+            native_text(NativeText::DesktopIntegrationInstalled)
+        )?;
+        print_desktop_integration_status(&mut output, &status)?;
         return Ok(true);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -208,33 +211,39 @@ fn run_maintenance_command() -> Result<bool> {
         .iter()
         .any(|argument| argument == "--desktop-integration-status")
     {
+        diagnostics::info("lifecycle", "maintenance: inspect desktop integration");
         let status = oksyd::platform::desktop_integration::status()?;
-        print_desktop_integration_status(&status);
+        print_desktop_integration_status(&mut output, &status)?;
         return Ok(true);
     }
     if arguments
         .iter()
         .any(|argument| argument == "--install-firefox-integration")
     {
+        diagnostics::info("lifecycle", "maintenance: install Firefox integration");
         let status = oksyd::passkeys::firefox::install_for_current_build()?;
-        println!(
+        writeln!(
+            output,
             "{}: {}",
             native_text(NativeText::FirefoxIntegrationInstalled),
             status.manifest_path.display()
-        );
-        println!(
+        )?;
+        writeln!(
+            output,
             "{}: {}",
             native_text(NativeText::NativeHost),
             status.native_host_path.display()
-        );
+        )?;
         return Ok(true);
     }
     if arguments
         .iter()
         .any(|argument| argument == "--firefox-integration-status")
     {
+        diagnostics::info("lifecycle", "maintenance: inspect Firefox integration");
         let status = oksyd::passkeys::firefox::status()?;
-        println!(
+        writeln!(
+            output,
             "{}: {} ({})",
             native_text(NativeText::NativeHost),
             status.native_host_path.display(),
@@ -243,8 +252,9 @@ fn run_maintenance_command() -> Result<bool> {
             } else {
                 native_text(NativeText::Unavailable)
             }
-        );
-        println!(
+        )?;
+        writeln!(
+            output,
             "{}: {} ({})",
             native_text(NativeText::FirefoxManifest),
             status.manifest_path.display(),
@@ -253,14 +263,17 @@ fn run_maintenance_command() -> Result<bool> {
             } else {
                 native_text(NativeText::MissingOrOutdated)
             }
-        );
+        )?;
         return Ok(true);
     }
     Ok(false)
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-fn print_desktop_integration_status(status: &oksyd::platform::desktop_integration::Status) {
+fn print_desktop_integration_status(
+    output: &mut impl Write,
+    status: &oksyd::platform::desktop_integration::Status,
+) -> io::Result<()> {
     let state = |current| {
         if current {
             native_text(NativeText::Installed)
@@ -268,18 +281,20 @@ fn print_desktop_integration_status(status: &oksyd::platform::desktop_integratio
             native_text(NativeText::MissingOrOutdated)
         }
     };
-    println!(
+    writeln!(
+        output,
         "{}: {} ({})",
         native_text(NativeText::DesktopEntry),
         status.desktop_entry_path.display(),
         state(status.desktop_entry_current)
-    );
-    println!(
+    )?;
+    writeln!(
+        output,
         "{}: {} ({})",
         native_text(NativeText::ApplicationIcon),
         status.icon_path.display(),
         state(status.icon_current)
-    );
+    )
 }
 
 fn startup_mode() -> StartupMode {

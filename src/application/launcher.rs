@@ -1,9 +1,8 @@
 use std::{
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU64, Ordering},
     },
-    thread,
     time::Duration,
 };
 
@@ -20,6 +19,7 @@ use crate::{
     },
     search::{self, Action, WorkspacePage},
     ui::{I18n, LauncherActionItem, LauncherWindow, ResultItem, ResultKind},
+    worker::{self, RecoverLock},
 };
 
 use super::{
@@ -52,7 +52,7 @@ pub(super) fn wire(launcher: &LauncherWindow, dependencies: Dependencies<'_>) {
         screenshot_session,
     } = dependencies;
     let shell_session = Arc::new(ShellSession::default());
-    wire_query(launcher, state, totp_repository);
+    wire_query(launcher, state, totp_repository, &shell_session);
     wire_file_index_updates(windows, state, totp_repository, file_index_watcher);
     wire_shell_cancellation(launcher, &shell_session);
     wire_shell_output_copy(launcher);
@@ -82,67 +82,62 @@ pub(super) fn wire(launcher: &LauncherWindow, dependencies: Dependencies<'_>) {
 #[derive(Default)]
 struct ShellSession {
     next_id: AtomicU64,
-    progress_pending: AtomicBool,
-    active: Mutex<Option<(u64, shell::CancellationToken)>>,
+    active: Mutex<Option<Execution>>,
+}
+
+struct Execution {
+    id: u64,
+    token: shell::CancellationToken,
+    progress_pending: bool,
 }
 
 impl ShellSession {
     fn begin(&self) -> (u64, shell::CancellationToken) {
         let token = shell::CancellationToken::new();
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-        let mut active = self
-            .active
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some((_, previous)) = active.replace((id, token.clone())) {
-            previous.cancel();
+        let mut active = self.active.lock_recover();
+        if let Some(previous) = active.replace(Execution {
+            id,
+            token: token.clone(),
+            progress_pending: false,
+        }) {
+            previous.token.cancel();
         }
-        self.progress_pending.store(false, Ordering::Release);
         (id, token)
     }
 
     fn cancel(&self) {
-        if let Some((_, token)) = self
-            .active
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-        {
-            token.cancel();
+        if let Some(active) = self.active.lock_recover().as_ref() {
+            active.token.cancel();
         }
     }
 
-    fn is_current(&self, id: u64) -> bool {
+    fn dismiss(&self) -> bool {
+        if let Some(active) = self.active.lock_recover().take() {
+            active.token.cancel();
+            return true;
+        }
+        false
+    }
+
+    fn finish(&self, id: u64) -> bool {
         self.active
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .as_ref()
-            .is_some_and(|(active_id, _)| *active_id == id)
-    }
-
-    fn finish(&self, id: u64) {
-        let mut active = self
-            .active
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if active
-            .as_ref()
-            .is_some_and(|(active_id, _)| *active_id == id)
-        {
-            *active = None;
-        }
+            .lock_recover()
+            .take_if(|active| active.id == id)
+            .is_some()
     }
 
     fn claim_progress(&self, id: u64) -> bool {
-        self.is_current(id)
-            && self
-                .progress_pending
-                .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
+        self.active.lock_recover().as_mut().is_some_and(|active| {
+            active.id == id && !std::mem::replace(&mut active.progress_pending, true)
+        })
     }
 
-    fn finish_progress(&self) {
-        self.progress_pending.store(false, Ordering::Release);
+    fn finish_progress(&self, id: u64) -> bool {
+        self.active
+            .lock_recover()
+            .as_mut()
+            .is_some_and(|active| active.id == id && std::mem::take(&mut active.progress_pending))
     }
 }
 
@@ -184,17 +179,26 @@ fn wire_query(
     launcher: &LauncherWindow,
     state: &Arc<Mutex<State>>,
     totp_repository: &Arc<TotpRepository>,
+    shell_session: &Arc<ShellSession>,
 ) {
     let cancel = state.clone();
+    let shell = Arc::clone(shell_session);
     let weak = launcher.as_weak();
     launcher.on_cancel_search(move || {
-        let mut state = cancel.lock().expect("launcher state lock");
+        // Dismissal, unlike pressing Stop, discards the result entirely.
+        let dismissed_shell = shell.dismiss();
+        let mut state = cancel.lock_recover();
         state.search_jobs.cancel();
         state.query.clear();
         state.current_results.clear();
         state.file_results_generation = None;
         drop(state);
         if let Some(launcher) = weak.upgrade() {
+            if dismissed_shell {
+                launcher.set_busy(false);
+                launcher.set_show_shell_output(false);
+                launcher.set_shell_output("".into());
+            }
             launcher.set_search_pending(false);
             launcher.set_results(ModelRc::default());
             launcher.set_result_actions(ModelRc::default());
@@ -202,11 +206,7 @@ fn wire_query(
     });
     let accept = state.clone();
     launcher.on_accept_search(move || {
-        accept
-            .lock()
-            .expect("launcher state lock")
-            .search_jobs
-            .accept_current();
+        accept.lock_recover().search_jobs.accept_current();
     });
     let weak = launcher.as_weak();
     let state = Arc::clone(state);
@@ -237,9 +237,7 @@ fn wire_file_index_updates(
         }
         let diagnostic = FileIndexDiagnostic::from(event);
         let diagnostic_changed = {
-            let mut last = last_diagnostic
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut last = last_diagnostic.lock_recover();
             let changed = last.as_ref() != Some(&diagnostic);
             *last = Some(diagnostic);
             changed
@@ -256,9 +254,7 @@ fn wire_file_index_updates(
                 update_main_file_index_status(&main, event);
             }
             let active_query = {
-                let state = state
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let state = state.lock_recover();
                 is_file_query(&state.query).then(|| state.query.clone())
             };
             let Some(query) = active_query else {
@@ -374,8 +370,7 @@ fn wire_activation(launcher: &LauncherWindow, context: ActivationContext) {
         let action = usize::try_from(index).ok().and_then(|index| {
             context
                 .state
-                .lock()
-                .expect("launcher state lock")
+                .lock_recover()
                 .result(index)
                 .map(|row| row.action.clone())
         });
@@ -394,8 +389,12 @@ fn execute_action(action: Action, context: &ActivationContext) {
             LaunchOrigin::Launcher,
             action_id,
         ),
-        Action::OpenPath(path) => open_desktop_path(&context.windows.launcher, path, false),
-        Action::RevealPath(path) => open_desktop_path(&context.windows.launcher, path, true),
+        Action::OpenPath(path) => {
+            open_desktop_path(&context.windows.launcher, &context.state, path, false);
+        }
+        Action::RevealPath(path) => {
+            open_desktop_path(&context.windows.launcher, &context.state, path, true);
+        }
         Action::CopyText(text) => copy_plain_text(&context.windows.launcher, text),
         Action::CopyClipboard(id) => {
             copy_clipboard_item(&context.windows.launcher, &context.clipboard_history, id);
@@ -491,8 +490,7 @@ fn wire_secondary_actions(
         let action = usize::try_from(index).ok().and_then(|index| {
             let action_index = usize::try_from(action_index).ok()?;
             state
-                .lock()
-                .expect("launcher state lock")
+                .lock_recover()
                 .result(index)
                 .and_then(|result| result.secondary_actions.get(action_index))
                 .map(|secondary| secondary.action.clone())
@@ -501,8 +499,8 @@ fn wire_secondary_actions(
             Some(Action::Launch { id, action_id }) => {
                 applications::launch(&windows, &state, &id, LaunchOrigin::Launcher, action_id);
             }
-            Some(Action::OpenPath(path)) => open_desktop_path(&weak, path, false),
-            Some(Action::RevealPath(path)) => open_desktop_path(&weak, path, true),
+            Some(Action::OpenPath(path)) => open_desktop_path(&weak, &state, path, false),
+            Some(Action::RevealPath(path)) => open_desktop_path(&weak, &state, path, true),
             Some(Action::OpenWorkspace(page)) => {
                 if let Some(launcher) = weak.upgrade() {
                     launcher.set_status_text(match page {
@@ -526,7 +524,7 @@ fn wire_secondary_actions(
                     ui.invoke_refresh();
                 }
                 if let Some(launcher) = weak.upgrade() {
-                    let query = state.lock().expect("launcher state lock").query.clone();
+                    let query = state.lock_recover().query.clone();
                     refresh(&launcher, &state, &totp_repository, &query);
                 }
             }
@@ -538,7 +536,7 @@ fn wire_secondary_actions(
                     ui.invoke_refresh();
                 }
                 if let Some(launcher) = weak.upgrade() {
-                    let query = state.lock().expect("launcher state lock").query.clone();
+                    let query = state.lock_recover().query.clone();
                     refresh(&launcher, &state, &totp_repository, &query);
                     set_launcher_status(
                         &launcher,
@@ -581,8 +579,7 @@ fn update_result_actions(launcher: &LauncherWindow, state: &Arc<Mutex<State>>, i
         .ok()
         .and_then(|index| {
             state
-                .lock()
-                .expect("launcher state lock")
+                .lock_recover()
                 .result(index)
                 .map(|result| result.secondary_actions.clone())
         })
@@ -637,15 +634,31 @@ fn copy_clipboard_item(weak: &slint::Weak<LauncherWindow>, history: &ClipboardHi
     }
 }
 
-fn open_desktop_path(weak: &slint::Weak<LauncherWindow>, path: std::path::PathBuf, reveal: bool) {
+fn open_desktop_path(
+    weak: &slint::Weak<LauncherWindow>,
+    state: &Arc<Mutex<State>>,
+    path: std::path::PathBuf,
+    reveal: bool,
+) {
     let weak = weak.clone();
-    thread::spawn(move || {
-        let result = if reveal {
-            crate::platform::open::reveal(&path)
-        } else {
-            crate::platform::open::open(&path)
-        };
-        let _ = weak.upgrade_in_event_loop(move |launcher| {
+    let state = Arc::clone(state);
+    let epoch = state.lock_recover().search_jobs.epoch();
+    worker::run(
+        "oksyd-open-path",
+        move || {
+            if reveal {
+                crate::platform::open::reveal(&path)
+            } else {
+                crate::platform::open::open(&path)
+            }
+        },
+        move |result| {
+            let Some(launcher) = weak.upgrade() else {
+                return;
+            };
+            if state.lock_recover().search_jobs.epoch() != epoch {
+                return;
+            }
             let messages = launcher.global::<I18n>();
             match result {
                 Ok(()) => {
@@ -661,8 +674,8 @@ fn open_desktop_path(weak: &slint::Weak<LauncherWindow>, path: std::path::PathBu
                     );
                 }
             }
-        });
-    });
+        },
+    );
 }
 
 pub(super) fn refresh(
@@ -691,8 +704,13 @@ fn refresh_impl(
     preserve_selection: bool,
 ) {
     let labels = search_labels(&launcher.global::<I18n>());
+    if launcher.get_status_error()
+        && launcher.get_status_text() == launcher.global::<I18n>().invoke_search_failed()
+    {
+        set_launcher_status(launcher, "".into(), false);
+    }
     let previous_index = launcher.get_selected_index();
-    let mut guard = state.lock().expect("launcher state lock");
+    let mut guard = state.lock_recover();
     let selected_id = preserve_selection
         .then_some(previous_index)
         .and_then(|index| usize::try_from(index).ok())
@@ -761,7 +779,7 @@ fn present_results(
     let selected_index = retained_index.unwrap_or(0);
     let selection_preserved = retained_index.is_some();
     let (scanning, clipboard) = {
-        let state = state.lock().expect("launcher state lock");
+        let state = state.lock_recover();
         (state.scanning, state.clipboard.clone())
     };
     let ui_results = results
@@ -798,7 +816,7 @@ fn present_results(
         })
         .collect::<Vec<_>>();
     {
-        let mut state = state.lock().expect("launcher state lock");
+        let mut state = state.lock_recover();
         state.current_results = results;
         state.file_results_generation = file_generation;
     }
@@ -969,9 +987,7 @@ fn run_shell(
         return;
     }
     show_shell_running(weak, &command);
-    let preferences = preferences
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let preferences = preferences.lock_recover();
     let options = shell::ExecutionOptions {
         executable: preferences.shell_executable().map(ToOwned::to_owned),
         timeout: Duration::from_secs(u64::from(preferences.shell_timeout_seconds())),
@@ -1007,30 +1023,48 @@ fn start_shell_task(
     options: shell::ExecutionOptions,
     command: String,
 ) {
-    thread::spawn(move || {
-        let timeout_seconds = options.timeout.as_secs();
-        let progress = (weak.clone(), Arc::clone(&session), command.clone());
-        let result = shell::execute_with_options(
-            &command,
-            &options,
-            &cancellation,
-            move |stdout, stderr| {
+    let timeout_seconds = options.timeout.as_secs();
+    let progress_window = weak.clone();
+    let progress_session = Arc::clone(&session);
+    let task_command = command.clone();
+    worker::run(
+        "oksyd-shell",
+        move || {
+            shell::execute_with_options(&task_command, &options, &cancellation, |stdout, stderr| {
                 queue_shell_progress(
-                    &progress.0,
-                    &progress.1,
+                    &progress_window,
+                    &progress_session,
                     execution_id,
-                    &progress.2,
+                    &task_command,
                     stdout,
                     stderr,
                 );
-            },
-        );
-        if !session.is_current(execution_id) {
-            return;
-        }
-        session.finish(execution_id);
-        queue_shell_completion(&weak, command, timeout_seconds, result);
-    });
+            })
+        },
+        move |result| {
+            // Check on the UI thread: another command may have started while
+            // completion was waiting in the event queue.
+            if !session.finish(execution_id) {
+                return;
+            }
+            let Some(launcher) = weak.upgrade() else {
+                return;
+            };
+            launcher.set_busy(false);
+            if !launcher.get_show_shell_output() {
+                return;
+            }
+            match result {
+                Ok(output) => show_shell_result(&launcher, &command, timeout_seconds, output),
+                Err(error) => {
+                    crate::diagnostics::error("shell execution", &format!("{error:#}"));
+                    let messages = launcher.global::<I18n>();
+                    launcher.set_shell_output(messages.invoke_shell_error_output(command.into()));
+                    set_launcher_status(&launcher, messages.invoke_shell_execution_failed(), true);
+                }
+            }
+        },
+    );
 }
 
 fn queue_shell_progress(
@@ -1048,9 +1082,10 @@ fn queue_shell_progress(
     let completion_session = Arc::clone(session);
     if weak
         .upgrade_in_event_loop(move |launcher| {
-            let current = completion_session.is_current(execution_id);
-            completion_session.finish_progress();
-            if current && launcher.window().is_visible() {
+            if completion_session.finish_progress(execution_id)
+                && launcher.window().is_visible()
+                && launcher.get_show_shell_output()
+            {
                 let messages = launcher.global::<I18n>();
                 let body = shell_streams(&messages, stdout, stderr, "".into());
                 launcher
@@ -1059,34 +1094,8 @@ fn queue_shell_progress(
         })
         .is_err()
     {
-        session.finish_progress();
+        session.finish_progress(execution_id);
     }
-}
-
-fn queue_shell_completion(
-    weak: &slint::Weak<LauncherWindow>,
-    command: String,
-    timeout_seconds: u64,
-    result: anyhow::Result<shell::ShellOutput>,
-) {
-    let _ = weak.upgrade_in_event_loop(move |launcher| {
-        launcher.set_busy(false);
-        let visible = launcher.window().is_visible();
-        match result {
-            Ok(output) => show_shell_result(&launcher, &command, timeout_seconds, output),
-            Err(error) => {
-                crate::diagnostics::error("shell execution", &format!("{error:#}"));
-                let messages = launcher.global::<I18n>();
-                launcher
-                    .set_shell_output(messages.invoke_shell_error_output(command.clone().into()));
-                set_launcher_status(&launcher, messages.invoke_shell_execution_failed(), true);
-            }
-        }
-        if !visible {
-            launcher.set_shell_output("".into());
-            launcher.set_show_shell_output(false);
-        }
-    });
 }
 
 fn show_shell_result(
@@ -1149,6 +1158,38 @@ mod tests {
     use crate::providers::files::{
         FileIndexEvent, FileIndexHealth, FileIndexRebuildReason, FileIndexStatus,
     };
+
+    #[test]
+    fn stale_shell_completion_or_progress_cannot_finish_a_new_command() {
+        let session = super::ShellSession::default();
+        let (old_id, old_token) = session.begin();
+        assert!(session.claim_progress(old_id));
+        let (id, token) = session.begin();
+        assert!(old_token.is_cancelled());
+        assert!(!token.is_cancelled());
+        assert!(session.claim_progress(id));
+        assert!(!session.finish_progress(old_id));
+        assert!(!session.finish(old_id));
+        assert!(!session.claim_progress(id));
+        assert!(session.finish_progress(id));
+        assert!(session.finish(id));
+        assert!(!session.finish(id));
+        assert!(!session.claim_progress(id));
+    }
+
+    #[test]
+    fn stop_preserves_the_result_but_dismissal_invalidates_it() {
+        let session = super::ShellSession::default();
+        let (stopped, token) = session.begin();
+        session.cancel();
+        assert!(token.is_cancelled());
+        assert!(session.finish(stopped));
+
+        let (dismissed, token) = session.begin();
+        assert!(session.dismiss());
+        assert!(token.is_cancelled());
+        assert!(!session.finish(dismissed));
+    }
 
     #[test]
     fn file_index_refresh_scope_matches_the_file_provider_prefix() {
