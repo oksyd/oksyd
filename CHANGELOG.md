@@ -1,8 +1,17 @@
+## [0.1.5] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- Ci
 ## [0.1.4] - 2026-12-20
 
 ### 🐛 Bug Fixes
 
 - Ci
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.4
 ## [0.1.3] - 2026-12-20
 
 ### 🐛 Bug Fixes
