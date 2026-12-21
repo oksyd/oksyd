@@ -110,6 +110,10 @@ export component MainWindow inherits OksydWindow {
     in-out property <int> shell-timeout-seconds: 30;
     in-out property <int> clipboard-clear-preference: 1;
     in-out property <bool> clipboard-history-enabled: false;
+    in-out property <bool> clipboard-persistent;
+    in-out property <int> clipboard-retention: 1;
+    in-out property <int> clipboard-limit: 1;
+    in property <bool> clipboard-storage-error;
     in property <string> clipboard-shortcut;
     in property <bool> clipboard-shortcut-error;
     in property <bool> screenshot-shortcut-supported: true;
@@ -283,6 +287,10 @@ export component MainWindow inherits OksydWindow {
     callback set-shell-timeout(int);
     callback set-clipboard-clear(int);
     callback set-clipboard-history(bool);
+    callback set-clipboard-persistent(bool);
+    callback set-clipboard-retention(int);
+    callback set-clipboard-limit(int);
+    callback retry-clipboard-storage();
     callback open-clipboard(bool);
     callback refresh-clipboard(bool);
     callback copy-clipboard-item(string);
@@ -988,6 +996,10 @@ export component MainWindow inherits OksydWindow {
                 shell-timeout-seconds: root.shell-timeout-seconds;
                 clipboard-clear-preference: root.clipboard-clear-preference;
                 clipboard-history-enabled <=> root.clipboard-history-enabled;
+                clipboard-persistent <=> root.clipboard-persistent;
+                clipboard-retention: root.clipboard-retention;
+                clipboard-limit: root.clipboard-limit;
+                clipboard-storage-error: root.clipboard-storage-error;
                 clipboard-shortcut: root.clipboard-shortcut;
                 clipboard-shortcut-error: root.clipboard-shortcut-error;
                 screenshot-shortcut-supported: root.screenshot-shortcut-supported;
@@ -1027,6 +1039,10 @@ export component MainWindow inherits OksydWindow {
                 set-clipboard-history(enabled) => {
                     root.set-clipboard-history(enabled);
                 }
+                set-clipboard-persistent(enabled) => { root.set-clipboard-persistent(enabled); }
+                set-clipboard-retention(index) => { root.set-clipboard-retention(index); }
+                set-clipboard-limit(index) => { root.set-clipboard-limit(index); }
+                retry-clipboard-storage => { root.retry-clipboard-storage(); }
                 clear-clipboard-history => {
                     root.clear-clipboard-history();
                 }

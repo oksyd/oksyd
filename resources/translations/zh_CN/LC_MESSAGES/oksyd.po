@@ -979,8 +979,8 @@ msgstr "已导入 {} 个 · 跳过 {} 个重复账户"
 msgid "Index folders"
 msgstr "索引文件夹"
 
-msgid "Keep in memory"
-msgstr "保留在内存中"
+msgid "Clipboard storage unavailable. Changes are in memory only."
+msgstr "无法访问本地历史，更改仅保留在内存中。"
 
 msgid "Location opened"
 msgstr "已打开所在位置"
@@ -1029,9 +1029,6 @@ msgstr "显示应用所在位置"
 
 msgid "Show file location"
 msgstr "显示文件所在位置"
-
-msgid "Stop keeping in memory"
-msgstr "不再保留在内存中"
 
 msgid "Text recognition is unavailable or found no text"
 msgstr "文字识别不可用，或未识别到文字"
@@ -1511,8 +1508,33 @@ msgstr "没有匹配的记录"
 msgid "Clipboard is empty"
 msgstr "暂无剪贴板记录"
 
-msgid "Text and images stay in memory until you quit."
-msgstr "文字和图片仅保存在内存中，退出后清空。"
+msgid "Text and images stay in memory by default."
+msgstr "文字和图片默认只保存在内存中。"
+
+msgid "Turning this off clears all items, including pinned ones."
+msgstr "关闭后将清空所有记录，包括已固定项。"
+
+msgid "Save encrypted history locally"
+msgstr "在本机加密保存"
+
+msgid "Couldn't delete the saved history."
+msgstr "无法删除本机保存的历史记录。"
+
+msgid "Turning this off deletes the saved copy."
+msgstr "关闭后将删除本机保存的副本。"
+
+msgid "Keep history after quitting oksyd."
+msgstr "退出 oksyd 后保留历史记录。"
+
+msgid "Keep unpinned items for"
+msgstr "未固定记录保留时间"
+
+msgid "Unpinned item limit"
+msgstr "未固定记录数量上限"
+
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} 天"
 
 msgid "Enable history"
 msgstr "开启历史"

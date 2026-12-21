@@ -3,7 +3,7 @@
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -12,16 +12,21 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use super::{UiHandles, launcher::clipboard_image, screenshots};
 use crate::{
+    i18n::Preferences,
     platform::paste::PasteTarget,
-    providers::clipboard::{ClipboardHistory, ClipboardKind, ClipboardPreview, ClipboardWatcher},
+    providers::clipboard::{
+        ClipboardHistory, ClipboardKind, ClipboardPreview, ClipboardStorage, ClipboardWatcher,
+        StorageEvent,
+    },
     ui::{ClipboardFilter, ClipboardItem, ClipboardWindow, I18n, MainWindow, OksydTheme, runtime},
-    worker,
+    worker::{self, RecoverLock},
 };
 
 struct Panel {
     windows: UiHandles,
     history: Arc<ClipboardHistory>,
     watcher: ClipboardWatcher,
+    _storage: ClipboardStorage,
     target: RefCell<Option<PasteTarget>>,
     opening: Cell<bool>,
     generation: Cell<u64>,
@@ -32,8 +37,44 @@ pub(super) fn wire(
     ui: &ClipboardWindow,
     windows: &UiHandles,
     history: &Arc<ClipboardHistory>,
+    preferences: &Arc<Mutex<Preferences>>,
     session: &Arc<screenshots::Session>,
 ) -> Result<()> {
+    let workspace = main.as_weak();
+    let window = ui.as_weak();
+    let preferences = Arc::clone(preferences);
+    let storage = ClipboardStorage::start(
+        Arc::clone(history),
+        move || {
+            preferences
+                .lock_recover()
+                .save_clipboard_erase_pending(false)
+        },
+        move |event| {
+            let panel = window.clone();
+            let _ = workspace.upgrade_in_event_loop(move |main| {
+                let failed = event == StorageEvent::Failed;
+                if failed && !main.get_clipboard_storage_error() {
+                    main.invoke_present_status(
+                        main.global::<I18n>().invoke_clipboard_storage_failed(),
+                        true,
+                    );
+                }
+                if event == StorageEvent::Erased && main.get_clipboard_persistent() {
+                    main.invoke_present_status(
+                        main.global::<I18n>().invoke_clipboard_history_cleared(),
+                        false,
+                    );
+                }
+                main.set_clipboard_storage_error(failed);
+                if event == StorageEvent::Restored
+                    && let Some(ui) = panel.upgrade()
+                {
+                    ui.invoke_refresh();
+                }
+            });
+        },
+    )?;
     let weak = ui.as_weak();
     let watcher = ClipboardWatcher::start(Arc::clone(history), move || {
         let _ = weak.upgrade_in_event_loop(|ui| ui.invoke_refresh());
@@ -43,6 +84,7 @@ pub(super) fn wire(
         windows: windows.clone(),
         history: Arc::clone(history),
         watcher,
+        _storage: storage,
         target: RefCell::default(),
         opening: Cell::default(),
         generation: Cell::default(),
@@ -564,6 +606,11 @@ mod tests {
             &panel,
             &windows,
             &Arc::new(ClipboardHistory::default()),
+            &Arc::new(std::sync::Mutex::new(
+                crate::i18n::Preferences::test_defaults(
+                    tempfile::tempdir()?.path().join("settings.json"),
+                ),
+            )),
             &Arc::new(screenshots::Session::default()),
         )?;
         let focus = |active| window.dispatch_event(WindowEvent::WindowActiveChanged(active));

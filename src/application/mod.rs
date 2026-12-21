@@ -180,6 +180,7 @@ impl Controller {
             &clipboard_window,
             &windows,
             &clipboard,
+            &preferences,
             &screenshot_session,
         )?;
         screenshots::wire(screenshot_editor, &windows, &screenshot_session);
@@ -308,7 +309,13 @@ fn initialize_services(preferences: Preferences) -> Result<Services> {
     let application_preferences = Arc::new(application_preferences);
 
     let clipboard = Arc::new(ClipboardHistory::default());
-    clipboard.set_enabled(preferences.clipboard_history());
+    if preferences.clipboard_erase_pending() {
+        clipboard.resume_erase();
+    }
+    clipboard.configure(
+        preferences.clipboard_history(),
+        preferences.clipboard_policy(),
+    );
 
     let files = Arc::new(FileIndex::default());
     let file_roots = if preferences.file_search_enabled() {

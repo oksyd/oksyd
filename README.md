@@ -17,7 +17,7 @@ Press `Alt+Space`, type a query, then press `Enter`.
 | `github` | Copy a one-time code for a saved GitHub account |
 | `screenshot` | Capture, annotate, and copy without saving a file |
 
-Clipboard history is opt-in and stays in memory. Press `Super+Shift+V` to browse it.
+Press `Super+Shift+V` to browse clipboard history. History is opt-in and stays in memory unless you enable encrypted local storage.
 
 ## Install
 

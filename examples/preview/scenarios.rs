@@ -3916,6 +3916,57 @@ mod tests {
     }
 
     #[test]
+    fn clipboard_storage_requires_opt_in_and_allows_retry_after_disable()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-shortcut-setup", (760, 520), 1, false)?;
+        let window = ui.window();
+        let persistent = "settings-clipboard-persistent";
+        let retry = "settings-clipboard-storage-retry";
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let log = changes.clone();
+        ui.on_set_clipboard_persistent(move |enabled| log.borrow_mut().push(enabled));
+        let retention = Rc::new(Cell::new(-1));
+        let value = retention.clone();
+        ui.on_set_clipboard_retention(move |index| value.set(index));
+        let limit = Rc::new(Cell::new(-1));
+        let value = limit.clone();
+        ui.on_set_clipboard_limit(move |index| value.set(index));
+        let retries = Rc::new(Cell::new(0_u32));
+        let count = retries.clone();
+        ui.on_retry_clipboard_storage(move || count.set(count.get() + 1));
+
+        settle_window(window)?;
+        click_control(&runtime, window, "settings-section-2")?;
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, persistent)?;
+        click_control(&runtime, window, "settings-clipboard-history")?;
+        settle_window(window)?;
+        assert!(!ui.get_clipboard_persistent());
+        assert!(changes.borrow().is_empty());
+        click_control(&runtime, window, "clipboard-retention-3")?;
+        click_control(&runtime, window, "clipboard-limit-2")?;
+        assert_eq!((retention.get(), limit.get()), (3, 2));
+        click_control(&runtime, window, persistent)?;
+        assert!(ui.get_clipboard_persistent());
+        assert!(!is_visible(&runtime, window, retry)?);
+        ui.set_clipboard_storage_error(true);
+        settle_window(window)?;
+        click_control(&runtime, window, retry)?;
+        click_control(&runtime, window, persistent)?;
+        assert_eq!(changes.borrow().as_slice(), [true, false]);
+        click_control(&runtime, window, "settings-clipboard-history")?;
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, persistent)?;
+        click_control(&runtime, window, retry)?;
+        assert_eq!(retries.get(), 2);
+        ui.set_clipboard_storage_error(false);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, retry)?);
+        Ok(())
+    }
+
+    #[test]
     fn clipboard_suggestions_are_editable_across_authorization_retries()
     -> Result<(), Box<dyn Error>> {
         use oksyd::ui::ShortcutTarget;

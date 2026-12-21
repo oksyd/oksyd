@@ -333,6 +333,91 @@ impl ClipboardClearPreference {
     }
 }
 
+/// Retention and permission to store history belong to this device, not to
+/// an exported configuration. Existing installations remain memory-only.
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ClipboardPolicy {
+    pub(crate) persistent: bool,
+    retention: ClipboardRetention,
+    limit: ClipboardLimit,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ClipboardRetention {
+    OneDay,
+    #[default]
+    SevenDays,
+    ThirtyDays,
+    NinetyDays,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ClipboardLimit {
+    Twenty,
+    #[default]
+    Forty,
+    Hundred,
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ClipboardCleanup {
+    #[default]
+    Clean,
+    ErasePending,
+}
+
+impl ClipboardPolicy {
+    pub(crate) const fn retention_days(self) -> u64 {
+        match self.retention {
+            ClipboardRetention::OneDay => 1,
+            ClipboardRetention::SevenDays => 7,
+            ClipboardRetention::ThirtyDays => 30,
+            ClipboardRetention::NinetyDays => 90,
+        }
+    }
+
+    pub(crate) const fn max_items(self) -> usize {
+        match self.limit {
+            ClipboardLimit::Twenty => 20,
+            ClipboardLimit::Forty => 40,
+            ClipboardLimit::Hundred => 100,
+        }
+    }
+
+    pub(crate) const fn retention_index(self) -> i32 {
+        self.retention as i32
+    }
+
+    pub(crate) const fn limit_index(self) -> i32 {
+        self.limit as i32
+    }
+
+    pub(crate) const fn with_retention(mut self, index: i32) -> Option<Self> {
+        self.retention = match index {
+            0 => ClipboardRetention::OneDay,
+            1 => ClipboardRetention::SevenDays,
+            2 => ClipboardRetention::ThirtyDays,
+            3 => ClipboardRetention::NinetyDays,
+            _ => return None,
+        };
+        Some(self)
+    }
+
+    pub(crate) const fn with_limit(mut self, index: i32) -> Option<Self> {
+        self.limit = match index {
+            0 => ClipboardLimit::Twenty,
+            1 => ClipboardLimit::Forty,
+            2 => ClipboardLimit::Hundred,
+            _ => return None,
+        };
+        Some(self)
+    }
+}
+
 const fn default_shell_timeout_seconds() -> u32 {
     30
 }
@@ -368,6 +453,8 @@ pub struct Preferences {
     shell_timeout_seconds: u32,
     clipboard_clear: ClipboardClearPreference,
     clipboard_history: bool,
+    clipboard_policy: ClipboardPolicy,
+    clipboard_cleanup: ClipboardCleanup,
     file_search_enabled: bool,
     file_search_roots: Vec<PathBuf>,
     usage_ranking: bool,
@@ -423,6 +510,10 @@ struct PreferencesFile {
     clipboard_clear: ClipboardClearPreference,
     #[serde(default = "default_clipboard_history")]
     clipboard_history: bool,
+    #[serde(default)]
+    clipboard_policy: ClipboardPolicy,
+    #[serde(default)]
+    clipboard_cleanup: ClipboardCleanup,
     #[serde(default = "default_file_search")]
     file_search_enabled: bool,
     #[serde(default)]
@@ -498,6 +589,11 @@ impl Preferences {
             shell_timeout_seconds: file.shell_timeout_seconds,
             clipboard_clear: file.clipboard_clear,
             clipboard_history: file.clipboard_history,
+            clipboard_policy: ClipboardPolicy {
+                persistent: file.clipboard_history && file.clipboard_policy.persistent,
+                ..file.clipboard_policy
+            },
+            clipboard_cleanup: file.clipboard_cleanup,
             file_search_enabled: file.file_search_enabled,
             file_search_roots: file.file_search_roots,
             usage_ranking: file.usage_ranking,
@@ -516,6 +612,8 @@ impl Preferences {
             shell_timeout_seconds: default_shell_timeout_seconds(),
             clipboard_clear: ClipboardClearPreference::After30Seconds,
             clipboard_history: false,
+            clipboard_policy: ClipboardPolicy::default(),
+            clipboard_cleanup: ClipboardCleanup::default(),
             file_search_enabled: false,
             file_search_roots: Vec::new(),
             usage_ranking: true,
@@ -569,6 +667,14 @@ impl Preferences {
         self.clipboard_history
     }
 
+    pub(crate) const fn clipboard_policy(&self) -> ClipboardPolicy {
+        self.clipboard_policy
+    }
+
+    pub(crate) const fn clipboard_erase_pending(&self) -> bool {
+        matches!(self.clipboard_cleanup, ClipboardCleanup::ErasePending)
+    }
+
     #[must_use]
     pub const fn file_search_enabled(&self) -> bool {
         self.file_search_enabled
@@ -620,7 +726,10 @@ impl Preferences {
             shell_executable: portable.shell_executable,
             shell_timeout_seconds: portable.shell_timeout_seconds,
             clipboard_clear: portable.clipboard_clear,
-            clipboard_history: portable.clipboard_history,
+            // Applying another device's settings must not erase a local archive.
+            clipboard_history: self.clipboard_policy.persistent || portable.clipboard_history,
+            clipboard_policy: self.clipboard_policy,
+            clipboard_cleanup: self.clipboard_cleanup,
             file_search_enabled: portable.file_search_enabled,
             file_search_roots: portable.file_search_roots,
             usage_ranking: portable.usage_ranking,
@@ -702,13 +811,43 @@ impl Preferences {
         self.save_candidate(|candidate| candidate.clipboard_clear = preference)
     }
 
-    /// Atomically persists whether process-local clipboard history is enabled.
+    /// Disabling history also revokes permission to store it on disk.
     ///
     /// # Errors
     ///
     /// Returns an error when the preferences file cannot be written.
     pub fn save_clipboard_history(&mut self, enabled: bool) -> Result<()> {
-        self.save_candidate(|candidate| candidate.clipboard_history = enabled)
+        let mut policy = self.clipboard_policy;
+        policy.persistent &= enabled;
+        self.save_clipboard_settings(enabled, policy)
+    }
+
+    pub(crate) fn save_clipboard_policy(&mut self, policy: ClipboardPolicy) -> Result<()> {
+        self.save_clipboard_settings(self.clipboard_history, policy)
+    }
+
+    fn save_clipboard_settings(&mut self, enabled: bool, policy: ClipboardPolicy) -> Result<()> {
+        if policy.persistent && !enabled {
+            bail!("cannot persist clipboard history while it is disabled");
+        }
+        self.save_candidate(|candidate| {
+            // Do not let re-enabling storage revive an archive awaiting deletion.
+            if candidate.clipboard_policy.persistent && !policy.persistent {
+                candidate.clipboard_cleanup = ClipboardCleanup::ErasePending;
+            }
+            candidate.clipboard_history = enabled;
+            candidate.clipboard_policy = policy;
+        })
+    }
+
+    pub(crate) fn save_clipboard_erase_pending(&mut self, pending: bool) -> Result<()> {
+        self.save_candidate(|candidate| {
+            candidate.clipboard_cleanup = if pending {
+                ClipboardCleanup::ErasePending
+            } else {
+                ClipboardCleanup::Clean
+            };
+        })
     }
 
     /// Atomically persists the opt-in file search configuration.
@@ -768,6 +907,8 @@ impl Preferences {
             shell_timeout_seconds: self.shell_timeout_seconds,
             clipboard_clear: self.clipboard_clear,
             clipboard_history: self.clipboard_history,
+            clipboard_policy: self.clipboard_policy,
+            clipboard_cleanup: self.clipboard_cleanup,
             file_search_enabled: self.file_search_enabled,
             file_search_roots: self.file_search_roots.clone(),
             usage_ranking: self.usage_ranking,

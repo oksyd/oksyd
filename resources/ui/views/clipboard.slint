@@ -367,7 +367,7 @@ export component ClipboardView inherits Rectangle {
     if !root.history-enabled: EmptyState {
         icon: @image-url("../../assets/icons/clipboard.svg");
         title: @tr("Clipboard history is off");
-        detail: @tr("Text and images stay in memory until you quit.");
+        detail: @tr("Text and images stay in memory by default.");
         action-text: @tr("Enable history");
         action-id: "clipboard-enable-history";
         show-action: true;

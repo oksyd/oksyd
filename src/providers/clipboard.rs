@@ -1,10 +1,13 @@
-//! Privacy-oriented, in-memory clipboard history.
+//! Opt-in clipboard history with optional encrypted local storage.
 //!
-//! History is opt-in, never persisted, and filters common credential shapes
-//! before content enters the repository. Clipboard polling is isolated from
-//! the UI thread and deliberately slow enough to remain idle-friendly.
+//! Filter sensitive content before it enters either store. Desktop polling
+//! never waits for the keyring or for the encrypted snapshot to be written.
 
+mod archive;
 mod sensitive;
+mod storage;
+
+pub(crate) use storage::{StorageEvent, Writer as ClipboardStorage};
 
 use std::{
     borrow::Cow,
@@ -20,7 +23,9 @@ use std::{
 use anyhow::{Context, Result, anyhow};
 use sha2::{Digest, Sha256};
 
-const MAX_ITEMS: usize = 40;
+use crate::i18n::ClipboardPolicy;
+
+const MAX_ITEMS: usize = 100;
 const MAX_TOTAL_BYTES: usize = 32 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 64 * 1024;
 const MAX_IMAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -172,12 +177,17 @@ pub struct ClipboardHistory {
 #[derive(Default)]
 struct Entries {
     enabled: bool,
+    policy: ClipboardPolicy,
+    storage: storage::Storage,
     revision: u64,
     next_id: u64,
     items: VecDeque<ClipboardItem>,
     // Keep only a digest when a user clears or removes the current item.
     // Leaving the clipboard unchanged must not immediately add it back.
     last_fingerprint: Option<[u8; 32]>,
+    // Don't re-import the initial desktop selection before we can compare
+    // it with a previously cleared item. Subsequent copies need not wait.
+    initial_selection: Option<ClipboardContent>,
 }
 
 impl ClipboardHistory {
@@ -199,27 +209,22 @@ impl ClipboardHistory {
     }
 
     pub fn set_enabled(&self, enabled: bool) {
-        let mut entries = self.write();
-        if entries.enabled != enabled {
-            entries.revision = entries.revision.wrapping_add(1);
-            entries.enabled = enabled;
-            if !enabled {
-                entries.items.clear();
-                entries.last_fingerprint = None;
-            }
-        }
+        let policy = self.read().policy;
+        self.configure(enabled, policy);
     }
 
     pub fn clear(&self) {
         let mut entries = self.write();
         entries.revision = entries.revision.wrapping_add(1);
         entries.items.clear();
+        entries.clear_storage();
     }
 
     pub(crate) fn clear_unpinned(&self) {
         let mut entries = self.write();
         entries.revision = entries.revision.wrapping_add(1);
         entries.items.retain(|item| item.pinned);
+        entries.clear_unpinned_storage();
     }
 
     #[must_use]
@@ -342,15 +347,21 @@ impl ClipboardHistory {
             return false;
         };
         entries.revision = entries.revision.wrapping_add(1);
-        entries.items.remove(index);
+        if let Some(item) = entries.items.remove(index) {
+            entries.edited(item.fingerprint, None);
+        }
         true
     }
 
     pub fn toggle_pin(&self, id: u64) -> Option<bool> {
-        let items = &mut self.write().items;
-        let item = items.iter_mut().find(|item| item.id == id)?;
+        let mut entries = self.write();
+        let item = entries.items.iter_mut().find(|item| item.id == id)?;
         item.pinned.toggle();
-        Some(item.pinned)
+        let pinned = item.pinned;
+        let fingerprint = item.fingerprint;
+        entries.prune(unix_timestamp());
+        entries.edited(fingerprint, Some(pinned));
+        Some(pinned)
     }
 
     fn observation_revision(&self) -> Option<u64> {
@@ -374,6 +385,21 @@ impl ClipboardHistory {
         if previous.as_ref() == Some(&content) {
             return ClipboardPoll::Unchanged;
         }
+        if self.read().storage.restoring() {
+            let mut entries = self.write();
+            if entries.revision != revision {
+                return ClipboardPoll::Superseded;
+            }
+            if entries.storage.restoring() && entries.last_fingerprint.is_none() {
+                let initial = entries
+                    .initial_selection
+                    .get_or_insert_with(|| content.clone());
+                if *initial == content {
+                    return ClipboardPoll::Unchanged;
+                }
+                entries.initial_selection = None;
+            }
+        }
         #[cfg(test)]
         self.fingerprint_computations
             .fetch_add(1, Ordering::Relaxed);
@@ -386,6 +412,9 @@ impl ClipboardHistory {
         if !entries.enabled || entries.revision != revision {
             return ClipboardPoll::Superseded;
         }
+        if entries.last_fingerprint == Some(fingerprint) {
+            return ClipboardPoll::Unchanged;
+        }
         entries.last_fingerprint = Some(fingerprint);
         let captured_at = unix_timestamp();
         if let Some(index) = entries
@@ -396,6 +425,7 @@ impl ClipboardHistory {
         {
             item.captured_at = captured_at;
             entries.items.push_front(item);
+            entries.changed();
             return ClipboardPoll::Captured;
         }
         let id = entries.next_id;
@@ -408,7 +438,8 @@ impl ClipboardHistory {
             pinned: false,
             captured_at,
         });
-        trim_history(&mut entries.items);
+        entries.prune(captured_at);
+        entries.changed();
         ClipboardPoll::Captured
     }
 }
@@ -470,9 +501,9 @@ fn watch_clipboard(history: &ClipboardHistory, stop: &AtomicBool, on_capture: im
 
     let mut create_clipboard = || arboard::Clipboard::new().ok();
     while !stop.load(Ordering::Acquire) {
-        if poll_clipboard_once(history, &mut clipboard, &mut create_clipboard)
-            == ClipboardPoll::Captured
-        {
+        let expired = history.expire(unix_timestamp());
+        let observed = poll_clipboard_once(history, &mut clipboard, &mut create_clipboard);
+        if expired || observed == ClipboardPoll::Captured {
             on_capture();
         }
         thread::park_timeout(history.sensitive.poll());
@@ -594,8 +625,8 @@ fn poll_clipboard_once<B: ClipboardBackend>(
         ClipboardObservation::Content(content) => history.record(revision, content),
         ClipboardObservation::Empty => {
             let mut entries = history.write();
-            if entries.revision == revision {
-                entries.last_fingerprint = None;
+            if entries.revision == revision && entries.last_fingerprint.take().is_some() {
+                entries.changed();
             }
             ClipboardPoll::Empty
         }
@@ -607,13 +638,31 @@ fn poll_clipboard_once<B: ClipboardBackend>(
     }
 }
 
-fn trim_history(items: &mut VecDeque<ClipboardItem>) {
-    while items.len() > MAX_ITEMS || total_bytes(items) > MAX_TOTAL_BYTES {
-        let removable = items.iter().rposition(|item| !item.pinned);
-        let Some(index) = removable else {
-            break;
-        };
-        items.remove(index);
+impl Entries {
+    fn prune(&mut self, now: u64) -> bool {
+        let initial = self.items.len();
+        let mut remaining = self.policy.max_items();
+        let lifetime = self.policy.retention_days() * 86_400;
+        self.items.retain(|item| {
+            if item.pinned {
+                return true;
+            }
+            if remaining == 0 || now.saturating_sub(item.captured_at) >= lifetime {
+                return false;
+            }
+            remaining -= 1;
+            true
+        });
+        while self.items.len() > MAX_ITEMS || total_bytes(&self.items) > MAX_TOTAL_BYTES {
+            // If merging two histories, even the pinned items may exceed
+            // the hard cap. Prefer the newest pinned entries in that case.
+            if let Some(index) = self.items.iter().rposition(|item| !item.pinned) {
+                self.items.remove(index);
+            } else {
+                self.items.pop_back();
+            }
+        }
+        self.items.len() != initial
     }
 }
 
@@ -939,7 +988,8 @@ mod tests {
             ClipboardPoll::Captured
         );
         let original_id = history.summaries()[0].id;
-        history.write().items[0].captured_at = 1;
+        let captured_at = super::unix_timestamp().saturating_sub(60);
+        history.write().items[0].captured_at = captured_at;
         let fingerprints = history.fingerprint_computations.load(Ordering::Relaxed);
 
         assert_eq!(
@@ -949,7 +999,7 @@ mod tests {
         let summaries = history.summaries();
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].id, original_id);
-        assert_eq!(summaries[0].captured_at, 1);
+        assert_eq!(summaries[0].captured_at, captured_at);
         assert_eq!(
             history.fingerprint_computations.load(Ordering::Relaxed),
             fingerprints
@@ -1002,14 +1052,15 @@ mod tests {
             ClipboardPoll::Captured
         );
         assert_eq!(history.fingerprint_computations.load(Ordering::Relaxed), 1);
-        history.write().items[0].captured_at = 1;
+        let captured_at = super::unix_timestamp().saturating_sub(60);
+        history.write().items[0].captured_at = captured_at;
 
         assert_eq!(
             poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
             ClipboardPoll::Unchanged
         );
         assert_eq!(history.fingerprint_computations.load(Ordering::Relaxed), 1);
-        assert_eq!(history.summaries()[0].captured_at, 1);
+        assert_eq!(history.summaries()[0].captured_at, captured_at);
 
         assert_eq!(
             poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),

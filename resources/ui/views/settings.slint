@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { OksydTheme } from "../theme.slint";
+import { I18n } from "../i18n.slint";
 import { Updates, UpdateStatus } from "../updates.slint";
 import { BrandMark, BrandWordmark, KeyHint, LanguageOption, MenuButton, OksydButton, OksydSwitch, OksydTextField } from "../components/core.slint";
 
@@ -192,6 +193,10 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> usage-ranking;
     in property <int> clipboard-clear-preference;
     in-out property <bool> clipboard-history-enabled;
+    in-out property <bool> clipboard-persistent;
+    in property <int> clipboard-retention;
+    in property <int> clipboard-limit;
+    in property <bool> clipboard-storage-error;
     in property <string> clipboard-shortcut;
     in property <bool> clipboard-shortcut-error;
     in property <bool> screenshot-shortcut-supported;
@@ -215,6 +220,10 @@ export component SettingsView inherits Rectangle {
     callback set-shell-timeout(int);
     callback set-clipboard-clear(int);
     callback set-clipboard-history(bool);
+    callback set-clipboard-persistent(bool);
+    callback set-clipboard-retention(int);
+    callback set-clipboard-limit(int);
+    callback retry-clipboard-storage();
     callback clear-clipboard-history();
     callback set-file-search(bool);
     callback choose-file-search-roots();
@@ -523,10 +532,12 @@ export component SettingsView inherits Rectangle {
                 }
 
                 if root.section == 2: VerticalLayout {
-                    SectionLabel { text: @tr("History"); }
+                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("History"); }
                     SettingsRow {
+                        compact: root.compact;
                         label: @tr("Clipboard history");
-                        detail: @tr("Text and images stay in memory until you quit.");
+                        detail: root.clipboard-history-enabled ? @tr("Turning this off clears all items, including pinned ones.")
+                            : @tr("Text and images stay in memory by default.");
                         OksydSwitch {
                             accessible-id: "settings-clipboard-history";
                             enabled: !root.busy;
@@ -536,6 +547,7 @@ export component SettingsView inherits Rectangle {
                         }
                     }
                     if root.system-shortcuts && root.clipboard-history-enabled: ShortcutRow {
+                        compact: root.compact;
                         label: @tr("Global shortcut");
                         needs-authorization: !root.clipboard-managed;
                         shortcut: root.clipboard-shortcut;
@@ -548,6 +560,54 @@ export component SettingsView inherits Rectangle {
                         authorize => { root.authorize-shortcut(ShortcutTarget.clipboard); }
                     }
                     SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Save encrypted history locally");
+                        detail: root.clipboard-storage-error ? (root.clipboard-persistent
+                                ? I18n.clipboard-storage-failed() : @tr("Couldn't delete the saved history."))
+                            : root.clipboard-persistent ? @tr("Turning this off deletes the saved copy.")
+                            : @tr("Keep history after quitting oksyd.");
+                        error: root.clipboard-storage-error;
+                        if root.clipboard-storage-error: OksydButton {
+                            accessible-id: "settings-clipboard-storage-retry";
+                            text: @tr("Retry");
+                            enabled: !root.busy;
+                            clicked => { root.retry-clipboard-storage(); }
+                        }
+                        OksydSwitch {
+                            accessible-id: "settings-clipboard-persistent";
+                            enabled: !root.busy && root.clipboard-history-enabled;
+                            accessible-name: @tr("Save encrypted history locally");
+                            checked <=> root.clipboard-persistent;
+                            toggled => { root.set-clipboard-persistent(self.checked); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Keep unpinned items for");
+                        OptionStrip {
+                            group-id: "clipboard-retention";
+                            width: 302px;
+                            options: [@tr("{n} day" | "{n} days" % 1), @tr("{n} day" | "{n} days" % 7),
+                                @tr("{n} day" | "{n} days" % 30), @tr("{n} day" | "{n} days" % 90)];
+                            selected: root.clipboard-retention;
+                            enabled: !root.busy && root.clipboard-history-enabled;
+                            chosen(index) => { root.set-clipboard-retention(index); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
+                        label: @tr("Unpinned item limit");
+                        OptionStrip {
+                            group-id: "clipboard-limit";
+                            width: 302px;
+                            options: ["20", "40", "100"];
+                            selected: root.clipboard-limit;
+                            enabled: !root.busy && root.clipboard-history-enabled;
+                            chosen(index) => { root.set-clipboard-limit(index); }
+                        }
+                    }
+                    SettingsRow {
+                        compact: root.compact;
                         label: @tr("Clear all history");
                         detail: @tr("Includes pinned items");
                         last: true;
@@ -559,9 +619,10 @@ export component SettingsView inherits Rectangle {
                             confirmed => { root.clear-clipboard-history(); }
                         }
                     }
-                    Rectangle { height: 18px; }
-                    SectionLabel { text: @tr("Verification codes"); }
+                    Rectangle { height: root.compact ? 0px : 18px; }
+                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("Verification codes"); }
                     SettingsRow {
+                        compact: root.compact;
                         label: @tr("Clear copied codes after");
                         last: true;
                         OptionStrip {

@@ -566,12 +566,8 @@ msgstr ""
 msgid "Image"
 msgstr ""
 
-#: resources/ui/i18n.slint:401
-msgid "Keep in memory"
-msgstr ""
-
-#: resources/ui/i18n.slint:402
-msgid "Stop keeping in memory"
+#: resources/ui/i18n.slint:371
+msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr ""
 
 #: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
@@ -1784,13 +1780,15 @@ msgstr ""
 msgid "Command"
 msgstr ""
 
+#: resources/ui/i18n.slint:413
 #: resources/ui/views/clipboard.slint:149
-#: resources/ui/views/clipboard.slint:149
+#: resources/ui/views/clipboard.slint:492
 msgid "Unpin"
 msgstr ""
 
+#: resources/ui/i18n.slint:412
 #: resources/ui/views/clipboard.slint:149
-#: resources/ui/views/clipboard.slint:149
+#: resources/ui/views/clipboard.slint:492
 msgid "Pin"
 msgstr ""
 
@@ -1813,11 +1811,46 @@ msgstr ""
 msgid "Clipboard history is off"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:371
-#: resources/ui/views/clipboard.slint:371
-#: resources/ui/views/clipboard.slint:371
-msgid "Text and images stay in memory until you quit."
+#: resources/ui/views/clipboard.slint:370
+#: resources/ui/windows/clipboard-window.slint:202
+#: resources/ui/views/settings.slint:540
+msgid "Text and images stay in memory by default."
 msgstr ""
+
+#: resources/ui/views/settings.slint:539
+msgid "Turning this off clears all items, including pinned ones."
+msgstr ""
+
+#: resources/ui/views/settings.slint:564
+#: resources/ui/views/settings.slint:579
+msgid "Save encrypted history locally"
+msgstr ""
+
+#: resources/ui/views/settings.slint:566
+msgid "Couldn't delete the saved history."
+msgstr ""
+
+#: resources/ui/views/settings.slint:567
+msgid "Turning this off deletes the saved copy."
+msgstr ""
+
+#: resources/ui/views/settings.slint:568
+msgid "Keep history after quitting oksyd."
+msgstr ""
+
+#: resources/ui/views/settings.slint:586
+msgid "Keep unpinned items for"
+msgstr ""
+
+#: resources/ui/views/settings.slint:599
+msgid "Unpinned item limit"
+msgstr ""
+
+#: resources/ui/views/settings.slint:590
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] ""
+msgstr[1] ""
 
 #: resources/ui/views/clipboard.slint:372
 #: resources/ui/views/clipboard.slint:372

@@ -107,6 +107,7 @@ export global I18n {
     pure callback favorite-updated() -> string;
     pure callback favorite-update-failed() -> string;
     pure callback clipboard-history-cleared() -> string;
+    pure callback clipboard-storage-failed() -> string;
     pure callback clipboard-item-removed() -> string;
     pure callback file-search-dialog-title() -> string;
     pure callback file-search-dialog-accept() -> string;
@@ -367,6 +368,7 @@ export global I18n {
     favorite-updated() => { return @tr("Favorites updated"); }
     favorite-update-failed() => { return @tr("Couldn't update favorites"); }
     clipboard-history-cleared() => { return @tr("Clipboard history cleared"); }
+    clipboard-storage-failed() => { return @tr("Clipboard storage unavailable. Changes are in memory only."); }
     clipboard-item-removed() => { return @tr("Clipboard item removed"); }
     file-search-dialog-title() => { return @tr("Choose folders to search"); }
     file-search-dialog-accept() => { return @tr("Index folders"); }
@@ -407,8 +409,8 @@ export global I18n {
     search-clipboard-badge() => { return @tr("CLIP"); }
     search-clipboard-text() => { return @tr("Text"); }
     search-clipboard-image() => { return @tr("Image"); }
-    search-clipboard-pin() => { return @tr("Keep in memory"); }
-    search-clipboard-unpin() => { return @tr("Stop keeping in memory"); }
+    search-clipboard-pin() => { return @tr("Pin"); }
+    search-clipboard-unpin() => { return @tr("Unpin"); }
     search-clipboard-edit() => { return @tr("Edit image"); }
     search-clipboard-remove() => { return @tr("Remove from history"); }
     search-captured-just-now() => { return @tr("Just now"); }

@@ -982,8 +982,8 @@ msgstr "{} importiert · {} Duplikate übersprungen"
 msgid "Index folders"
 msgstr "Ordner indizieren"
 
-msgid "Keep in memory"
-msgstr "Im Speicher behalten"
+msgid "Clipboard storage unavailable. Changes are in memory only."
+msgstr "Lokaler Verlauf nicht verfügbar. Änderungen bleiben im Arbeitsspeicher."
 
 msgid "Location opened"
 msgstr "Speicherort geöffnet"
@@ -1032,9 +1032,6 @@ msgstr "Anwendungsspeicherort anzeigen"
 
 msgid "Show file location"
 msgstr "Dateispeicherort anzeigen"
-
-msgid "Stop keeping in memory"
-msgstr "Nicht mehr im Speicher behalten"
 
 msgid "Text recognition is unavailable or found no text"
 msgstr "Texterkennung ist nicht verfügbar oder hat keinen Text gefunden"
@@ -1523,8 +1520,34 @@ msgstr "Keine Treffer"
 msgid "Clipboard is empty"
 msgstr "Noch keine Einträge"
 
-msgid "Text and images stay in memory until you quit."
-msgstr "Texte und Bilder bleiben bis zum Beenden im Arbeitsspeicher."
+msgid "Text and images stay in memory by default."
+msgstr "Texte und Bilder bleiben standardmäßig im Arbeitsspeicher."
+
+msgid "Turning this off clears all items, including pinned ones."
+msgstr "Beim Deaktivieren werden alle Einträge gelöscht, auch angeheftete."
+
+msgid "Save encrypted history locally"
+msgstr "Verlauf lokal verschlüsselt speichern"
+
+msgid "Couldn't delete the saved history."
+msgstr "Der gespeicherte Verlauf konnte nicht gelöscht werden."
+
+msgid "Turning this off deletes the saved copy."
+msgstr "Beim Deaktivieren wird die gespeicherte Kopie gelöscht."
+
+msgid "Keep history after quitting oksyd."
+msgstr "Verlauf nach dem Beenden von oksyd behalten."
+
+msgid "Keep unpinned items for"
+msgstr "Nicht angeheftete Einträge behalten für"
+
+msgid "Unpinned item limit"
+msgstr "Max. Anzahl nicht angehefteter Einträge"
+
+msgid "{n} day"
+msgid_plural "{n} days"
+msgstr[0] "{n} Tag"
+msgstr[1] "{n} Tage"
 
 msgid "Enable history"
 msgstr "Verlauf aktivieren"
