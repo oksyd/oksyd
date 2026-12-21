@@ -3,6 +3,12 @@ name: Release
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - rust-toolchain.toml
+      - .github/workflows/release.yml
     tags:
       - "[0-9]+.[0-9]+.[0-9]+"
       - "[0-9]+.[0-9]+.[0-9]+-*"
@@ -26,7 +32,7 @@ concurrency:
 jobs:
   verify:
     name: Source checks
-    if: &active-ref github.event_name != 'push' || !github.event.deleted
+    if: &candidate github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && !github.event.deleted)
     runs-on: ubuntu-26.04
     timeout-minutes: 60
 
@@ -55,9 +61,19 @@ jobs:
       - name: Check formatting
         run: cargo fmt --all -- --check
 
+      - &rust-cache
+        name: Cache Rust dependencies
+        id: cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: ubuntu-26.04-${{ env.CACHE_PROFILE || github.job }}
+          cache-bin: false
+          lookup-only: ${{ github.job == 'warm-cache' }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
       - &build-deps
         name: Install build dependencies
-        run: |
+        run: &install-build-deps |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends \
             build-essential \
@@ -107,7 +123,7 @@ jobs:
 
   package-linux:
     name: Ubuntu 26.04 amd64 candidate
-    if: *active-ref
+    if: *candidate
     runs-on: ubuntu-26.04
     timeout-minutes: 60
     outputs:
@@ -115,10 +131,12 @@ jobs:
       sha256: ${{ steps.digest.outputs.sha256 }}
     steps:
       - *checkout
-      - name: Install Rust for the release build
+      - &rust
+        name: Install the pinned Rust toolchain
         run: |
           rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
           rustc --version --verbose
+      - *rust-cache
       - *build-deps
       - name: Install Debian packaging tools
         run: sudo apt-get install --yes --no-install-recommends desktop-file-utils dpkg-dev jq lintian
@@ -175,6 +193,34 @@ jobs:
             echo "Before publishing, test this package on GNOME Wayland and confirm immutable releases are enabled."
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Separate tags can restore caches from main, but not from one another.
+  warm-cache:
+    name: Warm Rust dependencies (${{ matrix.profile }})
+    if: github.event_name == 'push' && github.ref_type == 'branch' && !github.event.deleted
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [verify, package-linux]
+    env:
+      CACHE_PROFILE: ${{ matrix.profile }}
+    steps:
+      - *checkout
+      - *rust
+      - *rust-cache
+      - name: Install build dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: *install-build-deps
+      - name: Compile check and test dependencies
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.profile == 'verify'
+        run: |
+          cargo check --locked --all-targets --all-features
+          cargo test --locked --lib --all-features --no-run
+      - name: Compile release dependencies
+        if: steps.cache.outputs.cache-hit != 'true' && matrix.profile == 'package-linux'
+        run: cargo build --locked --release --lib
+
   release:
     name: Create GitHub Release draft
     if: github.event_name == 'push' && github.ref_type == 'tag'
@@ -210,7 +256,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          remote_sha="$(gh api "repos/$GH_REPO/commits/tags/$GITHUB_REF_NAME" --jq .sha)"
+          remote_sha="$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)"
           [[ "$remote_sha" == "$GITHUB_SHA" ]] || {
             echo "::error::The release tag no longer matches the tested commit."
             exit 1
