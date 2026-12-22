@@ -186,8 +186,9 @@ struct Entries {
     // Leaving the clipboard unchanged must not immediately add it back.
     last_fingerprint: Option<[u8; 32]>,
     // Don't re-import the initial desktop selection before we can compare
-    // it with a previously cleared item. Subsequent copies need not wait.
-    initial_selection: Option<ClipboardContent>,
+    // it with a previously cleared item. An empty observation also counts:
+    // the first copy after that is new, even while the keyring is locked.
+    initial_selection: Option<ClipboardObservation>,
 }
 
 impl ClipboardHistory {
@@ -393,8 +394,8 @@ impl ClipboardHistory {
             if entries.storage.restoring() && entries.last_fingerprint.is_none() {
                 let initial = entries
                     .initial_selection
-                    .get_or_insert_with(|| content.clone());
-                if *initial == content {
+                    .get_or_insert_with(|| ClipboardObservation::Content(content.clone()));
+                if matches!(initial, ClipboardObservation::Content(held) if *held == content) {
                     return ClipboardPoll::Unchanged;
                 }
                 entries.initial_selection = None;
@@ -625,8 +626,13 @@ fn poll_clipboard_once<B: ClipboardBackend>(
         ClipboardObservation::Content(content) => history.record(revision, content),
         ClipboardObservation::Empty => {
             let mut entries = history.write();
-            if entries.revision == revision && entries.last_fingerprint.take().is_some() {
-                entries.changed();
+            if entries.revision == revision {
+                if entries.storage.restoring() {
+                    entries.initial_selection = Some(ClipboardObservation::Empty);
+                }
+                if entries.last_fingerprint.take().is_some() {
+                    entries.changed();
+                }
             }
             ClipboardPoll::Empty
         }
@@ -805,6 +811,21 @@ mod tests {
         let content = ClipboardContent::from_text(text).expect("test text should be accepted");
         let revision = history.observation_revision().unwrap();
         assert_eq!(history.record(revision, content), ClipboardPoll::Captured);
+    }
+
+    #[test]
+    fn empty_clipboard_during_unlock_does_not_defer_the_next_copy() {
+        let history = ClipboardHistory::default();
+        let mut policy = super::ClipboardPolicy::default();
+        policy.persistent = true;
+        history.configure(true, policy);
+        let mut clipboard = Some(MockClipboard::default());
+        assert_eq!(
+            poll_clipboard_once(&history, &mut clipboard, &mut || None),
+            ClipboardPoll::Empty
+        );
+        capture_text(&history, "First new copy");
+        assert_eq!(history.summaries()[0].title, "First new copy");
     }
 
     #[test]

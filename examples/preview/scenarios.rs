@@ -3950,6 +3950,7 @@ mod tests {
     #[test]
     fn clipboard_storage_requires_opt_in_and_allows_retry_after_disable()
     -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardStorageStatus;
         let runtime = crate::preview_runtime()?;
         let ui = super::create_main(&runtime, 2, "settings-shortcut-setup", (760, 520), 1, false)?;
         let window = ui.window();
@@ -3982,7 +3983,10 @@ mod tests {
         click_control(&runtime, window, persistent)?;
         assert!(ui.get_clipboard_persistent());
         assert!(!is_visible(&runtime, window, retry)?);
-        ui.set_clipboard_storage_error(true);
+        ui.set_clipboard_storage_status(ClipboardStorageStatus::WaitingForKeyring);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, retry)?);
+        ui.set_clipboard_storage_status(ClipboardStorageStatus::Failed);
         settle_window(window)?;
         click_control(&runtime, window, retry)?;
         click_control(&runtime, window, persistent)?;
@@ -3992,7 +3996,7 @@ mod tests {
         probe_disabled_control(&runtime, window, persistent)?;
         click_control(&runtime, window, retry)?;
         assert_eq!(retries.get(), 2);
-        ui.set_clipboard_storage_error(false);
+        ui.set_clipboard_storage_status(ClipboardStorageStatus::Ready);
         settle_window(window)?;
         assert!(!is_visible(&runtime, window, retry)?);
         Ok(())

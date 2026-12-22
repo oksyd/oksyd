@@ -566,7 +566,11 @@ msgstr ""
 msgid "Image"
 msgstr ""
 
-#: resources/ui/i18n.slint:371
+#: resources/ui/i18n.slint:374
+msgid "Waiting for the system keyring. Clipboard changes are in memory only."
+msgstr ""
+
+#: resources/ui/i18n.slint:375
 msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr ""
 

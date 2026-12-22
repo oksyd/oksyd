@@ -29,6 +29,9 @@ const NONCE_LEN: usize = 24;
 const TAG_LEN: usize = 16;
 const MAX_HEADER: usize = 64 * 1024;
 const MAX_FILE: usize = MAX_HEADER + 1 + MAX_TOTAL_BYTES + TAG_LEN + NONCE_LEN;
+const KEYRING_WARNING_DELAY: Duration = Duration::from_secs(30);
+
+type HistoryKey = Zeroizing<Vec<u8>>;
 
 #[derive(Clone, Default)]
 pub(super) struct Snapshot {
@@ -42,13 +45,20 @@ pub(super) struct Archive {
 }
 
 impl Archive {
-    pub(super) fn open(path: PathBuf, cancelled: impl Fn() -> bool) -> Result<(Self, Snapshot)> {
-        Self::open_with(path, |create| request_key(create, cancelled))
+    pub(super) fn open(
+        path: PathBuf,
+        cancelled: impl Fn() -> bool,
+        delayed: impl FnOnce(),
+    ) -> Result<(Self, Snapshot)> {
+        Self::open_with(path, |create| {
+            let receive = request_key(create)?;
+            wait_for_key(&receive, cancelled, delayed, KEYRING_WARNING_DELAY)
+        })
     }
 
     fn open_with(
         path: PathBuf,
-        load_key: impl FnOnce(bool) -> Result<Zeroizing<Vec<u8>>>,
+        load_key: impl FnOnce(bool) -> Result<HistoryKey>,
     ) -> Result<(Self, Snapshot)> {
         let encrypted = read_optional(&path, MAX_FILE as u64)?;
         let key = load_key(encrypted.is_none())?;
@@ -97,9 +107,8 @@ impl Archive {
     }
 }
 
-// Secret Service may wait for an unlock dialog. Only the key lookup can
-// outlive a cancellation; it has no access to the file or the history.
-fn request_key(create: bool, cancelled: impl Fn() -> bool) -> Result<Zeroizing<Vec<u8>>> {
+// Only the key lookup can outlive cancellation. It has no access to the file or history.
+fn request_key(create: bool) -> Result<mpsc::Receiver<Result<HistoryKey>>> {
     static ACCESS: Mutex<()> = Mutex::new(());
     let (send, receive) = mpsc::sync_channel(1);
     thread::Builder::new()
@@ -111,23 +120,36 @@ fn request_key(create: bool, cancelled: impl Fn() -> bool) -> Result<Zeroizing<V
                 .and_then(|_guard| system_key(create));
             let _ = send.send(result);
         })?;
+    Ok(receive)
+}
+
+// A desktop unlock prompt may not be visible until the user returns to the
+// local session. Warn once, but keep the single outstanding request alive.
+fn wait_for_key(
+    receive: &mpsc::Receiver<Result<HistoryKey>>,
+    cancelled: impl Fn() -> bool,
+    delayed: impl FnOnce(),
+    warn_after: Duration,
+) -> Result<HistoryKey> {
     let start = Instant::now();
+    let mut delayed = Some(delayed);
     loop {
         match receive.recv_timeout(Duration::from_millis(200)) {
             Ok(key) => return key,
             Err(mpsc::RecvTimeoutError::Disconnected) => bail!("clipboard keyring request stopped"),
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 ensure!(!cancelled(), "clipboard keyring request cancelled");
-                ensure!(
-                    start.elapsed() < Duration::from_secs(30),
-                    "clipboard keyring request timed out"
-                );
+                if start.elapsed() >= warn_after
+                    && let Some(warn) = delayed.take()
+                {
+                    warn();
+                }
             }
         }
     }
 }
 
-fn system_key(allow_creation: bool) -> Result<Zeroizing<Vec<u8>>> {
+fn system_key(allow_creation: bool) -> Result<HistoryKey> {
     let entry =
         Entry::new(SERVICE, "history").context("the system credential service is unavailable")?;
     match entry.get_secret() {
@@ -288,12 +310,41 @@ mod tests {
         verify_round_trip(open_for_test);
     }
 
+    #[test]
+    fn a_late_keyring_reply_is_still_accepted_after_the_warning() {
+        let (send, receive) = mpsc::channel();
+        let key = wait_for_key(
+            &receive,
+            || false,
+            || send.send(Ok(Zeroizing::new(vec![42; KEY_LEN]))).unwrap(),
+            Duration::ZERO,
+        )
+        .unwrap();
+        assert_eq!(*key, [42; KEY_LEN]);
+    }
+
+    #[test]
+    fn an_outstanding_keyring_prompt_can_still_be_cancelled_after_the_warning() {
+        let (_send, receive) = mpsc::channel();
+        let cancelled = std::cell::Cell::new(false);
+        let result = wait_for_key(
+            &receive,
+            || cancelled.get(),
+            || cancelled.set(true),
+            Duration::ZERO,
+        );
+        assert_eq!(
+            result.unwrap_err().to_string(),
+            "clipboard keyring request cancelled"
+        );
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "requires a disposable GNOME keyring and private D-Bus session"]
     fn restores_clipboard_with_secret_service() {
         assert_eq!(std::env::var("OKSYD_ISOLATED_KEYRING").as_deref(), Ok("1"));
-        verify_round_trip(|path| Archive::open(path, || false));
+        verify_round_trip(|path| Archive::open(path, || false, || {}));
     }
 
     fn verify_round_trip(open: fn(PathBuf) -> Result<(Archive, Snapshot)>) {

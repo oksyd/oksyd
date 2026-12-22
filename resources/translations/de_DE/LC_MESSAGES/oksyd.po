@@ -982,6 +982,9 @@ msgstr "{} importiert · {} Duplikate übersprungen"
 msgid "Index folders"
 msgstr "Ordner indizieren"
 
+msgid "Waiting for the system keyring. Clipboard changes are in memory only."
+msgstr "Warte auf den Schlüsselbund. Änderungen am Verlauf bleiben im Arbeitsspeicher."
+
 msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr "Lokaler Verlauf nicht verfügbar. Änderungen bleiben im Arbeitsspeicher."
 

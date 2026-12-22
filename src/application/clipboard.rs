@@ -18,7 +18,10 @@ use crate::{
         ClipboardHistory, ClipboardKind, ClipboardPreview, ClipboardStorage, ClipboardWatcher,
         StorageEvent,
     },
-    ui::{ClipboardFilter, ClipboardItem, ClipboardWindow, I18n, MainWindow, OksydTheme, runtime},
+    ui::{
+        ClipboardFilter, ClipboardItem, ClipboardStorageStatus, ClipboardWindow, I18n, MainWindow,
+        OksydTheme, runtime,
+    },
     worker::{self, RecoverLock},
 };
 
@@ -53,20 +56,7 @@ pub(super) fn wire(
         move |event| {
             let panel = window.clone();
             let _ = workspace.upgrade_in_event_loop(move |main| {
-                let failed = event == StorageEvent::Failed;
-                if failed && !main.get_clipboard_storage_error() {
-                    main.invoke_present_status(
-                        main.global::<I18n>().invoke_clipboard_storage_failed(),
-                        true,
-                    );
-                }
-                if event == StorageEvent::Erased && main.get_clipboard_persistent() {
-                    main.invoke_present_status(
-                        main.global::<I18n>().invoke_clipboard_history_cleared(),
-                        false,
-                    );
-                }
-                main.set_clipboard_storage_error(failed);
+                update_storage_status(&main, event);
                 if event == StorageEvent::Restored
                     && let Some(ui) = panel.upgrade()
                 {
@@ -121,6 +111,39 @@ pub(super) fn wire(
         }
     });
     Ok(())
+}
+
+fn update_storage_status(main: &MainWindow, event: StorageEvent) {
+    let messages = main.global::<I18n>();
+    let previous = main.get_clipboard_storage_status();
+    let status = match event {
+        StorageEvent::WaitingForKeyring => ClipboardStorageStatus::WaitingForKeyring,
+        StorageEvent::Failed => ClipboardStorageStatus::Failed,
+        StorageEvent::Restored | StorageEvent::Recovered | StorageEvent::Erased => {
+            ClipboardStorageStatus::Ready
+        }
+    };
+    main.set_clipboard_storage_status(status);
+    if event == StorageEvent::Erased && main.get_clipboard_persistent() {
+        main.invoke_present_status(messages.invoke_clipboard_history_cleared(), false);
+    } else if previous != status {
+        match status {
+            ClipboardStorageStatus::WaitingForKeyring => {
+                main.invoke_present_status(messages.invoke_clipboard_keyring_pending(), true);
+            }
+            ClipboardStorageStatus::Failed => {
+                main.invoke_present_status(messages.invoke_clipboard_storage_failed(), true);
+            }
+            ClipboardStorageStatus::Ready => {
+                let text = main.get_status_text();
+                if text == messages.invoke_clipboard_keyring_pending()
+                    || text == messages.invoke_clipboard_storage_failed()
+                {
+                    main.invoke_present_status("".into(), false);
+                }
+            }
+        }
+    }
 }
 
 fn wire_actions(
@@ -578,6 +601,43 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::{ClipboardItem, selected_index};
+
+    #[test]
+    fn recovery_clears_only_clipboard_storage_feedback() -> Result<(), Box<dyn std::error::Error>> {
+        use super::{ClipboardStorageStatus, MainWindow, StorageEvent, update_storage_status};
+
+        let _runtime = slint_snapshot::SnapshotRuntime::new()?;
+        let main = MainWindow::new()?;
+        update_storage_status(&main, StorageEvent::WaitingForKeyring);
+        assert_eq!(
+            main.get_clipboard_storage_status(),
+            ClipboardStorageStatus::WaitingForKeyring
+        );
+        assert!(main.get_status_visible());
+        update_storage_status(&main, StorageEvent::Restored);
+        assert_eq!(
+            main.get_clipboard_storage_status(),
+            ClipboardStorageStatus::Ready
+        );
+        assert!(!main.get_status_visible());
+        assert!(!main.get_status_error());
+
+        update_storage_status(&main, StorageEvent::WaitingForKeyring);
+        update_storage_status(&main, StorageEvent::Failed);
+        assert_eq!(
+            main.get_clipboard_storage_status(),
+            ClipboardStorageStatus::Failed
+        );
+        update_storage_status(&main, StorageEvent::Restored);
+        assert!(!main.get_status_visible());
+
+        update_storage_status(&main, StorageEvent::Failed);
+        main.invoke_present_status("Other error".into(), true);
+        update_storage_status(&main, StorageEvent::Recovered);
+        assert_eq!(main.get_status_text(), "Other error");
+        assert!(main.get_status_visible());
+        Ok(())
+    }
 
     #[test]
     fn clipboard_blur_only_closes_the_current_presentation()

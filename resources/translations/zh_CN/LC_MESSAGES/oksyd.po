@@ -979,6 +979,9 @@ msgstr "已导入 {} 个 · 跳过 {} 个重复账户"
 msgid "Index folders"
 msgstr "索引文件夹"
 
+msgid "Waiting for the system keyring. Clipboard changes are in memory only."
+msgstr "正在等待系统密钥环响应，剪贴板更改暂存在内存中。"
+
 msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr "无法访问本地历史，更改仅保留在内存中。"
 

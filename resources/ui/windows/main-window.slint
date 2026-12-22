@@ -4,7 +4,7 @@ import { ApplicationActionItem, ApplicationItem, ClipboardFilter, ClipboardItem,
 import { ApplicationsView } from "../views/applications.slint";
 import { ClipboardView } from "../views/clipboard.slint";
 import { TotpView } from "../views/totp.slint";
-import { SettingsView, ShortcutTarget } from "../views/settings.slint";
+import { ClipboardStorageStatus, SettingsView, ShortcutTarget } from "../views/settings.slint";
 import { PasskeysView } from "../views/passkeys.slint";
 import { PasskeyManagerDialog } from "../dialogs/passkey-manager.slint";
 import { ApplicationInspector } from "../views/application-inspector.slint";
@@ -113,7 +113,7 @@ export component MainWindow inherits OksydWindow {
     in-out property <bool> clipboard-persistent;
     in-out property <int> clipboard-retention: 1;
     in-out property <int> clipboard-limit: 1;
-    in property <bool> clipboard-storage-error;
+    in property <ClipboardStorageStatus> clipboard-storage-status;
     in property <string> clipboard-shortcut;
     in property <bool> clipboard-shortcut-error;
     in property <bool> screenshot-shortcut-supported: true;
@@ -999,7 +999,7 @@ export component MainWindow inherits OksydWindow {
                 clipboard-persistent <=> root.clipboard-persistent;
                 clipboard-retention: root.clipboard-retention;
                 clipboard-limit: root.clipboard-limit;
-                clipboard-storage-error: root.clipboard-storage-error;
+                clipboard-storage-status: root.clipboard-storage-status;
                 clipboard-shortcut: root.clipboard-shortcut;
                 clipboard-shortcut-error: root.clipboard-shortcut-error;
                 screenshot-shortcut-supported: root.screenshot-shortcut-supported;

@@ -97,6 +97,7 @@ component SettingsRow inherits Rectangle {
 }
 
 export enum ShortcutTarget { launcher, clipboard, screenshot }
+export enum ClipboardStorageStatus { ready, waiting-for-keyring, failed }
 
 component ShortcutRow inherits SettingsRow {
     in property <string> shortcut;
@@ -217,7 +218,7 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> clipboard-persistent;
     in property <int> clipboard-retention;
     in property <int> clipboard-limit;
-    in property <bool> clipboard-storage-error;
+    in property <ClipboardStorageStatus> clipboard-storage-status;
     in property <string> clipboard-shortcut;
     in property <bool> clipboard-shortcut-error;
     in property <bool> screenshot-shortcut-supported;
@@ -583,12 +584,14 @@ export component SettingsView inherits Rectangle {
                     SettingsRow {
                         compact: root.compact;
                         label: @tr("Save encrypted history locally");
-                        detail: root.clipboard-storage-error ? (root.clipboard-persistent
+                        detail: root.clipboard-storage-status == ClipboardStorageStatus.waiting-for-keyring
+                            ? I18n.clipboard-keyring-pending()
+                            : root.clipboard-storage-status == ClipboardStorageStatus.failed ? (root.clipboard-persistent
                                 ? I18n.clipboard-storage-failed() : @tr("Couldn't delete the saved history."))
                             : root.clipboard-persistent ? @tr("Turning this off deletes the saved copy.")
                             : @tr("Keep history after quitting oksyd.");
-                        error: root.clipboard-storage-error;
-                        if root.clipboard-storage-error: OksydButton {
+                        error: root.clipboard-storage-status != ClipboardStorageStatus.ready;
+                        if root.clipboard-storage-status == ClipboardStorageStatus.failed: OksydButton {
                             accessible-id: "settings-clipboard-storage-retry";
                             text: @tr("Retry");
                             enabled: !root.busy;

@@ -11,7 +11,7 @@ use anyhow::{Context, Result};
 use directories::ProjectDirs;
 
 use super::{
-    ClipboardHistory, ClipboardPolicy, Entries,
+    ClipboardHistory, ClipboardObservation, ClipboardPolicy, Entries,
     archive::{Archive, Snapshot},
     unix_timestamp,
 };
@@ -154,13 +154,18 @@ impl Entries {
     }
 
     fn restore(&mut self, snapshot: Snapshot) {
-        self.initial_selection = None;
+        let observed_empty = matches!(
+            self.initial_selection.take(),
+            Some(ClipboardObservation::Empty)
+        );
         // On a retry the session may already contain new copies. Preserve
         // their IDs, order and timestamp; never demote a previously pinned copy.
         let pinned_only = self.storage.restore == Restore::PinnedOnly;
         let edits = std::mem::take(&mut self.storage.edits);
         let mut rewrite = !self.items.is_empty() || pinned_only || !edits.is_empty();
-        if self.last_fingerprint.is_none() {
+        if observed_empty {
+            rewrite |= snapshot.last_fingerprint.is_some();
+        } else if self.last_fingerprint.is_none() {
             self.last_fingerprint = snapshot.last_fingerprint;
         }
         for mut item in snapshot.items {
@@ -229,6 +234,7 @@ pub(crate) struct Writer {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum StorageEvent {
+    WaitingForKeyring,
     Restored,
     Erased,
     Recovered,
@@ -244,11 +250,15 @@ impl Writer {
         let path = ProjectDirs::from("io", "oksyd", "oksyd")
             .map(|dirs| dirs.data_local_dir().join("clipboard.vault"));
         let source = Arc::clone(&history);
-        let open = move |path| {
-            Archive::open(path, || {
-                let entries = source.read();
-                entries.storage.stopping || entries.storage.pending == Pending::Erase
-            })
+        let open = move |path, delayed: &dyn Fn()| {
+            Archive::open(
+                path,
+                || {
+                    let entries = source.read();
+                    entries.storage.stopping || entries.storage.pending == Pending::Erase
+                },
+                delayed,
+            )
         };
         Self::spawn(history, path, open, acknowledge, notify)
     }
@@ -256,7 +266,7 @@ impl Writer {
     fn spawn(
         history: Arc<ClipboardHistory>,
         path: Option<PathBuf>,
-        open: impl Fn(PathBuf) -> Result<(Archive, Snapshot)> + Send + 'static,
+        open: impl Fn(PathBuf, &dyn Fn()) -> Result<(Archive, Snapshot)> + Send + 'static,
         acknowledge: impl Fn() -> Result<()> + Send + 'static,
         notify: impl Fn(StorageEvent) + Send + 'static,
     ) -> Result<Self> {
@@ -285,11 +295,17 @@ impl Drop for Writer {
 fn run(
     history: &ClipboardHistory,
     path: Option<&Path>,
-    open: impl Fn(PathBuf) -> Result<(Archive, Snapshot)>,
+    open: impl Fn(PathBuf, &dyn Fn()) -> Result<(Archive, Snapshot)>,
     acknowledge: impl Fn() -> Result<()>,
     notify: impl Fn(StorageEvent),
 ) {
     let path = || path.context("no local data directory for clipboard storage");
+    let open = |file| {
+        open(file, &|| {
+            crate::diagnostics::warn("clipboard storage", "still waiting for the system keyring");
+            notify(StorageEvent::WaitingForKeyring);
+        })
+    };
     history.write().storage.writer = Some(thread::current());
     let mut archive: Option<Archive> = None;
     let mut recovering = false;
@@ -345,6 +361,9 @@ fn run(
             if entries.storage.pending == Pending::Erase && !matches!(job, Job::Erase) {
                 continue;
             }
+            if entries.storage.stopping && matches!(job, Job::Open) {
+                break;
+            }
             entries.initial_selection = None;
             entries.storage.failed = true;
             if matches!(job, Job::Save(_)) {
@@ -387,7 +406,7 @@ mod tests {
         let writer = Writer::spawn(
             Arc::clone(&history),
             Some(path.to_owned()),
-            open_for_test,
+            |path, _| open_for_test(path),
             || Ok(()),
             move |event| {
                 let _ = tx.send(event == StorageEvent::Failed);
@@ -433,6 +452,56 @@ mod tests {
     }
 
     #[test]
+    fn delayed_unlock_merges_session_edits_without_another_key_request() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("history");
+        {
+            let (history, _writer) = session(&path);
+            record(&history, "Saved copy");
+            record(&history, "Removed while waiting");
+        }
+        let original = std::fs::read(&path).unwrap();
+        let history = Arc::new(ClipboardHistory::default());
+        history.configure(true, saved_policy());
+        let (tx, rx) = mpsc::channel();
+        let (unlock, wait) = mpsc::channel();
+        let writer = Writer::spawn(
+            Arc::clone(&history),
+            Some(path.clone()),
+            move |path, delayed| {
+                delayed();
+                wait.recv_timeout(Duration::from_secs(5))?;
+                open_for_test(path)
+            },
+            || Ok(()),
+            move |event| {
+                let _ = tx.send(event);
+            },
+        )
+        .unwrap();
+        let event = || rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert!(event() == StorageEvent::WaitingForKeyring);
+        assert_eq!(
+            record(&history, "Initial selection"),
+            ClipboardPoll::Unchanged
+        );
+        record(&history, "Removed while waiting");
+        history.remove(history.summaries()[0].id);
+        record(&history, "New copy");
+        history.toggle_pin(history.summaries()[0].id);
+        assert_eq!(std::fs::read(&path).unwrap(), original);
+        unlock.send(()).unwrap();
+        assert!(event() == StorageEvent::Restored);
+        drop(writer);
+        let (restarted, _writer) = session(&path);
+        let copies = restarted.summaries();
+        assert_eq!(copies.len(), 2);
+        assert_eq!(copies[0].title, "New copy");
+        assert!(copies[0].pinned);
+        assert_eq!(copies[1].title, "Saved copy");
+    }
+
+    #[test]
     fn unavailable_keyring_keeps_the_archive_intact_and_retry_merges_new_copies() {
         let temp = tempfile::tempdir().unwrap();
         let path = temp.path().join("history");
@@ -451,7 +520,7 @@ mod tests {
         let writer = Writer::spawn(
             Arc::clone(&history),
             Some(path.clone()),
-            move |path| {
+            move |path, _| {
                 anyhow::ensure!(!locked.replace(false), "keyring unavailable");
                 open_for_test(path)
             },
@@ -498,7 +567,7 @@ mod tests {
         let writer = Writer::spawn(
             Arc::clone(&history),
             Some(path.clone()),
-            open_for_test,
+            |path, _| open_for_test(path),
             move || {
                 anyhow::ensure!(!fails.replace(false), "cannot acknowledge erase");
                 Ok(())
@@ -535,7 +604,7 @@ mod tests {
         let writer = Writer::spawn(
             Arc::clone(&history),
             Some(path.clone()),
-            move |path| {
+            move |path, _| {
                 let opened = open_for_test(path)?;
                 if locked.replace(false) {
                     ready.send(())?;

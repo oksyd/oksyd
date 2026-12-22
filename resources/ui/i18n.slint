@@ -108,6 +108,7 @@ export global I18n {
     pure callback favorite-updated() -> string;
     pure callback favorite-update-failed() -> string;
     pure callback clipboard-history-cleared() -> string;
+    pure callback clipboard-keyring-pending() -> string;
     pure callback clipboard-storage-failed() -> string;
     pure callback clipboard-item-removed() -> string;
     pure callback file-search-dialog-title() -> string;
@@ -370,6 +371,7 @@ export global I18n {
     favorite-updated() => { return @tr("Favorites updated"); }
     favorite-update-failed() => { return @tr("Couldn't update favorites"); }
     clipboard-history-cleared() => { return @tr("Clipboard history cleared"); }
+    clipboard-keyring-pending() => { return @tr("Waiting for the system keyring. Clipboard changes are in memory only."); }
     clipboard-storage-failed() => { return @tr("Clipboard storage unavailable. Changes are in memory only."); }
     clipboard-item-removed() => { return @tr("Clipboard item removed"); }
     file-search-dialog-title() => { return @tr("Choose folders to search"); }
