@@ -1,8 +1,17 @@
+## [0.1.11] - 2026-12-22
+
+### 🐛 Bug Fixes
+
+- Restore clipboard history after a delayed keyring unlock
 ## [0.1.10] - 2026-12-21
 
 ### 🐛 Bug Fixes
 
 - Show update progress and explain skipped automatic downloads
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.10
 ## [0.1.9] - 2026-12-21
 
 ### 🚀 Features
