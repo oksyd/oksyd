@@ -3,9 +3,10 @@ use oksyd::screenshots::{
     AnnotationTool, CaptureTarget, ScreenshotDocument, ScreenshotEditorDocument,
 };
 use oksyd::ui::{
-    AnnotationDraftPreview, ApplicationActionItem, ApplicationItem, ClipboardItem, ClipboardWindow,
-    I18n, LauncherActionItem, LauncherWindow, MainWindow, OksydTheme, PasskeyChoice, PasskeyItem,
-    PasskeyPrompt, ResultItem, ResultKind, ScreenshotEditorWindow, TotpItem,
+    AnnotationDraftPreview, ApplicationActionItem, ApplicationItem, ClipboardItem,
+    ClipboardPrivacyState, ClipboardWindow, I18n, LauncherActionItem, LauncherWindow, MainWindow,
+    OksydTheme, PasskeyChoice, PasskeyItem, PasskeyPrompt, ResultItem, ResultKind,
+    ScreenshotEditorWindow, TotpItem,
 };
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{
@@ -195,12 +196,39 @@ enum ScenarioKind {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ClipboardState {
+    Away,
+    Matches,
+    Named,
+    Rename,
+    Passage,
+    PassageNarrow,
+    Transform,
+    TransformLink,
+    CopyOnly,
+    RemoveItem,
+    ClearMatches,
+    Composing,
+    Review,
+    ReviewNarrow,
+    Temporary,
     Disabled,
     Empty,
     Text,
     Image,
     Narrow,
     Preview,
+    Saved,
+    ImageFit,
+    ImageActual,
+    Details,
+    Unpin,
+    Protected,
+    StorageFailed,
+    Remote,
+    Skipped,
+    Filtered,
+    Waiting,
+    Paused,
     Confirm,
 }
 
@@ -258,12 +286,39 @@ impl ScreenshotTool {
 pub const SCENARIOS: &[Scenario] = &[
     Scenario::brand("brand"),
     Scenario::clipboard("clipboard", ClipboardState::Text),
+    Scenario::clipboard("clipboard-return", ClipboardState::Away),
+    Scenario::clipboard("clipboard-results", ClipboardState::Matches),
+    Scenario::clipboard("clipboard-named", ClipboardState::Named),
+    Scenario::clipboard("clipboard-rename", ClipboardState::Rename),
+    Scenario::clipboard("clipboard-temporary", ClipboardState::Temporary),
+    Scenario::clipboard("clipboard-transform", ClipboardState::Transform),
+    Scenario::clipboard("clipboard-clean-link", ClipboardState::TransformLink),
+    Scenario::clipboard("clipboard-copy-only", ClipboardState::CopyOnly),
+    Scenario::clipboard("clipboard-excerpt", ClipboardState::Passage),
+    Scenario::clipboard("clipboard-excerpt-min", ClipboardState::PassageNarrow),
+    Scenario::clipboard("clipboard-combine", ClipboardState::Composing),
+    Scenario::clipboard("clipboard-combine-review", ClipboardState::Review),
+    Scenario::clipboard("clipboard-combine-min", ClipboardState::ReviewNarrow),
     Scenario::clipboard("clipboard-off", ClipboardState::Disabled),
     Scenario::clipboard("clipboard-empty", ClipboardState::Empty),
     Scenario::clipboard("clipboard-image", ClipboardState::Image),
     Scenario::clipboard("clipboard-narrow", ClipboardState::Narrow),
     Scenario::clipboard("clipboard-preview", ClipboardState::Preview),
+    Scenario::clipboard("clipboard-saved", ClipboardState::Saved),
+    Scenario::clipboard("clipboard-details", ClipboardState::Details),
+    Scenario::clipboard("clipboard-unpin", ClipboardState::Unpin),
+    Scenario::clipboard("clipboard-image-fit", ClipboardState::ImageFit),
+    Scenario::clipboard("clipboard-image-actual", ClipboardState::ImageActual),
+    Scenario::clipboard("clipboard-waiting", ClipboardState::Waiting),
+    Scenario::clipboard("clipboard-privacy", ClipboardState::Protected),
+    Scenario::clipboard("clipboard-paused", ClipboardState::Paused),
+    Scenario::clipboard("clipboard-retry", ClipboardState::StorageFailed),
+    Scenario::clipboard("clipboard-remote", ClipboardState::Remote),
+    Scenario::clipboard("clipboard-skipped", ClipboardState::Skipped),
+    Scenario::clipboard("clipboard-filtered", ClipboardState::Filtered),
     Scenario::clipboard("clipboard-clear", ClipboardState::Confirm),
+    Scenario::clipboard("clipboard-clear-matches", ClipboardState::ClearMatches),
+    Scenario::clipboard("clipboard-remove", ClipboardState::RemoveItem),
     Scenario::launcher("launcher", "", (680, 436), 1),
     Scenario::launcher("launcher-dense", "dense", (650, 410), 1),
     Scenario::launcher("launcher-scrolled", "scrolled", (650, 410), 1),
@@ -284,6 +339,13 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario::launcher(
         "launcher-shell-scrolled-min",
         "shell-scrolled",
+        (520, 320),
+        1,
+    ),
+    Scenario::launcher("launcher-clipboard-off", "clipboard-off", (520, 320), 1),
+    Scenario::launcher(
+        "launcher-clipboard-temporary",
+        "clipboard-temporary",
         (520, 320),
         1,
     ),
@@ -341,8 +403,46 @@ pub const SCENARIOS: &[Scenario] = &[
     Scenario::main("main-error", 0, "error", (960, 640), 1),
     Scenario::main("main-error-min", 0, "error", (760, 520), 1),
     Scenario::main("main-hidpi", 0, "", (760, 520), 2),
+    Scenario::main(
+        "main-clipboard-privacy",
+        3,
+        "clipboard-privacy",
+        (920, 608),
+        1,
+    ),
+    Scenario::main(
+        "main-clipboard-temporary",
+        3,
+        "clipboard-temporary",
+        (820, 560),
+        1,
+    ),
+    Scenario::main(
+        "main-clipboard-combine",
+        3,
+        "clipboard-combine",
+        (900, 590),
+        1,
+    ),
+    Scenario::main(
+        "main-clipboard-excerpt",
+        3,
+        "clipboard-excerpt",
+        (860, 560),
+        1,
+    ),
+    Scenario::main(
+        "main-clipboard-transform",
+        3,
+        "clipboard-transform",
+        (860, 560),
+        1,
+    ),
+    Scenario::main("main-clipboard-clear", 3, "clipboard-clear", (760, 520), 1),
     Scenario::main("main-clipboard-off", 3, "", (960, 640), 1),
     Scenario::main("main-clipboard", 3, "clipboard-list", (1040, 700), 1),
+    Scenario::main("main-clipboard-match", 3, "clipboard-match", (920, 610), 1),
+    Scenario::main("main-clipboard-named", 3, "clipboard-named", (860, 560), 1),
     Scenario::main("main-clipboard-image", 3, "clipboard-image", (760, 520), 1),
     Scenario::main("main-totp", 1, "", (960, 640), 1),
     Scenario::main("main-totp-revealed", 1, "totp-revealed", (1040, 700), 1),
@@ -372,6 +472,13 @@ pub const SCENARIOS: &[Scenario] = &[
         2,
         "settings-clipboard",
         (760, 520),
+        1,
+    ),
+    Scenario::main(
+        "main-settings-clipboard-privacy",
+        2,
+        "settings-clipboard",
+        (860, 940),
         1,
     ),
     Scenario::main(
@@ -747,62 +854,377 @@ fn create_clipboard(
     let ui = ClipboardWindow::new()?;
     ui.global::<OksydTheme>().set_force_dark(dark);
     ui.global::<OksydTheme>().set_reduce_motion(true);
-    let size = if state == ClipboardState::Narrow {
+    let size = if matches!(
+        state,
+        ClipboardState::Narrow
+            | ClipboardState::Away
+            | ClipboardState::Rename
+            | ClipboardState::ClearMatches
+            | ClipboardState::ReviewNarrow
+            | ClipboardState::PassageNarrow
+            | ClipboardState::TransformLink
+            | ClipboardState::CopyOnly
+    ) {
         (380, 374)
     } else {
         (420, 554)
     };
     runtime.set_size(ui.window(), size, 1.)?;
+    preview_inspector(&ui.global::<oksyd::ui::ClipboardInspector>());
+    ui.global::<oksyd::ui::ClipboardCleanup>()
+        .on_preview(|scope, id| preview_removal(scope, &id));
     ui.set_history_enabled(state != ClipboardState::Disabled);
     ui.set_can_paste(true);
+    if state == ClipboardState::CopyOnly {
+        ui.on_paste_limit(|_| oksyd::ui::PasteLimit::Multiline);
+    }
     if !matches!(state, ClipboardState::Empty | ClipboardState::Disabled) {
-        let messages = ui.global::<I18n>();
-        let mut items = [
-            "https://github.com/oksyd/oksyd",
-            "Release notes · Desktop shortcuts and clipboard history",
-            "1440 × 900",
-            "cargo run -- --clipboard",
-            "Keyboard navigation and screen capture",
-            "Documentation and user interface",
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, text)| ClipboardItem {
-            id: index.to_string().into(),
-            title: text.into(),
-            age: if index == 1 {
-                messages.invoke_search_captured_just_now()
-            } else {
-                messages.invoke_search_captured_today()
-            },
-            pinned: index == 0,
-            is_link: index == 0,
-            is_command: index == 3,
-            ..Default::default()
-        })
-        .collect::<Vec<_>>();
-        ui.on_preview_text(|id| {
-            if id == "1" { "Release notes\n\nDesktop shortcuts and clipboard history\n\n• Text and image previews\n• Keyboard navigation\n• Pinned items".into() } else { id }
-        });
-        ui.on_preview_image(|_| screenshot_fixture());
-        items[2].thumbnail = screenshot_fixture();
-        items[2].is_image = true;
-        ui.set_pinned_count(1);
-        ui.set_items(model(items));
-        ui.set_selection(
-            if matches!(state, ClipboardState::Image | ClipboardState::Narrow) {
-                2
-            } else {
-                1
-            },
-        );
-        ui.set_expanded(state == ClipboardState::Preview);
-        ui.set_confirming(state == ClipboardState::Confirm);
+        populate_clipboard(&ui, state);
     }
     ui.invoke_prepare_for_show();
     settle_window(ui.window())?;
+    apply_clipboard_interaction(runtime, &ui, state)?;
     ui.invoke_reveal_selection();
+    if state == ClipboardState::Away {
+        runtime.scroll(&runtime.find_by_id(ui.window(), "clip-1")?, 0., -400.)?;
+        settle_window(ui.window())?;
+    }
     Ok(ui)
+}
+
+fn apply_clipboard_interaction(
+    runtime: &SnapshotRuntime,
+    ui: &ClipboardWindow,
+    state: ClipboardState,
+) -> Result<(), Box<dyn Error>> {
+    let window = ui.window();
+    match state {
+        ClipboardState::Rename => {
+            preview_names(&ui.global::<oksyd::ui::ClipboardNames>());
+            runtime.press_key(window, Key::F2)?;
+            settle_window(window)?;
+            runtime.type_text(
+                window,
+                preview_text("Release notes", "版本发布说明", "Versionshinweise"),
+            )?;
+        }
+        ClipboardState::Named => {
+            runtime.shortcut(window, &[Key::Alt], Key::DownArrow)?;
+            settle_window(window)?;
+            for _ in 0..6 {
+                runtime.press_key(window, Key::DownArrow)?;
+            }
+            runtime.press_key(window, Key::Return)?;
+        }
+        ClipboardState::Transform | ClipboardState::TransformLink => {
+            let link = state == ClipboardState::TransformLink;
+            let text = transform_fixture(&ui.global::<oksyd::ui::ClipboardTextTools>(), link);
+            ui.set_selection(i32::from(!link));
+            ui.on_preview_text(move |_| text.into());
+            return show_transform(runtime, window);
+        }
+        ClipboardState::Passage | ClipboardState::PassageNarrow => {
+            let (text, query) = passage_fixture(&ui.global::<oksyd::ui::ClipboardTextTools>());
+            ui.on_preview_text(move |_| text.clone().into());
+            return show_passage(runtime, window, query);
+        }
+        ClipboardState::Composing | ClipboardState::Review | ClipboardState::ReviewNarrow => {
+            preview_composition(
+                &ui.global::<oksyd::ui::ClipboardComposer>(),
+                &ui.get_items(),
+            );
+            if state != ClipboardState::Composing {
+                settle_window(window)?;
+                runtime.press_key(window, Key::Tab)?;
+            }
+        }
+        ClipboardState::Temporary => ui.global::<oksyd::ui::ClipboardTimer>().set_remaining(42),
+        ClipboardState::Unpin => {
+            ui.set_selection(0);
+            let pins = ui.global::<oksyd::ui::ClipboardPins>();
+            pins.on_change(|request| oksyd::ui::UnpinRequest {
+                effect: oksyd::ui::UnpinEffect::RemoveSelf,
+                ..request
+            });
+            pins.invoke_toggle("0".into());
+        }
+        ClipboardState::Details => click_control(runtime, window, "clipboard-details-toggle")?,
+        ClipboardState::ImageActual => click_control(runtime, window, "clipboard-preview-actual")?,
+        ClipboardState::Skipped => ui.set_clipboard_notice(oksyd::ui::ClipboardNotice::Protected),
+        ClipboardState::Confirm => click_control(runtime, window, "clipboard-clear-unpinned")?,
+        ClipboardState::RemoveItem => runtime.press_key(window, Key::Delete)?,
+        ClipboardState::Filtered | ClipboardState::ClearMatches => {
+            runtime.shortcut(window, &[Key::Alt], Key::DownArrow)?;
+            settle_window(window)?;
+            for _ in 0..2 {
+                runtime.press_key(window, Key::DownArrow)?;
+            }
+            runtime.press_key(window, Key::Return)?;
+            let image = ui.get_items().row_data(2).ok_or("missing preview image")?;
+            ui.set_items(model(vec![image]));
+            ui.set_selection(0);
+            ui.set_pinned_count(0);
+            if state == ClipboardState::ClearMatches {
+                settle_window(window)?;
+                click_control(runtime, window, "clipboard-clear-matches")?;
+            }
+        }
+        _ => return Ok(()),
+    }
+    settle_window(window)
+}
+
+fn transform_fixture(tools: &oksyd::ui::ClipboardTextTools<'_>, link: bool) -> &'static str {
+    use oksyd::ui::{TransformMethod, TransformResult};
+    let source = if link {
+        "https://example.org/notes?utm_source=mail&lang=zh&fbclid=123#schedule"
+    } else {
+        preview_text(
+            "    Release planning\n    Wednesday 14:00\n    Review keyboard navigation and image previews.",
+            "    桌面组周会\n    周三 14:00\n    核对键盘导航和图片预览的更新。",
+            "    Releaseplanung\n    Mittwoch 14:00 Uhr\n    Tastaturnavigation und Bildvorschau prüfen.",
+        )
+    };
+    tools.on_transform(move |_, method| {
+        let output = match method {
+            TransformMethod::CleanLink if link => {
+                "https://example.org/notes?lang=zh#schedule".to_owned()
+            }
+            TransformMethod::SingleLine if !link => {
+                source.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
+            TransformMethod::Trim if !link => source.trim().to_owned(),
+            TransformMethod::Dedent if !link => source
+                .lines()
+                .map(str::trim_start)
+                .collect::<Vec<_>>()
+                .join("\n"),
+            _ => String::new(),
+        };
+        TransformResult {
+            characters: i32::try_from(output.chars().count()).unwrap(),
+            text: output.into(),
+            sensitive: false,
+        }
+    });
+    source
+}
+
+fn show_transform(runtime: &SnapshotRuntime, window: &slint::Window) -> Result<(), Box<dyn Error>> {
+    settle_window(window)?;
+    runtime.shortcut(window, &[Key::Control], 'e')?;
+    settle_window(window)
+}
+
+fn passage_fixture(finder: &oksyd::ui::ClipboardTextTools<'_>) -> (String, &'static str) {
+    let query = preview_text("Release", "发布", "Release");
+    let original = preview_text(
+        "Desktop team · Weekly notes\n\nReview keyboard navigation and image previews.\n\nRelease window  14:00 – 16:00\nCheck translations before shipping.\n\nRelease notes  Friday morning",
+        "桌面组 · 本周计划\n\n核对键盘导航和图片预览的变更。\n\n发布窗口  14:00 – 16:00\n确认各平台的更新顺序。\n\n发布说明  周五上午完成",
+        "Desktop-Team · Wochenplan\n\nTastatur und Bildvorschau prüfen.\n\nRelease-Fenster  14:00 – 16:00\nÜbersetzungen prüfen.\n\nRelease-Hinweise  Freitagvormittag",
+    );
+    finder.on_locate(move |_, query, _, _, step, _| {
+        let hits = original
+            .lines()
+            .filter(|line| !line.is_empty() && line.contains(query.as_str()))
+            .collect::<Vec<_>>();
+        let count = i32::try_from(hits.len()).unwrap();
+        if count == 0 {
+            return oksyd::ui::PassageResult::default();
+        }
+        let index = step.rem_euclid(count);
+        let line = hits[usize::try_from(index).unwrap()];
+        let range = original.substr_range(line).unwrap();
+        oksyd::ui::PassageResult {
+            start: i32::try_from(range.start).unwrap(),
+            end: i32::try_from(range.end).unwrap(),
+            line: i32::try_from(original[..range.start].split('\n').count()).unwrap(),
+            characters: i32::try_from(line.chars().count()).unwrap(),
+            count,
+            index: index + 1,
+            ready: true,
+            sensitive: false,
+        }
+    });
+    (original.to_string(), query)
+}
+
+fn show_passage(
+    runtime: &SnapshotRuntime,
+    window: &slint::Window,
+    query: &str,
+) -> Result<(), Box<dyn Error>> {
+    settle_window(window)?;
+    runtime.shortcut(window, &[Key::Control], 'g')?;
+    settle_window(window)?;
+    runtime.type_text(window, query)?;
+    settle_window(window)?;
+    Ok(())
+}
+
+fn preview_composition(editor: &oksyd::ui::ClipboardComposer<'_>, items: &ModelRc<ClipboardItem>) {
+    let rows = [1, 4, 0].map(|index| {
+        let item = items.row_data(index).unwrap();
+        oksyd::ui::ComposerEntry {
+            id: item.id,
+            title: item.title,
+            missing: false,
+        }
+    });
+    let preview = rows
+        .iter()
+        .map(|entry| entry.title.as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    editor.on_index_of(|id, entries| {
+        entries
+            .iter()
+            .position(|entry| entry.id == id)
+            .map_or(0, |i| i32::try_from(i + 1).unwrap())
+    });
+    editor.set_characters(i32::try_from(preview.chars().count()).unwrap());
+    editor.set_preview(preview.into());
+    editor.set_entries(model(rows.to_vec()));
+    editor.set_status(oksyd::ui::ComposeStatus::Ready);
+    editor.set_active(true);
+}
+
+fn preview_removal(scope: oksyd::ui::RemovalScope, id: &str) -> oksyd::ui::ClipboardClearPreview {
+    use oksyd::ui::RemovalScope;
+    match scope {
+        RemovalScope::Item if id != "2" => clear_fixture(1, 0, 0),
+        RemovalScope::Item | RemovalScope::Matches => clear_fixture(0, 1, 0),
+        RemovalScope::Unpinned => clear_fixture(4, 1, 1),
+    }
+}
+
+fn clear_fixture(text_count: i32, image_count: i32, pins: i32) -> oksyd::ui::ClipboardClearPreview {
+    oksyd::ui::ClipboardClearPreview {
+        text_count,
+        image_count,
+        pins,
+        identity: format!("{text_count}-{image_count}-{pins}").into(),
+        copied_at: "2026-06-24 10:32:45".into(),
+        awaiting_restore: false,
+    }
+}
+
+fn preview_inspector(inspector: &oksyd::ui::ClipboardInspector<'_>) {
+    inspector.on_index_of(|id, items| {
+        items
+            .iter()
+            .position(|row| row.id == id)
+            .and_then(|i| i32::try_from(i).ok())
+            .unwrap_or(-1)
+    });
+    inspector.on_details(|_, _, _, text| oksyd::ui::ClipboardDetails {
+        captured: "2026-06-24 10:32:45".into(),
+        expires: "2026-07-01 10:32:45".into(),
+        characters: i32::try_from(text.chars().count()).unwrap(),
+        lines: i32::try_from(text.lines().count()).unwrap(),
+    });
+}
+
+fn preview_names(names: &oksyd::ui::ClipboardNames<'_>) {
+    names.set_limit(48);
+    names.on_length(|text| i32::try_from(text.trim().chars().count()).unwrap());
+    names.on_load(|id| oksyd::ui::ClipboardName {
+        id,
+        version: "0".into(),
+        ..Default::default()
+    });
+}
+
+fn populate_clipboard(ui: &ClipboardWindow, state: ClipboardState) {
+    let messages = ui.global::<I18n>();
+    let mut items = [
+        "https://github.com/oksyd/oksyd",
+        "Release notes · Desktop shortcuts and clipboard history",
+        "1440 × 900",
+        "cargo run -- --clipboard",
+        "Keyboard navigation and screen capture",
+        "Documentation and user interface",
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(index, text)| ClipboardItem {
+        id: index.to_string().into(),
+        title: text.into(),
+        age: if index == 1 {
+            messages.invoke_search_captured_just_now()
+        } else {
+            messages.invoke_search_captured_minutes(((index + 1) * 4).to_string().into())
+        },
+        pinned: index == 0,
+        is_link: index == 0,
+        is_command: index == 3,
+        ..Default::default()
+    })
+    .collect::<Vec<_>>();
+    ui.on_preview_text(|id| {
+            if id == "1" { "Release notes\n\nDesktop shortcuts and clipboard history\n\n• Text and image previews\n• Keyboard navigation\n• Pinned items".into() } else { id }
+        });
+    ui.on_preview_image(|_| screenshot_fixture());
+    items[2].thumbnail = screenshot_fixture();
+    items[2].is_image = true;
+    if state == ClipboardState::Named {
+        items.truncate(4);
+        items[0].label = preview_text("Project repository", "项目仓库", "Projektarchiv").into();
+        items[1].label = preview_text("Release notes", "版本发布说明", "Versionshinweise").into();
+        items[2].label = preview_text("Desktop layout", "桌面布局", "Desktop-Layout").into();
+        items[3].label = preview_text("Open history", "打开剪贴板历史", "Verlauf öffnen").into();
+    }
+    if state == ClipboardState::Saved {
+        items[1].can_save = true;
+        items[1].saved = true;
+    }
+    let expand_image = matches!(
+        state,
+        ClipboardState::ImageFit | ClipboardState::ImageActual
+    );
+    if matches!(
+        state,
+        ClipboardState::Waiting | ClipboardState::StorageFailed
+    ) {
+        items[1].can_save = true;
+        ui.set_storage_status(if state == ClipboardState::Waiting {
+            oksyd::ui::ClipboardStorageStatus::WaitingForKeyring
+        } else {
+            oksyd::ui::ClipboardStorageStatus::Failed
+        });
+    }
+    if state == ClipboardState::Matches {
+        ui.set_query("clipboard".into());
+        items.retain(|item| item.title.contains("clipboard"));
+    } else {
+        ui.set_pinned_count(1);
+    }
+    ui.set_items(model(items));
+    ui.set_selection(
+        if expand_image || matches!(state, ClipboardState::Image | ClipboardState::Narrow) {
+            2
+        } else {
+            1
+        },
+    );
+    ui.set_expanded(
+        expand_image || matches!(state, ClipboardState::Preview | ClipboardState::Details),
+    );
+    if matches!(state, ClipboardState::Protected | ClipboardState::Remote) {
+        ui.set_privacy(ClipboardPrivacyState {
+            active: true,
+            paused: true,
+            hidden: true,
+            remote: state == ClipboardState::Remote,
+            ..ClipboardPrivacyState::default()
+        });
+    } else if state == ClipboardState::Paused {
+        ui.set_privacy(ClipboardPrivacyState {
+            paused: true,
+            minutes: 15,
+            ..ClipboardPrivacyState::default()
+        });
+    }
 }
 
 fn prepare_screenshot_editor(
@@ -1437,6 +1859,7 @@ fn create_main(
     dark: bool,
 ) -> Result<MainWindow, Box<dyn Error>> {
     let ui = MainWindow::new()?;
+    preview_inspector(&ui.global::<oksyd::ui::ClipboardInspector>());
     ui.global::<OksydTheme>().set_force_dark(dark);
     ui.global::<OksydTheme>().set_reduce_motion(true);
     runtime.set_size(ui.window(), size, f32::from(scale_factor))?;
@@ -1491,22 +1914,138 @@ fn create_main(
     if overlay == "shortcuts" && active_page == 4 {
         apply_passkey_manager_overlay(&ui, "passkey-vault");
     }
-    if matches!(overlay, "clipboard-list" | "clipboard-image")
-        || (overlay == "shortcuts" && active_page == 3)
-    {
-        let panel = create_clipboard(runtime, ClipboardState::Image, dark)?;
-        ui.set_clipboard_history_enabled(true);
-        ui.set_clipboard_items(panel.get_items());
-        ui.set_clipboard_pinned_count(panel.get_pinned_count());
-        ui.set_clipboard_selection(if overlay == "clipboard-image" { 2 } else { 1 });
-        ui.on_clipboard_preview_image(|_| screenshot_fixture());
-        ui.on_clipboard_preview_text(|_| "Release notes\n\nDesktop shortcuts and clipboard history\n\n• Text and image previews\n• Keyboard navigation\n• Pinned items".into());
+    if active_page == 3 {
+        apply_clipboard_workspace(runtime, &ui, overlay, dark)?;
     }
     if overlay == "totp-revealed" {
         ui.set_totp_revealed_id("github".into());
         ui.set_totp_revealed_value("482 913".into());
     }
     Ok(ui)
+}
+
+fn apply_clipboard_workspace(
+    runtime: &SnapshotRuntime,
+    ui: &MainWindow,
+    overlay: &str,
+    dark: bool,
+) -> Result<(), Box<dyn Error>> {
+    if matches!(
+        overlay,
+        "clipboard-list"
+            | "clipboard-named"
+            | "clipboard-image"
+            | "clipboard-privacy"
+            | "clipboard-clear"
+            | "clipboard-excerpt"
+            | "clipboard-transform"
+            | "shortcuts"
+            | "clipboard-combine"
+            | "clipboard-temporary"
+    ) {
+        let state = if overlay == "clipboard-named" {
+            ClipboardState::Named
+        } else {
+            ClipboardState::Image
+        };
+        let panel = create_clipboard(runtime, state, dark)?;
+        ui.set_clipboard_history_enabled(true);
+        ui.global::<oksyd::ui::ClipboardCleanup>()
+            .on_preview(|scope, id| preview_removal(scope, &id));
+        ui.set_clipboard_items(panel.get_items());
+        ui.set_clipboard_pinned_count(panel.get_pinned_count());
+        ui.set_clipboard_selection(if overlay == "clipboard-image" { 2 } else { 1 });
+        ui.on_clipboard_preview_image(|_| screenshot_fixture());
+        ui.on_clipboard_preview_text(|_| "Release notes\n\nDesktop shortcuts and clipboard history\n\n• Text and image previews\n• Keyboard navigation\n• Pinned items".into());
+    }
+    if overlay == "clipboard-named" {
+        settle_window(ui.window())?;
+        click_control(runtime, ui.window(), "clipboard-details-toggle")?;
+    } else if overlay == "clipboard-transform" {
+        let text = transform_fixture(&ui.global::<oksyd::ui::ClipboardTextTools>(), false);
+        let mut item = ui.get_clipboard_items().row_data(1).unwrap();
+        item.title = text.lines().next().unwrap().trim().into();
+        ui.get_clipboard_items().set_row_data(1, item);
+        ui.on_clipboard_preview_text(move |_| text.into());
+        show_transform(runtime, ui.window())?;
+    } else if overlay == "clipboard-excerpt" {
+        let (text, query) = passage_fixture(&ui.global::<oksyd::ui::ClipboardTextTools>());
+        let mut item = ui.get_clipboard_items().row_data(1).unwrap();
+        item.title = text.lines().next().unwrap().into();
+        ui.get_clipboard_items().set_row_data(1, item);
+        ui.on_clipboard_preview_text(move |_| text.clone().into());
+        show_passage(runtime, ui.window(), query)?;
+    } else if overlay == "clipboard-match" {
+        apply_clipboard_match(ui);
+    } else if overlay == "clipboard-privacy" {
+        ui.set_privacy(ClipboardPrivacyState {
+            active: true,
+            paused: true,
+            hidden: true,
+            ..ClipboardPrivacyState::default()
+        });
+    } else if overlay == "clipboard-temporary" {
+        ui.global::<oksyd::ui::ClipboardTimer>().set_remaining(42);
+    } else if overlay == "clipboard-combine" {
+        preview_composition(
+            &ui.global::<oksyd::ui::ClipboardComposer>(),
+            &ui.get_clipboard_items(),
+        );
+    } else if overlay == "clipboard-clear" {
+        ui.on_preview_clipboard_clear(|_, pins| clear_fixture(2 + i32::from(pins), 1, 1));
+        ui.invoke_open_clipboard_preferences(true);
+    }
+    Ok(())
+}
+
+fn apply_clipboard_match(ui: &MainWindow) {
+    let title = preview_text("Meeting notes", "项目会议纪要", "Sitzungsprotokoll");
+    let query = preview_text("Release window", "发布窗口", "Freigabezeitraum");
+    let hit = format!("{query} · 14:00 – 16:00");
+    let mut before = format!("{title}\n\n");
+    let task = preview_text("Review changes", "核对本周变更", "Änderungen prüfen");
+    for day in 1..=24 {
+        writeln!(before, "06/{day:02}    {task}").unwrap();
+    }
+    let after = preview_text(
+        "Confirm the schedule",
+        "确认各平台发布顺序",
+        "Zeitplan bestätigen",
+    );
+    let mut original = format!("{before}\n{hit}\n\n{after}\n");
+    for index in 1..=20 {
+        writeln!(original, "• {task} #{index}").unwrap();
+    }
+    ui.set_clipboard_history_enabled(true);
+    ui.set_clipboard_query(query.into());
+    ui.set_clipboard_items(model(vec![ClipboardItem {
+        id: "73".into(),
+        title: title.into(),
+        snippet: format!("… {hit}").into(),
+        age: ui.global::<I18n>().invoke_search_captured_just_now(),
+        can_save: true,
+        saved: true,
+        ..Default::default()
+    }]));
+    writeln!(original, "\n{query} · 17:30 – 19:00").unwrap();
+    let content = original.clone();
+    ui.on_clipboard_preview_text(move |_| content.clone().into());
+    ui.global::<oksyd::ui::ClipboardInspector>()
+        .on_locate(move |_, query, step| {
+            let hits = original.match_indices(query.as_str()).collect::<Vec<_>>();
+            let count = i32::try_from(hits.len()).unwrap();
+            if count == 0 {
+                return oksyd::ui::ClipboardMatch::default();
+            }
+            let index = step.rem_euclid(count);
+            let start = i32::try_from(hits[usize::try_from(index).unwrap()].0).unwrap();
+            oksyd::ui::ClipboardMatch {
+                start,
+                end: start + i32::try_from(query.len()).unwrap(),
+                index: index + 1,
+                count,
+            }
+        });
 }
 
 fn click_control(
@@ -1787,8 +2326,13 @@ fn create_launcher(
     ui.global::<OksydTheme>().set_force_dark(dark);
     ui.global::<OksydTheme>().set_reduce_motion(true);
     runtime.set_size(ui.window(), size, f32::from(scale_factor))?;
+    ui.set_clipboard_history_enabled(overlay != "clipboard-off");
     ui.set_query(launcher_query(overlay).into());
     ui.set_results(model(launcher_results(overlay)?));
+    if overlay == "clipboard-temporary" {
+        ui.global::<oksyd::ui::ClipboardTimer>().set_remaining(42);
+        ui.on_clipboard_preview_text(|_, _| "Release notes".into());
+    }
     configure_launcher_state(&ui, overlay);
     prepare_scrolled_launcher(&ui, overlay)?;
     Ok(ui)
@@ -1797,12 +2341,27 @@ fn create_launcher(
 fn launcher_query(overlay: &str) -> &str {
     match overlay {
         "shell" | "shell-running" | "shell-scrolled" => "> cargo test",
-        "clipboard-image" => ";",
+        "clipboard-image" | "clipboard-off" | "clipboard-temporary" => ";",
         "multi-actions" => "/ design",
         "empty" | "error" | "operation-error" => {
             preview_text("missing command", "不存在的命令", "unbekannter Befehl")
         }
         _ => "fi",
+    }
+}
+
+fn clipboard_text_result() -> ResultItem {
+    ResultItem {
+        kind: ResultKind::Clipboard,
+        id: "clipboard-7".into(),
+        clipboard_id: "7".into(),
+        title: "Release notes".into(),
+        subtitle: preview_text("Text · Just now", "文字 · 刚刚", "Text · Gerade eben").into(),
+        badge: "CLIP".into(),
+        glyph: "T".into(),
+        secondary_action: preview_text("Pin", "固定", "Anheften").into(),
+        secondary_glyph: "★".into(),
+        ..Default::default()
     }
 }
 
@@ -1825,6 +2384,9 @@ fn launcher_results(overlay: &str) -> Result<Vec<ResultItem>, Box<dyn Error>> {
             ..Default::default()
         }]);
     }
+    if overlay == "clipboard-temporary" {
+        return Ok(vec![clipboard_text_result()]);
+    }
     if overlay == "clipboard-image" {
         let preview = screenshot_fixture();
         return Ok(vec![ResultItem {
@@ -1834,10 +2396,8 @@ fn launcher_results(overlay: &str) -> Result<Vec<ResultItem>, Box<dyn Error>> {
             subtitle: preview_text("Image · Just now", "图片 · 刚刚", "Bild · Gerade eben").into(),
             badge: "CLIP".into(),
             glyph: "▧".into(),
-            icon: preview.clone(),
-            preview_kind: 2,
-            preview_text: "".into(),
-            preview_image: preview,
+            icon: preview,
+            clipboard_id: "1".into(),
             secondary_action: preview_text("Edit image", "编辑图片", "Bild bearbeiten").into(),
             secondary_glyph: "✎".into(),
             pinnable: false,
@@ -1884,7 +2444,10 @@ fn launcher_results(overlay: &str) -> Result<Vec<ResultItem>, Box<dyn Error>> {
             ));
         }
     }
-    if matches!(overlay, "empty" | "error" | "operation-error") {
+    if matches!(
+        overlay,
+        "empty" | "error" | "operation-error" | "clipboard-off"
+    ) {
         results.clear();
     }
     Ok(results)
@@ -1931,9 +2494,7 @@ fn launcher_application_result(
         badge: preview_text("APP", "应用", "APP").into(),
         glyph: glyph.into(),
         icon,
-        preview_kind: 0,
-        preview_text: "".into(),
-        preview_image: slint::Image::default(),
+        clipboard_id: "".into(),
         secondary_action: preview_text(
             "Show application location",
             "显示应用位置",
@@ -1963,7 +2524,7 @@ fn configure_launcher_state(ui: &LauncherWindow, overlay: &str) {
         "dense" | "scrolled" | "scrolled-actions" => {
             preview_text("12 results", "12 个结果", "12 Ergebnisse").into()
         }
-        "clipboard-image" | "multi-actions" => {
+        "clipboard-image" | "clipboard-temporary" | "multi-actions" => {
             preview_text("1 result", "1 个结果", "1 Ergebnis").into()
         }
         _ => preview_text("4 results", "4 个结果", "4 Ergebnisse").into(),
@@ -2102,6 +2663,10 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use oksyd::ui::{
+        ClipboardCleanup, ClipboardClearResult, ClipboardPrivacyAction, ClipboardPrivacyState,
+        RemovalScope,
+    };
     use slint::platform::{Key, WindowEvent};
     use slint::{ComponentHandle, LogicalPosition};
     use slint_snapshot::{SnapshotRuntime, interaction::InteractionError};
@@ -2219,7 +2784,13 @@ mod tests {
         ui.on_choose(move |id, paste| capture.set(Some((id.parse::<usize>().unwrap(), paste))));
         let removed = Rc::new(Cell::new(0));
         let capture = Rc::clone(&removed);
-        ui.on_remove(move |_| capture.set(capture.get() + 1));
+        let cleanup = ui.global::<ClipboardCleanup>();
+        cleanup.on_remove(move |scope, id, _| {
+            assert_eq!(scope, RemovalScope::Item);
+            assert_eq!(id, "1");
+            capture.set(capture.get() + 1);
+            ClipboardClearResult::Cleared
+        });
         runtime.press_key(ui.window(), Key::Return)?;
         assert_eq!(choice.take(), Some((1, true)));
         runtime.shortcut(ui.window(), &[Key::Control], Key::Return)?;
@@ -2236,11 +2807,1793 @@ mod tests {
         assert_eq!(ui.get_query(), "a");
         runtime.press_key(ui.window(), Key::Delete)?;
         assert_eq!(removed.get(), 0);
+        assert_eq!(ui.get_selection(), 0);
         runtime.shortcut(ui.window(), &[Key::Shift], Key::Delete)?;
+        assert_eq!(removed.get(), 0, "the first search result is pinned");
+        runtime.press_key(ui.window(), Key::DownArrow)?;
+        runtime.shortcut(ui.window(), &[Key::Shift], Key::Delete)?;
+        settle_window(ui.window())?;
+        assert!(cleanup.get_open());
+        assert_eq!(removed.get(), 0);
+        runtime.shortcut(ui.window(), &[Key::Control], Key::Return)?;
+        settle_window(ui.window())?;
         assert_eq!(removed.get(), 1);
+        assert_eq!(ui.get_query(), "a");
         ui.set_busy(true);
         runtime.press_key(ui.window(), Key::Return)?;
         assert_eq!(choice.take(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_pointer_copy_does_not_paste_and_navigation_skips_pins()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Saved, false)?;
+        let window = ui.window();
+        let choice = Rc::new(Cell::new(None));
+        let capture = Rc::clone(&choice);
+        ui.on_choose(move |id, paste| capture.set(Some((id.parse::<usize>().unwrap(), paste))));
+        click_control(&runtime, window, "clipboard-copy-only")?;
+        assert_eq!(choice.take(), Some((1, false)));
+        click_control(&runtime, window, "clipboard-accept")?;
+        assert_eq!(choice.take(), Some((1, true)));
+        runtime.press_key(window, Key::End)?;
+        assert_eq!(ui.get_selection(), 5);
+        runtime.press_key(window, Key::Home)?;
+        assert_eq!(ui.get_selection(), 0);
+        runtime.shortcut(window, &[Key::Alt], Key::UpArrow)?;
+        assert_eq!(ui.get_selection(), 1);
+        ui.set_query("a".into());
+        runtime.press_key(window, Key::End)?;
+        assert_eq!(ui.get_selection(), 1, "End belongs to the search field");
+        ui.set_can_paste(false);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-copy-only")?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_image_zoom_is_scoped_to_one_item() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::ImageFit, false)?;
+        let window = ui.window();
+        ui.on_dismiss(|| panic!("zoom must keep the palette open"));
+        let image_width = || -> Result<f32, InteractionError> {
+            Ok(runtime
+                .find_by_id(window, "clipboard-preview-image")?
+                .bounds()
+                .width)
+        };
+        let fitted = image_width()?;
+        assert!(fitted > 0. && fitted < 420.);
+        click_control(&runtime, window, "clipboard-preview-actual")?;
+        settle_window(window)?;
+        assert!((image_width()? - 1440.).abs() < 1.);
+        click_control(&runtime, window, "clipboard-preview-fit")?;
+        settle_window(window)?;
+        assert!((image_width()? - fitted).abs() < 1.);
+        click_control(&runtime, window, "clipboard-preview-actual")?;
+        settle_window(window)?;
+        runtime.press_key(window, Key::DownArrow)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-preview-text")?);
+        runtime.press_key(window, Key::UpArrow)?;
+        settle_window(window)?;
+        assert!((image_width()? - fitted).abs() < 1.);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_search_positions_the_complete_preview_at_the_match() -> Result<(), Box<dyn Error>>
+    {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "clipboard-match", (920, 610), 1, false)?;
+        let window = ui.window();
+        settle_window(window)?;
+        let body = || -> Result<f32, InteractionError> {
+            Ok(runtime
+                .find_by_id(window, "clipboard-preview-text")?
+                .bounds()
+                .y)
+        };
+        let scrolled = body()?;
+        assert!(
+            scrolled < 0.,
+            "expected to see the matching lines, got {scrolled}"
+        );
+        assert!(is_visible(&runtime, window, "clipboard-match-count")?);
+        click_control(&runtime, window, "clipboard-match-next")?;
+        settle_window(window)?;
+        assert!(body()? < scrolled - 100.);
+        runtime.shortcut(window, &[Key::Shift], Key::F3)?;
+        settle_window(window)?;
+        assert!((body()? - scrolled).abs() < 1.);
+        runtime.press_key(window, Key::F3)?;
+        settle_window(window)?;
+        assert!(body()? < scrolled - 100.);
+        click_control(&runtime, window, "clipboard-match-previous")?;
+        settle_window(window)?;
+        assert!((body()? - scrolled).abs() < 1.);
+        runtime.shortcut(window, &[Key::Alt], Key::PageDown)?;
+        settle_window(window)?;
+        assert!(body()? < scrolled);
+        runtime.shortcut(window, &[Key::Control], 'i')?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-details")?);
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert_eq!(ui.get_clipboard_query(), "Release window");
+        assert!(body()? < scrolled, "details must preserve our place");
+        ui.set_clipboard_query("06/01".into());
+        settle_window(window)?;
+        assert!(body()? > 0., "changing the query must reset the offset");
+        assert!(!is_visible(&runtime, window, "clipboard-match-next")?);
+        Ok(())
+    }
+
+    #[test]
+    fn palette_assembly_never_pastes_and_review_unwinds_separately() -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardComposer, ComposeStatus};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Composing, false)?;
+        let window = ui.window();
+        let editor = ui.global::<ClipboardComposer>();
+        ui.on_choose(|_, _| panic!("selecting text must never paste"));
+        ui.global::<ClipboardCleanup>()
+            .on_preview(|_, _| panic!("must not delete history while assembling"));
+        ui.on_pin(|_| panic!("must not change pins while assembling"));
+        ui.on_dismiss(|| panic!("Escape must unwind the composition first"));
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let toggles = log.clone();
+        editor.on_toggle(move |id| toggles.borrow_mut().push(id.to_string()));
+        let result = Rc::new(Cell::new(None));
+        let copied = result.clone();
+        editor.on_submit(move |timed| copied.set(Some(timed)));
+        let cancel = Rc::new(Cell::new(false));
+        let action = cancel.clone();
+        editor.on_cancel(move || action.set(true));
+        let separator = Rc::new(Cell::new(-1));
+        let action = separator.clone();
+        editor.on_change_separator(move |index| action.set(index));
+
+        assert!(!is_visible(&runtime, window, "clipboard-clear-unpinned")?);
+        assert!(!is_visible(&runtime, window, "clipboard-accept")?);
+        runtime.shortcut(window, &[Key::Control], 'j')?;
+        runtime.shortcut(window, &[Key::Control], 'p')?;
+        runtime.press_key(window, Key::Delete)?;
+        click_control(&runtime, window, "clip-0")?;
+        probe_disabled_control(&runtime, window, "clip-2")?;
+        assert_eq!(&*log.borrow(), &["1", "0"]);
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-compose-preview")?);
+        assert_eq!(result.get(), None);
+        runtime.press_key(window, Key::RightArrow)?;
+        assert_eq!(separator.get(), 1);
+        runtime.press_key(window, Key::Return)?;
+        assert_eq!(result.take(), Some(false));
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        assert_eq!(result.take(), Some(true));
+        editor.set_status(ComposeStatus::Protected);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-compose-preview")?);
+        probe_disabled_control(&runtime, window, "clipboard-compose-copy")?;
+        probe_disabled_control(&runtime, window, "clipboard-compose-temporary")?;
+        runtime.press_key(window, Key::Return)?;
+        assert_eq!(result.get(), None);
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(!cancel.get());
+        assert!(is_visible(
+            &runtime,
+            window,
+            "clipboard-compose-review-open"
+        )?);
+        runtime.press_key(window, Key::Escape)?;
+        assert!(cancel.get());
+        Ok(())
+    }
+
+    #[test]
+    fn composition_controls_address_the_ordered_items_even_at_minimum_size()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardComposer, ComposeStatus};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::ReviewNarrow, false)?;
+        let editor = ui.global::<ClipboardComposer>();
+        let window = ui.window();
+        let moved = Rc::new(Cell::new(None));
+        let action = moved.clone();
+        editor.on_move_item(move |index, delta| action.set(Some((index, delta))));
+        let removed = Rc::new(Cell::new(false));
+        let action = removed.clone();
+        editor.on_toggle(move |id| action.set(id == "1"));
+        let sep = Rc::new(Cell::new(-1));
+        let action = sep.clone();
+        editor.on_change_separator(move |index| action.set(index));
+        click_control(&runtime, window, "clipboard-compose-down-1")?;
+        assert_eq!(moved.take(), Some((0, 1)));
+        click_control(&runtime, window, "clipboard-compose-up-4")?;
+        assert_eq!(moved.take(), Some((1, -1)));
+        click_control(&runtime, window, "clipboard-compose-remove-1")?;
+        assert!(removed.get());
+        for index in 0..5 {
+            click_control(
+                &runtime,
+                window,
+                &format!("clipboard-compose-separator-{index}"),
+            )?;
+            assert_eq!(sep.get(), index);
+        }
+        for status in [
+            ComposeStatus::Missing,
+            ComposeStatus::TooLarge,
+            ComposeStatus::Incomplete,
+        ] {
+            editor.set_status(status);
+            settle_window(window)?;
+            probe_disabled_control(&runtime, window, "clipboard-compose-copy")?;
+            assert!(is_visible(&runtime, window, "clipboard-compose-status")?);
+        }
+        editor.set_status(ComposeStatus::Failed);
+        settle_window(window)?;
+        assert!(
+            runtime
+                .find_by_id(window, "clipboard-compose-copy")?
+                .is_enabled()
+        );
+        click_control(&runtime, window, "clipboard-compose-back")?;
+        settle_window(window)?;
+        assert!(is_visible(
+            &runtime,
+            window,
+            "clipboard-compose-review-open"
+        )?);
+        Ok(())
+    }
+
+    #[test]
+    fn workspace_composition_survives_an_empty_filter_and_stops_on_privacy()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardComposer;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        ui.show()?;
+        let window = ui.window();
+        let editor = ui.global::<ClipboardComposer>();
+        let toggled = Rc::new(Cell::new(0));
+        let action = toggled.clone();
+        editor.on_toggle(move |id| {
+            assert_eq!(id, "1");
+            action.set(action.get() + 1);
+        });
+        let copied = Rc::new(Cell::new(false));
+        let action = copied.clone();
+        editor.on_submit(move |timed| action.set(!timed));
+        let cancelled = Rc::new(Cell::new(false));
+        let action = cancelled.clone();
+        editor.on_cancel(move || action.set(true));
+        ui.on_copy_clipboard_item(|_| panic!("must not copy a single item"));
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-compose-start")?;
+        runtime.shortcut(window, &[Key::Control], 'j')?;
+        assert_eq!(toggled.get(), 2);
+        super::preview_composition(&editor, &ui.get_clipboard_items());
+        settle_window(window)?;
+        let moved = Rc::new(Cell::new(None));
+        let action = moved.clone();
+        editor.on_move_item(move |from, delta| action.set(Some((from, delta))));
+        runtime.shortcut(window, &[Key::Control, Key::Shift], Key::DownArrow)?;
+        assert_eq!(moved.take(), Some((0, 1)));
+        ui.set_clipboard_query("no matches".into());
+        ui.set_clipboard_items(model(Vec::new()));
+        ui.set_clipboard_pinned_count(0);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-compose-preview")?);
+        assert!(is_visible(&runtime, window, "clipboard-reset-search")?);
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        assert!(copied.get());
+        assert!(!cancelled.get());
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(cancelled.get());
+        assert!(!is_visible(&runtime, window, "clipboard-compose-review")?);
+        assert!(!is_visible(&runtime, window, "clipboard-compose-start")?);
+        ui.hide()?;
+        Ok(())
+    }
+
+    fn exercise_temporary_copy(
+        runtime: &SnapshotRuntime,
+        window: &slint::Window,
+        timer: &oksyd::ui::ClipboardTimer<'_>,
+        expected_id: &'static str,
+    ) -> Result<(), Box<dyn Error>> {
+        let copies = Rc::new(Cell::new(0));
+        let count = copies.clone();
+        timer.on_copy(move |id| {
+            assert_eq!(id, expected_id);
+            count.set(count.get() + 1);
+        });
+        let cancelled = Rc::new(Cell::new(false));
+        let cancel = cancelled.clone();
+        timer.on_cancel(move || cancel.set(true));
+        settle_window(window)?;
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        assert_eq!(copies.get(), 1);
+        click_control(runtime, window, "clipboard-copy-temporary")?;
+        assert_eq!(copies.get(), 2);
+        timer.set_remaining(42);
+        settle_window(window)?;
+        assert!(is_visible(
+            runtime,
+            window,
+            "clipboard-temporary-remaining"
+        )?);
+        let cleared = Rc::new(Cell::new(false));
+        let clear = cleared.clone();
+        timer.on_clear_now(move || clear.set(true));
+        click_control(runtime, window, "clipboard-clear-temporary")?;
+        assert!(cleared.get() && !cancelled.get());
+        click_control(runtime, window, "clipboard-keep-copy")?;
+        assert!(cancelled.get());
+        timer.set_remaining(0);
+        timer.on_copy(|_| panic!("temporary copy must be unavailable"));
+        Ok(())
+    }
+
+    #[test]
+    fn temporary_copy_is_explicit_and_excludes_images_and_hidden_items()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardTimer;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        exercise_temporary_copy(&runtime, window, &ui.global::<ClipboardTimer>(), "1")?;
+        ui.set_selection(2);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-copy-temporary")?);
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        ui.set_selection(1);
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-copy-temporary")?);
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        Ok(())
+    }
+
+    #[test]
+    fn temporary_copy_works_in_the_workspace_and_launcher() -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardTimer;
+        let runtime = crate::preview_runtime()?;
+        let main = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        main.show()?;
+        settle_window(main.window())?;
+        main.on_copy_clipboard_item(|_| panic!("normal copy should not run"));
+        exercise_temporary_copy(
+            &runtime,
+            main.window(),
+            &main.global::<ClipboardTimer>(),
+            "1",
+        )?;
+        main.hide()?;
+        let ui = create_launcher(&runtime, "clipboard-image", (520, 320), 1, false)?;
+        let window = ui.window();
+        assert!(!is_visible(&runtime, window, "clipboard-copy-temporary")?);
+        ui.set_results(model(vec![super::clipboard_text_result()]));
+        ui.set_selected_index(0);
+        exercise_temporary_copy(&runtime, window, &ui.global::<ClipboardTimer>(), "7")?;
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-copy-temporary")?);
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_clear_requires_review_when_counts_stay_equal() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "", (760, 520), 1, false)?;
+        let window = ui.window();
+        ui.set_clipboard_history_enabled(true);
+        let revision = Rc::new(Cell::new("first"));
+        let current = revision.clone();
+        ui.on_preview_clipboard_clear(move |_, _| oksyd::ui::ClipboardClearPreview {
+            identity: current.get().into(),
+            ..super::clear_fixture(2, 1, 1)
+        });
+        let calls = Rc::new(Cell::new(0));
+        let log = calls.clone();
+        ui.on_clear_clipboard_history(move |_, pins, system, identity| {
+            assert!(!system && !pins);
+            assert_eq!(identity, "replacement");
+            log.set(log.get() + 1);
+            // Simulate a final concurrent replacement in the history worker.
+            match log.get() {
+                1 => ClipboardClearResult::Changed,
+                2 => ClipboardClearResult::Failed,
+                _ => ClipboardClearResult::Cleared,
+            }
+        });
+        ui.invoke_open_clipboard_preferences(true);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-clear-breakdown")?);
+        assert!(is_visible(&runtime, window, "clipboard-clear-pins-detail")?);
+        click_control(&runtime, window, "clipboard-clear-system")?;
+        revision.set("replacement");
+        for expected in 0..=3 {
+            click_control(&runtime, window, "clipboard-prompt-confirm")?;
+            settle_window(window)?;
+            assert_eq!(calls.get(), expected);
+            assert_eq!(ui.get_modal_visible(), expected < 3);
+            if expected < 3 {
+                assert!(is_visible(&runtime, window, "clipboard-clear-revised")?);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn panel_rechecks_unpinned_entries_before_keyboard_confirmation() -> Result<(), Box<dyn Error>>
+    {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        let cleanup = ui.global::<ClipboardCleanup>();
+        let revision = Rc::new(Cell::new("first"));
+        let current = revision.clone();
+        cleanup.on_preview(move |_, _| oksyd::ui::ClipboardClearPreview {
+            identity: current.get().into(),
+            ..super::clear_fixture(2, 1, 1)
+        });
+        let cleared = Rc::new(Cell::new(false));
+        let success = cleared.clone();
+        let current = revision.clone();
+        cleanup.on_remove(move |scope, id, identity| {
+            assert_eq!(scope, RemovalScope::Unpinned);
+            assert!(id.is_empty());
+            if identity != current.get() {
+                return ClipboardClearResult::Changed;
+            }
+            assert_eq!(identity, "replacement");
+            success.set(true);
+            ClipboardClearResult::Cleared
+        });
+        click_control(&runtime, window, "clipboard-clear-unpinned")?;
+        settle_window(window)?;
+        assert!(cleanup.get_open());
+        revision.set("replacement");
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        settle_window(window)?;
+        assert!(cleanup.get_open() && !cleared.get());
+        assert!(is_visible(&runtime, window, "clipboard-unpinned-revised")?);
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        settle_window(window)?;
+        assert!(!cleanup.get_open() && cleared.get());
+        Ok(())
+    }
+
+    #[test]
+    fn filtered_cleanup_keeps_the_filter_and_never_submits_a_single_row()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Filtered, false)?;
+        let window = ui.window();
+        ui.on_choose(|_, _| panic!("review must not activate a result"));
+        let review = ui.global::<ClipboardCleanup>();
+        let applied = Rc::new(Cell::new(false));
+        let done = applied.clone();
+        review.on_remove(move |scope, id, identity| {
+            assert_eq!(scope, RemovalScope::Matches);
+            assert_eq!(identity, "0-1-0");
+            assert!(id.is_empty());
+            done.set(true);
+            ClipboardClearResult::Cleared
+        });
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-clear-matches")?);
+        click_control(&runtime, window, "clipboard-clear-matches")?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-removal-count")?);
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert!(!review.get_open() && !applied.get());
+        runtime.shortcut(window, &[Key::Control, Key::Shift], Key::Delete)?;
+        settle_window(window)?;
+        assert!(review.get_open());
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        settle_window(window)?;
+        assert!(applied.get() && !review.get_open());
+        assert_eq!(ui.get_category(), oksyd::ui::ClipboardFilter::Images);
+        Ok(())
+    }
+
+    #[test]
+    fn removal_defaults_to_cancel_and_is_discarded_on_conceal_or_hide() -> Result<(), Box<dyn Error>>
+    {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::RemoveItem, false)?;
+        let window = ui.window();
+        let review = ui.global::<ClipboardCleanup>();
+        review.on_remove(|_, _, _| panic!("no deletion was authorized"));
+        assert!(review.get_open());
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert!(!review.get_open());
+        runtime.press_key(window, Key::Delete)?;
+        settle_window(window)?;
+        assert!(review.get_open());
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(!review.get_open());
+        assert!(review.get_reviewed().identity.is_empty());
+        let main = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        let launcher = create_launcher(&runtime, "clipboard-image", (520, 320), 1, false)?;
+        let launcher_review = launcher.global::<ClipboardCleanup>();
+        launcher_review.on_preview(|scope, id| super::preview_removal(scope, &id));
+        launcher_review.invoke_request(RemovalScope::Item, "2".into());
+        settle_window(launcher.window())?;
+        assert!(is_visible(
+            &runtime,
+            launcher.window(),
+            "clipboard-remove-dialog"
+        )?);
+        assert!(!main.get_modal_visible());
+        launcher.invoke_prepare_for_hide();
+        assert!(!launcher_review.get_open());
+        click_control(&runtime, main.window(), "history-remove")?;
+        settle_window(main.window())?;
+        assert!(main.get_modal_visible());
+        main.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(main.window())?;
+        assert!(!main.get_modal_visible());
+        Ok(())
+    }
+
+    #[test]
+    fn disappeared_removal_target_has_no_active_confirm_button() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::RemoveItem, false)?;
+        let review = ui.global::<ClipboardCleanup>();
+        let attempts = Rc::new(Cell::new(0));
+        let calls = attempts.clone();
+        review.on_preview(|_, _| oksyd::ui::ClipboardClearPreview::default());
+        review.on_remove(move |_, _, _| {
+            calls.set(calls.get() + 1);
+            ClipboardClearResult::Changed
+        });
+        for _ in 0..2 {
+            runtime.shortcut(ui.window(), &[Key::Control], Key::Return)?;
+            settle_window(ui.window())?;
+        }
+        assert_eq!(attempts.get(), 1);
+        assert!(review.get_open());
+        assert!(!is_visible(
+            &runtime,
+            ui.window(),
+            "clipboard-confirm-clear"
+        )?);
+        runtime.press_key(ui.window(), Key::Escape)?;
+        settle_window(ui.window())?;
+        assert!(!review.get_open());
+        Ok(())
+    }
+
+    #[test]
+    fn automatic_paste_follows_the_actual_clicked_row_and_never_an_image()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::PasteLimit;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        ui.on_paste_limit(|id| match id.as_str() {
+            "1" => PasteLimit::Controls,
+            "3" => PasteLimit::Multiline,
+            "2" => panic!("an image must never be checked as text"),
+            _ => PasteLimit::None,
+        });
+        let choices = Rc::new(RefCell::new(Vec::new()));
+        let log = choices.clone();
+        ui.on_choose(move |id, paste| log.borrow_mut().push((id.to_string(), paste)));
+        ui.set_selection(0);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-copy-only")?);
+        click_control(&runtime, window, "clip-1")?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-copy-only")?);
+        runtime.press_key(window, Key::DownArrow)?;
+        runtime.press_key(window, Key::Return)?;
+        runtime.press_key(window, Key::DownArrow)?;
+        runtime.press_key(window, Key::Return)?;
+        click_control(&runtime, window, "clip-0")?;
+        assert_eq!(
+            &*choices.borrow(),
+            &[
+                ("1".into(), false),
+                ("2".into(), false),
+                ("3".into(), false),
+                ("0".into(), true)
+            ]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn transformation_keys_compare_without_pasting_or_replacing_the_original()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardTextTools, TransformMethod};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        ui.on_dismiss(|| panic!("preview must retain focus"));
+        ui.on_choose(|_, _| panic!("never restore or paste the whole item"));
+        ui.global::<ClipboardCleanup>()
+            .on_preview(|_, _| panic!("must not delete"));
+        ui.global::<oksyd::ui::ClipboardTimer>()
+            .on_copy(|_| panic!("must not copy the original"));
+        ui.set_query("notes".into());
+        let tools = ui.global::<ClipboardTextTools>();
+        let source = super::transform_fixture(&tools, false);
+        ui.on_preview_text(move |_| source.into());
+        let copies = Rc::new(RefCell::new(Vec::new()));
+        let log = copies.clone();
+        tools.on_copy_transform(move |id, method, timed| {
+            assert_eq!(id, "1");
+            log.borrow_mut().push((method, timed));
+        });
+        super::show_transform(&runtime, window)?;
+        assert!(is_visible(&runtime, window, "clipboard-transform-copy")?);
+        assert!(!is_visible(&runtime, window, "clipboard-accept")?);
+        runtime.press_key(window, Key::Return)?;
+        runtime.press_key(window, Key::Delete)?;
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        assert_eq!(&*copies.borrow(), &[(TransformMethod::SingleLine, false)]);
+        runtime.shortcut(window, &[Key::Alt], 'o')?;
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, "clipboard-transform-copy")?;
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        assert_eq!(copies.borrow().len(), 1);
+        click_control(&runtime, window, "clipboard-transform-compare")?;
+        runtime.press_key(window, Key::RightArrow)?;
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        assert_eq!(copies.borrow()[1], (TransformMethod::Dedent, true));
+        runtime.shortcut(window, &[Key::Alt], '4')?;
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, "clipboard-transform-temporary")?;
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        assert_eq!(copies.borrow().len(), 2);
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert_eq!(ui.get_query(), "notes");
+        assert_eq!(ui.get_selection(), 1);
+        assert!(ui.get_expanded());
+        assert!(is_visible(&runtime, window, "clipboard-transform-open")?);
+        click_control(&runtime, window, "clipboard-transform-open")?;
+        settle_window(window)?;
+        ui.set_selection(2);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-transform-copy")?);
+        assert!(!is_visible(&runtime, window, "clipboard-transform-open")?);
+        Ok(())
+    }
+
+    #[test]
+    fn link_cleanup_and_workspace_privacy_are_independent() -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardTextTools, TransformMethod, TransformResult};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::TransformLink, false)?;
+        let did_copy = Rc::new(Cell::new(false));
+        let log = did_copy.clone();
+        ui.global::<ClipboardTextTools>()
+            .on_copy_transform(move |id, method, timed| {
+                assert_eq!(
+                    (id.as_str(), method, timed),
+                    ("0", TransformMethod::CleanLink, false)
+                );
+                log.set(true);
+            });
+        click_control(&runtime, ui.window(), "clipboard-transform-copy")?;
+        assert!(did_copy.get());
+        let main = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        let window = main.window();
+        main.show()?;
+        main.on_copy_clipboard_item(|_| panic!("no whole item fallback"));
+        let tools = main.global::<ClipboardTextTools>();
+        tools.on_transform(|_, _| TransformResult {
+            sensitive: true,
+            ..Default::default()
+        });
+        tools.on_copy_transform(|_, _, _| panic!("must not copy a protected result"));
+        super::show_transform(&runtime, window)?;
+        assert!(!is_visible(&runtime, window, "history-copy")?);
+        probe_disabled_control(&runtime, window, "clipboard-transform-copy")?;
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        main.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-transform-copy")?);
+        assert!(!is_visible(&runtime, window, "clipboard-transform-open")?);
+        main.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn palette_excerpt_navigation_never_selects_pastes_or_deletes_a_whole_item()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardTextTools, PassageResult};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        ui.on_dismiss(|| panic!("local find must keep the panel open"));
+        ui.on_choose(|_, _| panic!("must not copy or paste the entire entry"));
+        ui.global::<ClipboardCleanup>()
+            .on_preview(|_, _| panic!("deleting query text must not touch history"));
+        ui.on_pin(|_| panic!("must not change pins during local find"));
+        ui.global::<oksyd::ui::ClipboardTimer>()
+            .on_copy(|_| panic!("must not time the entire entry"));
+        ui.set_query("History".into());
+        let finder = ui.global::<ClipboardTextTools>();
+        let last = Rc::new(RefCell::new(None));
+        let observed = last.clone();
+        finder.on_locate(move |id, query, exact, unit, step, _| {
+            assert_eq!(id, "1");
+            *observed.borrow_mut() = Some((query.to_string(), exact, unit, step));
+            PassageResult {
+                start: step * 5,
+                end: step * 5 + 3,
+                count: 3,
+                index: step + 1,
+                characters: 3,
+                line: 1,
+                ready: true,
+                ..Default::default()
+            }
+        });
+        let copied = Rc::new(RefCell::new(Vec::new()));
+        let action = copied.clone();
+        finder.on_copy(move |id, start, end, timed| {
+            action
+                .borrow_mut()
+                .push((id.to_string(), start, end, timed));
+        });
+        super::show_passage(&runtime, window, "two words")?;
+        assert_eq!(
+            last.borrow().clone(),
+            Some(("two words".into(), false, 1, 0))
+        );
+        assert_eq!(ui.get_query(), "History");
+        assert!(is_visible(&runtime, window, "clipboard-passage-query")?);
+        assert!(!is_visible(&runtime, window, "clipboard-accept")?);
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert_eq!(last.borrow().as_ref().unwrap().3, 1);
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        runtime.shortcut(window, &[Key::Shift], Key::F3)?;
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        assert_eq!(
+            &*copied.borrow(),
+            &[("1".to_owned(), 5, 8, false), ("1".to_owned(), 0, 3, true)]
+        );
+        runtime.press_key(window, Key::Home)?;
+        runtime.press_key(window, Key::Delete)?;
+        runtime.shortcut(window, &[Key::Alt], 'c')?;
+        runtime.shortcut(window, &[Key::Alt], '3')?;
+        settle_window(window)?;
+        assert_eq!(last.borrow().clone(), Some(("wo words".into(), true, 2, 0)));
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-passage-query")?);
+        assert_eq!(ui.get_query(), "History");
+        assert!(ui.get_expanded());
+        click_control(&runtime, window, "clipboard-passage-open")?;
+        settle_window(window)?;
+        assert_eq!(last.borrow().clone(), Some((String::new(), false, 1, 0)));
+        ui.set_selection(2);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-passage-query")?);
+        assert!(!is_visible(&runtime, window, "clipboard-passage-open")?);
+        Ok(())
+    }
+
+    #[test]
+    fn workspace_excerpt_blocks_sensitive_content_and_hides_on_privacy()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardTextTools, PassageResult};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        ui.show()?;
+        let window = ui.window();
+        let finder = ui.global::<ClipboardTextTools>();
+        let calls = Rc::new(Cell::new(false));
+        let action = calls.clone();
+        finder.on_copy(move |id, start, end, timed| {
+            assert_eq!((id.as_str(), start, end, timed), ("1", 0, 4, false));
+            action.set(true);
+        });
+        ui.on_copy_clipboard_item(|_| panic!("never fall back to copying the whole item"));
+        finder.on_locate(|_, query, _, _, _, _| PassageResult {
+            start: 0,
+            end: 4,
+            line: 1,
+            characters: 4,
+            index: 1,
+            count: 1,
+            ready: query == "okay",
+            sensitive: query != "okay",
+        });
+        super::show_passage(&runtime, window, "hidden")?;
+        assert!(!is_visible(&runtime, window, "history-copy")?);
+        probe_disabled_control(&runtime, window, "clipboard-passage-copy")?;
+        probe_disabled_control(&runtime, window, "clipboard-passage-temporary")?;
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?;
+        assert!(!calls.get());
+        runtime.shortcut(window, &[Key::Control], 'g')?;
+        runtime.type_text(window, "okay")?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-passage-copy")?;
+        assert!(calls.get());
+        assert!(ui.get_clipboard_query().is_empty());
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-passage-query")?);
+        runtime.shortcut(window, &[Key::Control], 'g')?;
+        runtime.press_key(window, Key::F8)?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-passage-open")?);
+        ui.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn combined_preview_can_be_paged_from_both_windows() -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardComposer;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::ReviewNarrow, false)?;
+        let main = super::create_main(&runtime, 3, "clipboard-combine", (760, 520), 1, false)?;
+        main.show()?;
+        for (window, editor) in [
+            (ui.window(), ui.global::<ClipboardComposer>()),
+            (main.window(), main.global::<ClipboardComposer>()),
+        ] {
+            editor.set_preview("example\n".repeat(48).into());
+            settle_window(window)?;
+            let y = || -> Result<f32, InteractionError> {
+                Ok(runtime
+                    .find_by_id(window, "clipboard-compose-preview")?
+                    .bounds()
+                    .y)
+            };
+            let initial = y()?;
+            runtime.shortcut(window, &[Key::Alt], Key::PageDown)?;
+            settle_window(window)?;
+            assert!(y()? < initial);
+            runtime.shortcut(window, &[Key::Alt], Key::PageUp)?;
+            settle_window(window)?;
+            assert!((y()? - initial).abs() < 1.);
+        }
+        main.hide()?;
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_names_edit_the_opened_item_and_keep_filtered_search() -> Result<(), Box<dyn Error>>
+    {
+        use oksyd::ui::{ClipboardFilter, ClipboardName, ClipboardNames, NameStatus};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Named, false)?;
+        let window = ui.window();
+        ui.on_dismiss(|| panic!("a name editor must retain focus"));
+        assert_eq!(ui.get_category(), ClipboardFilter::Named);
+        let names = ui.global::<ClipboardNames>();
+        super::preview_names(&names);
+        names.on_load(|id| ClipboardName {
+            id,
+            label: "Desktop".into(),
+            version: "2".into(),
+        });
+        let saves = Rc::new(RefCell::new(Vec::new()));
+        let events = saves.clone();
+        names.on_save(move |name, text| {
+            assert_eq!(name.version, "2");
+            events
+                .borrow_mut()
+                .push((name.id.to_string(), text.to_string()));
+            if text == "blocked" {
+                NameStatus::Protected
+            } else {
+                NameStatus::Saved
+            }
+        });
+        ui.set_selection(2);
+        ui.set_query("desk".into());
+        runtime.press_key(window, Key::F2)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-name-dialog")?);
+        ui.set_selection(0);
+        runtime.type_text(window, "blocked")?;
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert!(names.get_open());
+        assert_eq!(saves.borrow()[0], ("2".into(), "blocked".into()));
+        click_control(&runtime, window, "clipboard-name-clear")?;
+        runtime.type_text(window, "Layout")?;
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert_eq!(saves.borrow()[1], ("2".into(), "Layout".into()));
+        assert!(!names.get_open());
+        assert_eq!(ui.get_query(), "desk");
+        assert_eq!(ui.get_category(), ClipboardFilter::Named);
+        runtime.press_key(window, Key::F2)?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-name-clear")?;
+        click_control(&runtime, window, "clipboard-name-save")?;
+        settle_window(window)?;
+        assert_eq!(saves.borrow()[2], ("0".into(), String::new()));
+        runtime.press_key(window, Key::F2)?;
+        settle_window(window)?;
+        runtime.type_text(window, "draft")?;
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert!(!names.get_open());
+        assert_eq!(names.get_item().label, "");
+        assert_eq!(ui.get_category(), ClipboardFilter::All);
+        runtime.press_key(window, Key::F2)?;
+        assert!(!names.get_open());
+        assert_eq!(saves.borrow().len(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn name_dialog_in_details_and_launcher_does_not_commit_a_stale_edit()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardNames, NameStatus};
+        let runtime = crate::preview_runtime()?;
+        let main = super::create_main(&runtime, 3, "clipboard-named", (860, 560), 1, false)?;
+        let names = main.global::<ClipboardNames>();
+        super::preview_names(&names);
+        names.on_save(|_, _| NameStatus::Changed);
+        let window = main.window();
+        click_control(&runtime, window, "clipboard-rename")?;
+        settle_window(window)?;
+        assert!(names.get_open());
+        runtime.type_text(window, "Review")?;
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert!(names.get_open());
+        assert!(!is_visible(&runtime, window, "clipboard-name-save")?);
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(!names.get_open());
+        assert!(is_visible(&runtime, window, "clipboard-details")?);
+        let launcher = create_launcher(&runtime, "clipboard-image", (520, 320), 1, false)?;
+        let names = launcher.global::<ClipboardNames>();
+        super::preview_names(&names);
+        let window = launcher.window();
+        runtime.press_key(window, Key::F2)?;
+        settle_window(window)?;
+        assert_eq!(names.get_item().id, "1");
+        runtime.type_text(window, "Image")?;
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert_eq!(launcher.get_query(), ";");
+        assert!(!names.get_open());
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_inspection_is_keyboard_reachable_and_unwinds_to_search()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        ui.on_dismiss(|| panic!("inspection must not close the palette"));
+        ui.set_query("notes".into());
+        runtime.shortcut(window, &[Key::Control], 'i')?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-captured-at")?);
+        assert!(is_visible(&runtime, window, "clipboard-expiry")?);
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-preview-text")?);
+        assert!(is_visible(&runtime, window, "clipboard-content-size")?);
+        runtime.press_key(window, Key::Escape)?;
+        assert!(!ui.get_expanded());
+        assert_eq!(ui.get_query(), "notes");
+        runtime.press_key(window, Key::F3)?;
+        settle_window(window)?;
+        assert!(ui.get_expanded());
+        click_control(&runtime, window, "clipboard-details-toggle")?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-details")?);
+        runtime.press_key(window, Key::DownArrow)?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-details")?);
+        assert!(is_visible(&runtime, window, "clipboard-preview-actual")?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_unpin_defaults_to_cancel_and_requires_fresh_consent() -> Result<(), Box<dyn Error>>
+    {
+        use oksyd::ui::{ClipboardPins, UnpinEffect, UnpinRequest};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        ui.on_dismiss(|| panic!("unpin confirmation dismissed the whole palette"));
+        ui.on_choose(|_, _| panic!("modal must not activate history"));
+        let pins = ui.global::<ClipboardPins>();
+        let decisions = Rc::new(Cell::new(0));
+        let count = Rc::clone(&decisions);
+        pins.on_change(move |request| {
+            assert_eq!(request.id, "0");
+            match request.effect {
+                UnpinEffect::None => UnpinRequest {
+                    effect: UnpinEffect::RemoveOther,
+                    displaced_id: "2".into(),
+                    ..request
+                },
+                UnpinEffect::RemoveOther if request.displaced_id == "2" => UnpinRequest {
+                    displaced_id: "3".into(),
+                    ..request
+                },
+                _ => {
+                    assert_eq!(request.displaced_id, "3");
+                    count.set(count.get() + 1);
+                    UnpinRequest::default()
+                }
+            }
+        });
+        runtime.press_key(window, Key::Home)?;
+        for key in [Key::Escape, Key::Return] {
+            runtime.shortcut(window, &[Key::Control], 'p')?;
+            settle_window(window)?;
+            assert!(is_visible(&runtime, window, "clipboard-unpin-dialog")?);
+            runtime.press_key(window, key)?;
+            settle_window(window)?;
+            assert!(!pins.get_open());
+            assert_eq!(decisions.get(), 0);
+        }
+        runtime.shortcut(window, &[Key::Control], 'p')?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-unpin-confirm")?;
+        settle_window(window)?;
+        assert!(pins.get_open() && pins.get_revised());
+        assert_eq!(decisions.get(), 0);
+        click_control(&runtime, window, "clipboard-unpin-confirm")?;
+        settle_window(window)?;
+        assert_eq!(decisions.get(), 1);
+        assert!(!pins.get_open());
+        runtime.shortcut(window, &[Key::Control], 'p')?;
+        settle_window(window)?;
+        assert!(pins.get_open());
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..ui.get_privacy()
+        });
+        settle_window(window)?;
+        assert!(!pins.get_open());
+        assert_eq!(decisions.get(), 1);
+        Ok(())
+    }
+
+    #[test]
+    fn launcher_and_workspace_do_not_share_an_unpin_confirmation() -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::{ClipboardPins, UnpinEffect, UnpinRequest};
+        let runtime = crate::preview_runtime()?;
+        let main = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        let launcher = create_launcher(&runtime, "clipboard-image", (520, 320), 1, false)?;
+        let pins = main.global::<ClipboardPins>();
+        let launcher_pins = launcher.global::<ClipboardPins>();
+        let pending = |request: UnpinRequest| UnpinRequest {
+            effect: UnpinEffect::RemoveSaved,
+            ..request
+        };
+        pins.on_change(pending);
+        launcher_pins.on_change(pending);
+        main.set_clipboard_selection(0);
+        click_control(&runtime, main.window(), "history-pin")?;
+        settle_window(main.window())?;
+        assert!(pins.get_open() && main.get_modal_visible());
+        assert!(!launcher_pins.get_open());
+        runtime.press_key(main.window(), Key::Escape)?;
+        settle_window(main.window())?;
+        assert!(!pins.get_open());
+        launcher_pins.invoke_toggle("1".into());
+        settle_window(launcher.window())?;
+        assert!(is_visible(
+            &runtime,
+            launcher.window(),
+            "clipboard-unpin-dialog"
+        )?);
+        launcher.invoke_prepare_for_hide();
+        assert!(!launcher_pins.get_open());
+        Ok(())
+    }
+
+    #[test]
+    fn launcher_only_reads_the_selected_unmasked_preview() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = create_launcher(&runtime, "clipboard-image", (650, 410), 1, false)?;
+        let window = ui.window();
+        let read = Rc::new(RefCell::new(Vec::new()));
+        let capture = Rc::clone(&read);
+        ui.on_clipboard_preview_text(move |id, query| {
+            assert_eq!(query, ";");
+            capture.borrow_mut().push(id.to_string());
+            "sample".into()
+        });
+        ui.set_results(model(
+            ["4", "5"]
+                .map(|id| ResultItem {
+                    id: format!("clipboard-{id}").into(),
+                    clipboard_id: id.into(),
+                    kind: super::ResultKind::Clipboard,
+                    ..Default::default()
+                })
+                .to_vec(),
+        ));
+        ui.set_selected_index(0);
+        settle_window(window)?;
+        assert_eq!(&*read.borrow(), &["4"]);
+        ui.set_selected_index(1);
+        settle_window(window)?;
+        assert_eq!(&*read.borrow(), &["4", "5"]);
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..ui.get_privacy()
+        });
+        ui.set_selected_index(0);
+        settle_window(window)?;
+        assert_eq!(&*read.borrow(), &["4", "5"]);
+        ui.set_results(model(Vec::new()));
+        ui.invoke_present_status("Could not copy".into(), true);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "launcher-status")?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_retry_preserves_the_current_search_and_prevents_double_clicks()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardStorageStatus;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::StorageFailed, false)?;
+        let window = ui.window();
+        let weak = ui.as_weak();
+        ui.on_retry_storage(move || {
+            weak.unwrap()
+                .set_storage_status(ClipboardStorageStatus::Retrying);
+        });
+        ui.set_query("notes".into());
+        let original = ui.get_selection();
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-storage-retry")?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-storage-state")?);
+        assert!(!is_visible(&runtime, window, "clipboard-storage-retry")?);
+        ui.set_storage_status(ClipboardStorageStatus::Ready);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-storage-state")?);
+        assert_eq!(ui.get_selection(), original);
+        assert_eq!(ui.get_query(), "notes");
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_quick_search_keeps_focus_and_unwinds_one_layer_at_a_time()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardFilter;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Narrow, false)?;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        let dismissed = Rc::new(Cell::new(false));
+        let flag = dismissed.clone();
+        ui.on_dismiss(move || flag.set(true));
+        runtime.press_key(window, Key::PageUp)?;
+        assert_eq!(ui.get_selection(), 0);
+        runtime.press_key(window, Key::PageDown)?;
+        assert!(ui.get_selection() > 1);
+        runtime.shortcut(window, &[Key::Alt], Key::DownArrow)?;
+        settle_window(window)?;
+        for _ in 0..2 {
+            runtime.press_key(window, Key::DownArrow)?;
+        }
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert_eq!(ui.get_category(), ClipboardFilter::Images);
+        assert!(!is_visible(&runtime, window, "clipboard-clear-unpinned")?);
+        runtime.press_key(window, 'x')?;
+        runtime.shortcut(window, &[Key::Control], 'f')?;
+        runtime.press_key(window, 'y')?;
+        assert_eq!(ui.get_query(), "y");
+        runtime.press_key(window, Key::Tab)?;
+        runtime.press_key(window, Key::Escape)?;
+        assert_eq!(ui.get_query(), "y");
+        runtime.press_key(window, Key::Escape)?;
+        assert!(ui.get_query().is_empty());
+        assert_eq!(ui.get_category(), ClipboardFilter::Images);
+        runtime.press_key(window, Key::Escape)?;
+        assert_eq!(ui.get_category(), ClipboardFilter::All);
+        settle_window(window)?;
+        assert!(!dismissed.get());
+        runtime.press_key(window, Key::Escape)?;
+        assert!(dismissed.get());
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_no_matches_reset_and_masking_also_reset_the_type_filter()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardFilter;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Filtered, false)?;
+        let window = ui.window();
+        ui.set_items(model(vec![]));
+        runtime.press_key(window, 'z')?;
+        settle_window(window)?;
+        assert_eq!(ui.get_category(), ClipboardFilter::Images);
+        click_control(&runtime, window, "clipboard-reset-search")?;
+        assert!(ui.get_query().is_empty());
+        assert_eq!(ui.get_category(), ClipboardFilter::All);
+        click_control(&runtime, window, "clipboard-panel-filter")?;
+        settle_window(window)?;
+        runtime.press_key(window, Key::DownArrow)?;
+        runtime.press_key(window, Key::Return)?;
+        assert_eq!(ui.get_category(), ClipboardFilter::Text);
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        assert_eq!(ui.get_category(), ClipboardFilter::All);
+        assert!(!is_visible(&runtime, window, "clipboard-panel-filter")?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_panel_reveals_only_the_held_item() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Preview, false)?;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        ui.set_query("old search".into());
+        ui.set_privacy(ClipboardPrivacyState {
+            active: true,
+            ..ui.get_privacy()
+        });
+        settle_window(window)?;
+        assert!(ui.get_query().is_empty());
+        assert!(!ui.get_expanded());
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        assert!(!is_visible(&runtime, window, "clipboard-panel-search")?);
+        assert!(!is_visible(&runtime, window, "clip-edit-2")?);
+
+        let viewed = Rc::new(RefCell::new(Vec::new()));
+        let calls = Rc::clone(&viewed);
+        ui.on_preview_image(move |id| {
+            calls.borrow_mut().push(id.to_string());
+            super::screenshot_fixture()
+        });
+        ui.on_preview_text(|_| panic!("never reveal a second row while holding F8"));
+        ui.on_choose(|_, _| panic!("masked rows must not copy or paste"));
+        ui.on_edit(|_| panic!("masked rows must not open the editor"));
+        click_control(&runtime, window, "clip-2")?;
+        assert_eq!(ui.get_selection(), 2);
+        runtime.press_key(window, 'a')?;
+        runtime.press_key(window, Key::Tab)?;
+        runtime.press_key(window, Key::Return)?;
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        runtime.shortcut(window, &[Key::Control], 'e')?;
+        settle_window(window)?;
+        assert!(ui.get_query().is_empty());
+        assert!(viewed.borrow().is_empty());
+        runtime.key_down(window, Key::F8)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-content-preview")?);
+        assert_eq!(&*viewed.borrow(), &["2"]);
+        assert!(!is_visible(&runtime, window, "clipboard-preview-actual")?);
+        assert!(!is_visible(&runtime, window, "clipboard-details-toggle")?);
+        assert!(!is_visible(&runtime, window, "clipboard-content-size")?);
+        runtime.press_key(window, Key::DownArrow)?;
+        settle_window(window)?;
+        assert_eq!(ui.get_selection(), 3);
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        runtime.key_up(window, Key::F8)?;
+        runtime.press_key(window, Key::UpArrow)?;
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..ui.get_privacy()
+        });
+        runtime.key_down(window, Key::F8)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-content-preview")?);
+        // Leaving privacy mode keeps the independent preview mask enabled.
+        ui.set_privacy(ClipboardPrivacyState {
+            active: false,
+            ..ui.get_privacy()
+        });
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        runtime.key_up(window, Key::F8)?;
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_privacy_menu_routes_actions_without_dismissing_the_panel()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Narrow, false)?;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        let action = Rc::new(Cell::new(None));
+        let capture = action.clone();
+        ui.on_privacy_action(move |id| capture.set(Some(id)));
+        ui.on_dismiss(|| panic!("opening a popup must not dismiss the clipboard panel"));
+        click_control(&runtime, window, "clipboard-privacy")?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::Toggle));
+        for (paused, privacy, index, expected) in [
+            (false, false, 0, ClipboardPrivacyAction::PauseTimed),
+            (false, false, 1, ClipboardPrivacyAction::PauseManual),
+            (true, false, 0, ClipboardPrivacyAction::Resume),
+            (true, false, 1, ClipboardPrivacyAction::TogglePreviews),
+            (false, false, 3, ClipboardPrivacyAction::Clear),
+            (true, true, 2, ClipboardPrivacyAction::Settings),
+        ] {
+            ui.set_privacy(ClipboardPrivacyState {
+                paused,
+                active: privacy,
+                hidden: privacy,
+                ..ClipboardPrivacyState::default()
+            });
+            settle_window(window)?;
+            if privacy {
+                runtime.shortcut(window, &[Key::Shift], Key::F10)?;
+            } else {
+                click_control(&runtime, window, "clipboard-privacy-menu")?;
+            }
+            settle_window(window)?;
+            for _ in 0..index {
+                runtime.press_key(window, Key::DownArrow)?;
+            }
+            runtime.press_key(window, Key::Return)?;
+            settle_window(window)?;
+            assert_eq!(action.take(), Some(expected));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_workspace_conceals_on_release_escape_and_blur() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
+        let window = ui.window();
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..ui.get_privacy()
+        });
+        ui.on_copy_clipboard_item(|_| panic!("masked rows must not copy"));
+        ui.on_dismiss(|| panic!("Escape should only conceal the preview"));
+        settle_window(window)?;
+        for id in [
+            "history-copy",
+            "clipboard-search",
+            "clipboard-content-preview",
+        ] {
+            assert!(!is_visible(&runtime, window, id)?);
+        }
+        click_control(&runtime, window, "clip-1")?;
+        runtime.press_key(window, Key::Return)?;
+        runtime.shortcut(window, &[Key::Control], 'f')?;
+        runtime.key_down(window, ' ')?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        runtime.key_up(window, ' ')?;
+        let position = runtime
+            .find_by_id(window, "clipboard-hold-preview")?
+            .center();
+        begin_pointer_drag(window, position, position);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-content-preview")?);
+        window.dispatch_event(WindowEvent::PointerReleased {
+            position,
+            button: slint::platform::PointerEventButton::Left,
+        });
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        for reason in ["release", "escape", "privacy", "blur"] {
+            runtime.key_down(window, Key::F8)?;
+            settle_window(window)?;
+            assert!(is_visible(&runtime, window, "clipboard-content-preview")?);
+            match reason {
+                "release" => runtime.key_up(window, Key::F8)?,
+                "escape" => runtime.press_key(window, Key::Escape)?,
+                "privacy" => ui.set_privacy(ClipboardPrivacyState {
+                    active: true,
+                    ..ui.get_privacy()
+                }),
+                _ => window.dispatch_event(WindowEvent::WindowActiveChanged(false)),
+            }
+            settle_window(window)?;
+            assert!(
+                !is_visible(&runtime, window, "clipboard-content-preview")?,
+                "{reason}"
+            );
+            if reason != "release" {
+                runtime.key_up(window, Key::F8)?;
+            }
+        }
+        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        Ok(())
+    }
+
+    #[test]
+    fn launcher_clipboard_empty_state_offers_the_applicable_next_action()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = create_launcher(&runtime, "clipboard-off", (520, 320), 1, false)?;
+        let window = ui.window();
+        let action = Rc::new(Cell::new(None));
+        let capture = action.clone();
+        ui.on_privacy_action(move |id| capture.set(Some(id)));
+        let empty = "launcher-clipboard-empty";
+        settle_window(window)?;
+        click_control(&runtime, window, empty)?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::Settings));
+        ui.set_clipboard_history_enabled(true);
+        ui.set_privacy(ClipboardPrivacyState {
+            paused: true,
+            ..Default::default()
+        });
+        ui.set_query(";no matches".into());
+        settle_window(window)?;
+        click_control(&runtime, window, empty)?;
+        assert_eq!(ui.get_query(), ";");
+        assert_eq!(action.take(), None);
+        settle_window(window)?;
+        click_control(&runtime, window, empty)?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::Resume));
+        Ok(())
+    }
+
+    #[test]
+    fn launcher_blocks_stale_clipboard_actions_and_offers_explicit_reveal()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = create_launcher(&runtime, "clipboard-image", (520, 320), 1, false)?;
+        let window = ui.window();
+        let action = Rc::new(Cell::new(None));
+        let capture = action.clone();
+        ui.on_privacy_action(move |id| capture.set(Some(id)));
+        ui.on_activate_result(|_| panic!("a stale result must not be activated"));
+        ui.on_activate_secondary(|_, _| panic!("a stale action must not be activated"));
+        ui.on_accept_search(|| panic!("a masked search must not be accepted"));
+        ui.set_action_mode(true);
+        ui.set_privacy(ClipboardPrivacyState {
+            hidden: true,
+            ..ui.get_privacy()
+        });
+        settle_window(window)?;
+        assert!(!ui.get_action_mode());
+        assert!(!is_visible(
+            &runtime,
+            window,
+            "launcher-result-clipboard-1"
+        )?);
+        click_control(&runtime, window, "launcher-search")?;
+        runtime.press_key(window, Key::Return)?;
+        runtime.shortcut(window, &[Key::Control], Key::Return)?;
+        runtime.shortcut(window, &[Key::Alt], Key::Return)?;
+        ui.set_search_pending(true);
+        runtime.press_key(window, Key::Return)?;
+        click_control(&runtime, window, "launcher-show-clipboard")?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::TogglePreviews));
+        ui.set_results(model(Vec::new()));
+        ui.set_search_pending(false);
+        ui.set_privacy(ClipboardPrivacyState {
+            active: true,
+            ..ui.get_privacy()
+        });
+        settle_window(window)?;
+        click_control(&runtime, window, "launcher-show-clipboard")?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::Toggle));
+        ui.set_query("fi".into());
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "launcher-show-clipboard")?);
+        Ok(())
+    }
+
+    fn navigation_panel(
+        runtime: &SnapshotRuntime,
+    ) -> Result<super::ClipboardWindow, Box<dyn Error>> {
+        use slint::Model;
+        let ui = super::create_clipboard(runtime, super::ClipboardState::Narrow, false)?;
+        let mut all: Vec<_> = ui.get_items().iter().collect();
+        // The first unpinned row arrives while the search has no matches.
+        let mut incoming = all[1].clone();
+        incoming.id = "6".into();
+        all.insert(1, incoming);
+        let weak = ui.as_weak();
+        ui.on_filter(move |_| {
+            let ui = weak.unwrap();
+            let rows = match ui.get_query().as_str() {
+                "" => all.clone(),
+                "z" => vec![all[2].clone()],
+                _ => vec![],
+            };
+            ui.set_pinned_count(i32::from(ui.get_query().is_empty()));
+            ui.set_items(model(rows));
+            ui.set_selection(0);
+            ui.invoke_reveal_selection();
+        });
+        Ok(ui)
+    }
+
+    #[test]
+    fn clearing_a_search_restores_the_original_row_and_scroll_offset_after_an_insertion()
+    -> Result<(), Box<dyn Error>> {
+        use slint::Model;
+        let runtime = crate::preview_runtime()?;
+        for pointer in [false, true] {
+            let ui = navigation_panel(&runtime)?;
+            let window = ui.window();
+            ui.on_dismiss(|| panic!("clearing a search must keep the panel open"));
+            runtime.press_key(window, Key::End)?;
+            runtime.press_key(window, Key::UpArrow)?;
+            settle_window(window)?;
+            assert_eq!(ui.get_selection(), 4);
+            let row = runtime.find_by_id(window, "clip-4")?;
+            runtime.scroll(&row, 0., 18.)?;
+            settle_window(window)?;
+            let y = runtime.find_by_id(window, "clip-4")?.bounds().y;
+            assert!(y > row.bounds().y);
+            runtime.press_key(window, 'z')?;
+            assert_eq!(ui.get_items().row_count(), 1);
+            runtime.press_key(window, 'z')?;
+            settle_window(window)?;
+            assert_eq!(ui.get_items().row_count(), 0);
+            if pointer {
+                click_control(&runtime, window, "clipboard-panel-search-clear")?;
+            } else {
+                runtime.press_key(window, Key::Escape)?;
+            }
+            settle_window(window)?;
+            let selected = ui
+                .get_items()
+                .row_data(usize::try_from(ui.get_selection())?)
+                .unwrap();
+            assert_eq!(selected.id, "4");
+            assert!((runtime.find_by_id(window, "clip-4")?.bounds().y - y).abs() < 1.);
+            runtime.press_key(window, 'z')?;
+            assert_eq!(ui.get_query(), "z");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn workspace_unwinds_query_then_category_to_their_own_selections() -> Result<(), Box<dyn Error>>
+    {
+        use oksyd::ui::ClipboardFilter;
+        use slint::Model;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "clipboard-list", (920, 610), 1, false)?;
+        let window = ui.window();
+        settle_window(window)?;
+        let mut all: Vec<_> = ui.get_clipboard_items().iter().collect();
+        let mut second_image = all[2].clone();
+        second_image.id = "6".into();
+        all.push(second_image);
+        ui.set_clipboard_items(model(all.clone()));
+        settle_window(window)?;
+        let weak = ui.as_weak();
+        ui.on_refresh_clipboard(move |_| {
+            let ui = weak.unwrap();
+            let images = ui.get_clipboard_filter() == ClipboardFilter::Images;
+            let mut rows = all.clone();
+            rows.retain(|item| !images || item.is_image);
+            if !ui.get_clipboard_query().is_empty() {
+                rows.truncate(1);
+            }
+            ui.set_clipboard_pinned_count(i32::from(!images));
+            ui.set_clipboard_items(model(rows));
+            ui.set_clipboard_selection(0);
+            ui.invoke_reveal_clipboard_selection();
+        });
+        click_control(&runtime, window, "clip-3")?;
+        assert_eq!(ui.get_clipboard_selection(), 3);
+        runtime.shortcut(window, &[Key::Alt], Key::DownArrow)?;
+        settle_window(window)?;
+        runtime.press_key(window, Key::DownArrow)?;
+        runtime.press_key(window, Key::DownArrow)?;
+        runtime.press_key(window, Key::Return)?;
+        settle_window(window)?;
+        assert_eq!(ui.get_clipboard_filter(), ClipboardFilter::Images);
+        click_control(&runtime, window, "clip-6")?;
+        assert_eq!(ui.get_clipboard_selection(), 1);
+        runtime.press_key(window, '1')?;
+        assert_eq!(ui.get_clipboard_items().row_count(), 1);
+        runtime.press_key(window, Key::Escape)?;
+        assert_eq!(ui.get_clipboard_filter(), ClipboardFilter::Images);
+        assert_eq!(ui.get_clipboard_selection(), 1);
+        runtime.press_key(window, Key::Escape)?;
+        assert_eq!(ui.get_clipboard_filter(), ClipboardFilter::All);
+        assert_eq!(ui.get_clipboard_selection(), 3);
+        Ok(())
+    }
+
+    #[test]
+    fn closing_or_masking_discards_the_previous_search_position() -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        for close in [false, true] {
+            let ui = navigation_panel(&runtime)?;
+            let window = ui.window();
+            runtime.press_key(window, Key::End)?;
+            runtime.press_key(window, 'z')?;
+            assert_eq!(ui.get_query(), "z");
+            if close {
+                ui.invoke_prepare_for_hide();
+                ui.set_query("".into());
+                ui.set_items(model(vec![]));
+                ui.invoke_filter("".into());
+                ui.invoke_prepare_for_show();
+            } else {
+                ui.set_privacy(ClipboardPrivacyState {
+                    hidden: true,
+                    ..Default::default()
+                });
+                settle_window(window)?;
+                ui.set_privacy(ClipboardPrivacyState::default());
+            }
+            settle_window(window)?;
+            assert!(ui.get_query().is_empty());
+            assert_eq!(ui.get_selection(), 0);
+            runtime.press_key(window, Key::DownArrow)?;
+            runtime.press_key(window, 'z')?;
+            runtime.press_key(window, Key::Escape)?;
+            assert_eq!(ui.get_selection(), 1);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_search_counter_and_selection_fit_the_available_space() -> Result<(), Box<dyn Error>>
+    {
+        use oksyd::ui::{ClipboardStorageStatus, ClipboardTimer};
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Matches, false)?;
+        let window = ui.window();
+        let counter = runtime
+            .find_by_id(window, "clipboard-search-position")?
+            .bounds();
+        let clear = runtime
+            .find_by_id(window, "clipboard-panel-search-clear")?
+            .bounds();
+        assert!(clear.x + clear.width <= counter.x);
+        runtime.set_size(window, (380, 374), 1.)?;
+        ui.set_storage_status(ClipboardStorageStatus::Failed);
+        ui.set_privacy(ClipboardPrivacyState {
+            paused: true,
+            ..Default::default()
+        });
+        ui.global::<ClipboardTimer>().set_remaining(12);
+        settle_window(window)?;
+        runtime.press_key(window, Key::UpArrow)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-accept")?);
+        assert!(!is_visible(&runtime, window, "clipboard-return-selection")?);
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-search-position")?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_scrolled_away_requires_a_visible_selection_before_enter()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Away, false)?;
+        let window = ui.window();
+        let copies = Rc::new(RefCell::new(Vec::new()));
+        let log = copies.clone();
+        ui.on_choose(move |id, paste| log.borrow_mut().push((id.to_string(), paste)));
+        ui.global::<oksyd::ui::ClipboardTimer>()
+            .on_copy(|_| panic!("hidden selection"));
+        for key in 0..4 {
+            assert!(is_visible(&runtime, window, "clipboard-return-selection")?);
+            assert!(!is_visible(&runtime, window, "clipboard-accept")?);
+            match key {
+                0 => runtime.press_key(window, Key::Return)?,
+                1 => runtime.shortcut(window, &[Key::Control], Key::Return)?,
+                2 => runtime.shortcut(window, &[Key::Control, Key::Shift], 'c')?,
+                _ => click_control(&runtime, window, "clipboard-return-selection")?,
+            }
+            settle_window(window)?;
+            assert!(copies.borrow().is_empty());
+            assert!(is_visible(&runtime, window, "clipboard-accept")?);
+            assert_eq!(ui.get_selection(), 1);
+            if key != 3 {
+                runtime.scroll(&runtime.find_by_id(window, "clip-1")?, 0., -400.)?;
+                settle_window(window)?;
+            }
+        }
+        runtime.press_key(window, Key::Return)?;
+        assert_eq!(&*copies.borrow(), &[("1".to_owned(), true)]);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_refresh_keeps_visible_selection_but_respects_manual_scroll()
+    -> Result<(), Box<dyn Error>> {
+        use slint::Model;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Narrow, false)?;
+        let window = ui.window();
+        runtime.press_key(window, Key::Home)?;
+        runtime.press_key(window, Key::DownArrow)?;
+        assert_eq!(ui.get_selection(), 1);
+        settle_window(window)?;
+        assert_eq!(ui.invoke_save_list_scroll(), -1);
+        let mut items = ui.get_items().iter().collect::<Vec<_>>();
+        for id in ["11", "12", "13"] {
+            items.insert(
+                1,
+                super::ClipboardItem {
+                    id: id.into(),
+                    ..Default::default()
+                },
+            );
+        }
+        ui.set_items(model(items));
+        ui.set_selection(4);
+        ui.invoke_restore_list_scroll(-1, -1);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-accept")?);
+        let selected = runtime.find_by_id(window, "clip-1")?;
+        assert!(selected.center().y < 300.);
+        runtime.scroll(&selected, 0., 600.)?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-return-selection")?);
+        assert_eq!(ui.invoke_save_list_scroll(), -1);
+        ui.invoke_restore_list_scroll(-1, -1);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-return-selection")?);
+        let copied = Rc::new(Cell::new(None));
+        let on_copy = copied.clone();
+        ui.on_choose(move |id, _| on_copy.set(Some(id.to_string())));
+        click_control(&runtime, window, "clip-13")?;
+        assert_eq!(ui.get_selection(), 1);
+        assert_eq!(copied.take().as_deref(), Some("13"));
         Ok(())
     }
 
@@ -2287,7 +4640,12 @@ mod tests {
         let capture = Rc::clone(&action);
         ui.on_pin(move |id| capture.set(Some(("pin", id.parse::<usize>().unwrap()))));
         let capture = Rc::clone(&action);
-        ui.on_remove(move |id| capture.set(Some(("remove", id.parse::<usize>().unwrap()))));
+        ui.global::<ClipboardCleanup>()
+            .on_remove(move |scope, id, _| {
+                assert_eq!(scope, RemovalScope::Item);
+                capture.set(Some(("remove", id.parse::<usize>().unwrap())));
+                ClipboardClearResult::Cleared
+            });
         let capture = Rc::clone(&action);
         ui.on_edit(move |id| capture.set(Some(("edit", id.parse::<usize>().unwrap()))));
         let dismissed = Rc::new(Cell::new(0));
@@ -2300,6 +4658,10 @@ mod tests {
         click_control(&runtime, ui.window(), "clip-pin-1")?;
         assert_eq!(action.take(), Some(("pin", 1)));
         click_control(&runtime, ui.window(), "clip-remove-1")?;
+        settle_window(ui.window())?;
+        assert_eq!(action.get(), None);
+        click_control(&runtime, ui.window(), "clipboard-confirm-clear")?;
+        settle_window(ui.window())?;
         assert_eq!(action.take(), Some(("remove", 1)));
         runtime.hover(&runtime.find_by_id(ui.window(), "clip-2")?)?;
         settle_window(ui.window())?;
@@ -2332,7 +4694,11 @@ mod tests {
             let ui = super::create_clipboard(&runtime, state, false)?;
             let counts = Rc::new(Cell::new((0, 0)));
             let calls = Rc::clone(&counts);
-            ui.on_clear_unpinned(move || calls.set((calls.get().0 + 1, calls.get().1)));
+            ui.global::<oksyd::ui::ClipboardCleanup>()
+                .on_remove(move |_, _, _| {
+                    calls.set((calls.get().0 + 1, calls.get().1));
+                    ClipboardClearResult::Cleared
+                });
             let calls = Rc::clone(&counts);
             ui.on_enable_history(move || calls.set((calls.get().0, calls.get().1 + 1)));
             ui.on_choose(|_, _| panic!("this view must not choose a history item"));
@@ -2340,7 +4706,7 @@ mod tests {
             assert_eq!(
                 counts.get(),
                 if ui.get_history_enabled() {
-                    (1, 0)
+                    (0, 0)
                 } else {
                     (0, 1)
                 }
@@ -3284,9 +5650,12 @@ mod tests {
         let callback = actions.clone();
         ui.on_pin_clipboard_item(move |id| callback.borrow_mut().push(("pin", id.to_string())));
         let callback = actions.clone();
-        ui.on_remove_clipboard_item(move |id| {
-            callback.borrow_mut().push(("remove", id.to_string()));
-        });
+        ui.global::<ClipboardCleanup>()
+            .on_remove(move |scope, id, _| {
+                assert_eq!(scope, RemovalScope::Item);
+                callback.borrow_mut().push(("remove", id.to_string()));
+                ClipboardClearResult::Cleared
+            });
         let callback = actions.clone();
         ui.on_copy_clipboard_item(move |id| callback.borrow_mut().push(("copy", id.to_string())));
         let callback = actions.clone();
@@ -3301,6 +5670,10 @@ mod tests {
         click_control(&runtime, ui.window(), "history-edit")?;
         click_control(&runtime, ui.window(), "history-copy")?;
         click_control(&runtime, ui.window(), "history-remove")?;
+        settle_window(ui.window())?;
+        assert!(ui.get_modal_visible());
+        click_control(&runtime, ui.window(), "clipboard-confirm-clear")?;
+        settle_window(ui.window())?;
         assert_eq!(
             &*actions.borrow(),
             &[
@@ -3954,11 +6327,21 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_main(&runtime, 2, "settings-shortcut-setup", (760, 520), 1, false)?;
         let window = ui.window();
-        let persistent = "settings-clipboard-persistent";
+        let persistent = "clipboard-scope-2";
         let retry = "settings-clipboard-storage-retry";
         let changes = Rc::new(RefCell::new(Vec::new()));
         let log = changes.clone();
-        ui.on_set_clipboard_persistent(move |enabled| log.borrow_mut().push(enabled));
+        let weak = ui.as_weak();
+        ui.on_set_clipboard_scope(move |scope, include| {
+            let ui = weak.unwrap();
+            ui.set_clipboard_persistent(scope != 0);
+            ui.set_clipboard_pinned_only(scope == 1);
+            log.borrow_mut().push((scope, include));
+        });
+        let weak = ui.as_weak();
+        ui.on_set_clipboard_history(move |enabled| {
+            weak.unwrap().set_clipboard_history_enabled(enabled);
+        });
         let retention = Rc::new(Cell::new(-1));
         let value = retention.clone();
         ui.on_set_clipboard_retention(move |index| value.set(index));
@@ -3972,15 +6355,30 @@ mod tests {
         settle_window(window)?;
         click_control(&runtime, window, "settings-section-2")?;
         settle_window(window)?;
-        probe_disabled_control(&runtime, window, persistent)?;
+        assert!(!is_visible(&runtime, window, persistent)?);
         click_control(&runtime, window, "settings-clipboard-history")?;
         settle_window(window)?;
         assert!(!ui.get_clipboard_persistent());
         assert!(changes.borrow().is_empty());
-        click_control(&runtime, window, "clipboard-retention-3")?;
+        click_control(&runtime, window, "clipboard-retention-4")?;
         click_control(&runtime, window, "clipboard-limit-2")?;
         assert_eq!((retention.get(), limit.get()), (3, 2));
         click_control(&runtime, window, persistent)?;
+        settle_window(window)?;
+        assert!(!ui.get_clipboard_persistent());
+        runtime.press_key(window, Key::Escape)?;
+        settle_window(window)?;
+        assert!(changes.borrow().is_empty());
+        click_control(&runtime, window, "clipboard-scope-1")?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-prompt-confirm")?;
+        settle_window(window)?;
+        assert!(ui.get_clipboard_pinned_only());
+        click_control(&runtime, window, persistent)?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-include")?;
+        click_control(&runtime, window, "clipboard-prompt-confirm")?;
+        settle_window(window)?;
         assert!(ui.get_clipboard_persistent());
         assert!(!is_visible(&runtime, window, retry)?);
         ui.set_clipboard_storage_status(ClipboardStorageStatus::WaitingForKeyring);
@@ -3989,16 +6387,197 @@ mod tests {
         ui.set_clipboard_storage_status(ClipboardStorageStatus::Failed);
         settle_window(window)?;
         click_control(&runtime, window, retry)?;
-        click_control(&runtime, window, persistent)?;
-        assert_eq!(changes.borrow().as_slice(), [true, false]);
+        click_control(&runtime, window, "clipboard-scope-0")?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-prompt-confirm")?;
+        settle_window(window)?;
+        assert_eq!(
+            changes.borrow().as_slice(),
+            [(1, false), (2, true), (0, false)]
+        );
         click_control(&runtime, window, "settings-clipboard-history")?;
         settle_window(window)?;
-        probe_disabled_control(&runtime, window, persistent)?;
+        assert!(ui.get_clipboard_history_enabled());
+        click_control(&runtime, window, "clipboard-prompt-confirm")?;
+        settle_window(window)?;
+        assert!(!ui.get_clipboard_history_enabled());
+        assert!(!is_visible(&runtime, window, persistent)?);
         click_control(&runtime, window, retry)?;
         assert_eq!(retries.get(), 2);
         ui.set_clipboard_storage_status(ClipboardStorageStatus::Ready);
         settle_window(window)?;
         assert!(!is_visible(&runtime, window, retry)?);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_cleanup_defaults_to_last_quarter_hour_and_protects_pins()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "", (760, 520), 1, false)?;
+        let window = ui.window();
+        ui.set_clipboard_history_enabled(true);
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let log = changes.clone();
+        ui.on_preview_clipboard_clear(|range, _| super::clear_fixture(i32::from(range != 0), 0, 0));
+        ui.on_clear_clipboard_history(move |range, pins, system, _| {
+            log.borrow_mut().push((range, pins, system));
+            ClipboardClearResult::Cleared
+        });
+        for select_all in [false, true] {
+            ui.invoke_open_clipboard_preferences(true);
+            settle_window(window)?;
+            assert!(ui.get_modal_visible());
+            if select_all {
+                click_control(&runtime, window, "clipboard-range-0")?;
+                settle_window(window)?;
+                probe_disabled_control(&runtime, window, "clipboard-prompt-confirm")?;
+                click_control(&runtime, window, "clipboard-range-3")?;
+                settle_window(window)?;
+                click_control(&runtime, window, "clipboard-include")?;
+                click_control(&runtime, window, "clipboard-clear-system")?;
+            }
+            click_control(&runtime, window, "clipboard-prompt-confirm")?;
+            settle_window(window)?;
+            assert!(!ui.get_modal_visible());
+            assert_eq!(ui.get_active_page(), 3);
+        }
+        assert_eq!(
+            changes.borrow().as_slice(),
+            [(1, false, false), (3, true, true)]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_cleanup_rechecks_consent_and_distinguishes_unloaded_items()
+    -> Result<(), Box<dyn Error>> {
+        use oksyd::ui::ClipboardStorageStatus;
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 3, "", (760, 520), 1, false)?;
+        let window = ui.window();
+        ui.set_clipboard_history_enabled(true);
+        ui.set_clipboard_persistent(true);
+        ui.set_clipboard_storage_status(ClipboardStorageStatus::Failed);
+        ui.on_preview_clipboard_clear(|range, _| super::clear_fixture(i32::from(range != 0), 0, 0));
+        let result = Rc::new(Cell::new(None));
+        let action = result.clone();
+        ui.on_clear_clipboard_history(move |range, pins, system, _| {
+            action.set(Some((range, pins, system)));
+            ClipboardClearResult::Cleared
+        });
+        ui.invoke_open_clipboard_preferences(true);
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-matching-count")?);
+        assert!(is_visible(&runtime, window, "clipboard-deferred-cleanup")?);
+        click_control(&runtime, window, "clipboard-clear-system")?;
+        click_control(&runtime, window, "clipboard-range-3")?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-prompt-confirm")?;
+        assert_eq!(result.take(), Some((3, false, false)));
+        ui.invoke_open_clipboard_preferences(true);
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-range-0")?;
+        settle_window(window)?;
+        probe_disabled_control(&runtime, window, "clipboard-clear-system")?;
+        ui.set_clipboard_storage_status(ClipboardStorageStatus::Ready);
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-deferred-cleanup")?);
+        probe_disabled_control(&runtime, window, "clipboard-prompt-confirm")?;
+        assert_eq!(result.take(), None);
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_settings_show_the_effect_of_a_shorter_retention_before_saving()
+    -> Result<(), Box<dyn Error>> {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-clipboard", (920, 1000), 1, false)?;
+        let window = ui.window();
+        ui.on_count_pruned(|retention, index| if retention && index == 4 { 3 } else { 0 });
+        let saved = Rc::new(Cell::new(None));
+        let result = saved.clone();
+        ui.on_set_clipboard_retention(move |index| result.set(Some(index)));
+        let action = Rc::new(Cell::new(None));
+        let capture = action.clone();
+        ui.on_privacy_action(move |id| {
+            capture.set(Some(id));
+            true
+        });
+        settle_window(window)?;
+        click_control(&runtime, window, "settings-clipboard-privacy")?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::Toggle));
+        ui.set_privacy(ClipboardPrivacyState {
+            paused: true,
+            hidden: true,
+            ..Default::default()
+        });
+        settle_window(window)?;
+        click_control(&runtime, window, "settings-clipboard-resume")?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::Resume));
+        click_control(&runtime, window, "settings-clipboard-show-previews")?;
+        assert_eq!(action.take(), Some(ClipboardPrivacyAction::TogglePreviews));
+        click_control(&runtime, window, "clipboard-retention-0")?;
+        settle_window(window)?;
+        assert!(is_visible(&runtime, window, "clipboard-matching-count")?);
+        assert_eq!(saved.take(), None);
+        runtime.press_key(window, Key::Escape)?;
+        assert_eq!(saved.take(), None);
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-retention-0")?;
+        settle_window(window)?;
+        click_control(&runtime, window, "clipboard-prompt-confirm")?;
+        assert_eq!(saved.take(), Some(4));
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_image_storage_changes_wait_for_explicit_confirmation() -> Result<(), Box<dyn Error>>
+    {
+        let runtime = crate::preview_runtime()?;
+        let ui = super::create_main(&runtime, 2, "settings-clipboard", (920, 1000), 1, false)?;
+        let window = ui.window();
+        ui.set_clipboard_persistent(true);
+        let changes = Rc::new(RefCell::new(Vec::new()));
+        let log = changes.clone();
+        let weak = ui.as_weak();
+        ui.on_set_clipboard_images_in_memory(move |memory, include| {
+            weak.unwrap().set_clipboard_images_in_memory(memory);
+            log.borrow_mut().push((memory, include));
+        });
+        let weak = ui.as_weak();
+        ui.on_set_clipboard_record_images(move |enabled| {
+            weak.unwrap().set_clipboard_record_images(enabled);
+        });
+        let weak = ui.as_weak();
+        ui.on_set_clipboard_protect_remote(move |enabled| {
+            weak.unwrap().set_clipboard_protect_remote(enabled);
+        });
+        settle_window(window)?;
+        assert!(is_visible(
+            &runtime,
+            window,
+            "settings-clipboard-secrets-detail"
+        )?);
+        click_control(&runtime, window, "settings-record-images")?;
+        click_control(&runtime, window, "settings-protect-remote")?;
+        assert!(!ui.get_clipboard_record_images() && !ui.get_clipboard_protect_remote());
+        for confirm in [false, true, true] {
+            click_control(&runtime, window, "settings-images-in-memory")?;
+            settle_window(window)?;
+            if confirm {
+                if ui.get_clipboard_images_in_memory() {
+                    click_control(&runtime, window, "clipboard-include")?;
+                }
+                click_control(&runtime, window, "clipboard-prompt-confirm")?;
+            } else {
+                click_control(&runtime, window, "clipboard-prompt-cancel")?;
+                assert!(changes.borrow().is_empty());
+            }
+            settle_window(window)?;
+        }
+        assert_eq!(changes.borrow().as_slice(), [(true, false), (false, true)]);
+        assert!(!ui.get_clipboard_record_images());
         Ok(())
     }
 
@@ -4630,11 +7209,11 @@ mod tests {
         assert_eq!(action.take(), Some(("edit", 2)));
         click_control(&runtime, ui.window(), "clipboard-clear-unpinned")?;
         settle_window(ui.window())?;
-        assert!(ui.get_clipboard_confirming());
+        assert!(ui.get_modal_visible());
         runtime.press_key(ui.window(), Key::Return)?;
+        settle_window(ui.window())?;
         assert_eq!(action.take(), None);
-        runtime.press_key(ui.window(), Key::Escape)?;
-        assert!(!ui.get_clipboard_confirming());
+        assert!(!ui.get_modal_visible());
         ui.set_clipboard_query("private".into());
         ui.invoke_prepare_for_hide();
         ui.hide()?;

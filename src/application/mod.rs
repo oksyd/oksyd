@@ -317,6 +317,8 @@ fn initialize_services(preferences: Preferences) -> Result<Services> {
         preferences.clipboard_policy(),
     );
 
+    clipboard.resume_recent_clear(preferences.clipboard_pending_clear());
+
     let files = Arc::new(FileIndex::default());
     let file_roots = if preferences.file_search_enabled() {
         preferences.file_search_roots().to_vec()

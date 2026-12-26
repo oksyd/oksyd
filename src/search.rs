@@ -4,7 +4,7 @@ use crate::matching::SearchText;
 use crate::providers::{
     apps::Application,
     calculator,
-    clipboard::{ClipboardHistory, ClipboardKind},
+    clipboard::{ClipboardHistory, ClipboardItemSummary, ClipboardKind},
     files::{FileIndex, FileIndexHealth, FileSnapshot},
     totp::TotpAccount,
 };
@@ -20,6 +20,7 @@ pub enum Action {
     OpenPath(std::path::PathBuf),
     RevealPath(std::path::PathBuf),
     CopyText(String),
+    SetClipboardPrivacy(bool),
     CopyClipboard(u64),
     ToggleClipboardPin(u64),
     RemoveClipboard(u64),
@@ -63,6 +64,27 @@ pub struct LauncherResult {
     score: i64,
 }
 
+pub struct ClipboardAgeLabels {
+    pub just_now: String,
+    pub minutes: String,
+    pub hours: String,
+    pub days: String,
+}
+
+impl ClipboardAgeLabels {
+    #[must_use]
+    pub fn format(&self, now: u64, captured_at: u64) -> String {
+        let age = now.saturating_sub(captured_at);
+        let (template, count) = match age {
+            0..60 => return self.just_now.clone(),
+            60..3_600 => (&self.minutes, age / 60),
+            3_600..86_400 => (&self.hours, age / 3_600),
+            _ => (&self.days, age / 86_400),
+        };
+        template.replace("{}", &count.to_string())
+    }
+}
+
 /// Localized presentation strings supplied by the UI boundary.
 ///
 /// Search remains independent from Slint while avoiding hard-coded UI text.
@@ -71,6 +93,9 @@ pub struct SearchLabels {
     pub shell_description: String,
     pub calculator_badge: String,
     pub calculator_description: String,
+    pub clipboard_privacy: String,
+    pub clipboard_privacy_active: bool,
+    pub clipboard_privacy_description: String,
     pub clipboard_badge: String,
     pub clipboard_text: String,
     pub clipboard_image: String,
@@ -78,9 +103,7 @@ pub struct SearchLabels {
     pub clipboard_unpin: String,
     pub clipboard_edit: String,
     pub clipboard_remove: String,
-    pub captured_just_now: String,
-    pub captured_today: String,
-    pub captured_older: String,
+    pub clipboard_age: ClipboardAgeLabels,
     pub file: String,
     pub folder: String,
     pub modified_today: String,
@@ -161,7 +184,9 @@ pub fn query(
         Query::Files(input) => {
             return file_results(input, &sources.files.read(), labels, sources.favorites);
         }
-        Query::Clipboard(input) => return clipboard_results(input, sources.clipboard, labels),
+        Query::Clipboard(input) => {
+            return clipboard_results(sources.clipboard.search(input), labels);
+        }
         Query::Shell(input) => return shell_results(input, labels),
         Query::Calculator(input) => return calculator_results(input, labels),
         Query::General(input) => input,
@@ -349,6 +374,17 @@ fn append_system_actions(
     append_builtin(
         results,
         needle,
+        "builtin:clipboard-privacy",
+        &labels.clipboard_privacy,
+        &labels.clipboard_privacy_description,
+        "clipboard privacy hide pause recording privatmodus zwischenablage 剪贴板 隐私模式 剪切板 暂停记录",
+        &labels.system_badge,
+        "◈",
+        Action::SetClipboardPrivacy(!labels.clipboard_privacy_active),
+    );
+    append_builtin(
+        results,
+        needle,
         "builtin:edit-clipboard-image",
         &labels.edit_clipboard_image,
         &labels.edit_clipboard_image_description,
@@ -528,36 +564,63 @@ fn append_builtin(
 }
 
 fn clipboard_results(
-    query: &str,
-    clipboard: &ClipboardHistory,
+    mut items: Vec<ClipboardItemSummary>,
     labels: &SearchLabels,
 ) -> Vec<LauncherResult> {
     let now = unix_timestamp();
-    clipboard
-        .search(query)
+    items.sort_by_key(|item| !item.pinned);
+    items
         .into_iter()
         .enumerate()
         .take(50)
         .map(|(position, item)| {
-            let kind = match item.kind {
-                ClipboardKind::Text => &labels.clipboard_text,
-                ClipboardKind::Image => &labels.clipboard_image,
+            let mut secondary_actions = Vec::new();
+            if item.kind == ClipboardKind::Image {
+                secondary_actions.push(SecondaryAction {
+                    label: labels.clipboard_edit.clone(),
+                    glyph: "✎".into(),
+                    action: Action::EditClipboardImage(item.id),
+                });
+            }
+            secondary_actions.push(SecondaryAction {
+                label: if item.pinned {
+                    labels.clipboard_unpin.clone()
+                } else {
+                    labels.clipboard_pin.clone()
+                },
+                glyph: if item.pinned { "★" } else { "☆" }.into(),
+                action: Action::ToggleClipboardPin(item.id),
+            });
+            if !item.pinned {
+                secondary_actions.push(SecondaryAction {
+                    label: labels.clipboard_remove.clone(),
+                    glyph: "×".into(),
+                    action: Action::RemoveClipboard(item.id),
+                });
+            }
+            let (title, subtitle) = if item.label.is_empty() {
+                let kind = match item.kind {
+                    ClipboardKind::Text => &labels.clipboard_text,
+                    ClipboardKind::Image => &labels.clipboard_image,
+                };
+                let age = labels.clipboard_age.format(now, item.captured_at);
+                if item.subtitle.is_empty() {
+                    (item.title, format!("{kind} · {age}"))
+                } else {
+                    (item.subtitle, format!("{kind} · {age} · {}", item.title))
+                }
+            } else {
+                let snippet = if item.subtitle.is_empty() {
+                    item.title
+                } else {
+                    item.subtitle
+                };
+                (item.label, snippet)
             };
             LauncherResult {
                 id: format!("clipboard:{}", item.id),
-                title: item.title,
-                subtitle: if item.subtitle.is_empty() {
-                    format!(
-                        "{kind} · {}",
-                        clipboard_age_label(now, item.captured_at, labels)
-                    )
-                } else {
-                    format!(
-                        "{kind} · {} · {}",
-                        item.subtitle,
-                        clipboard_age_label(now, item.captured_at, labels)
-                    )
-                },
+                title,
+                subtitle,
                 badge: labels.clipboard_badge.clone(),
                 glyph: match item.kind {
                     ClipboardKind::Text => "¶",
@@ -566,31 +629,7 @@ fn clipboard_results(
                 .into(),
                 icon_path: None,
                 action: Action::CopyClipboard(item.id),
-                secondary_actions: std::iter::once((item.kind == ClipboardKind::Image).then(
-                    || SecondaryAction {
-                        label: labels.clipboard_edit.clone(),
-                        glyph: "✎".into(),
-                        action: Action::EditClipboardImage(item.id),
-                    },
-                ))
-                .flatten()
-                .chain([
-                    SecondaryAction {
-                        label: if item.pinned {
-                            labels.clipboard_unpin.clone()
-                        } else {
-                            labels.clipboard_pin.clone()
-                        },
-                        glyph: if item.pinned { "★" } else { "☆" }.into(),
-                        action: Action::ToggleClipboardPin(item.id),
-                    },
-                    SecondaryAction {
-                        label: labels.clipboard_remove.clone(),
-                        glyph: "×".into(),
-                        action: Action::RemoveClipboard(item.id),
-                    },
-                ])
-                .collect(),
+                secondary_actions,
                 pinnable: false,
                 pinned: item.pinned,
                 score: 10_000 - i64::try_from(position).unwrap_or(i64::MAX)
@@ -732,17 +771,6 @@ fn append_file_index_status(
     }
 }
 
-fn clipboard_age_label(now: u64, captured_at: u64, labels: &SearchLabels) -> &str {
-    let age = now.saturating_sub(captured_at);
-    if age < 120 {
-        &labels.captured_just_now
-    } else if age < 86_400 {
-        &labels.captured_today
-    } else {
-        &labels.captured_older
-    }
-}
-
 fn file_subtitle(
     entry: &crate::providers::files::FileEntry,
     now: u64,
@@ -828,6 +856,101 @@ mod tests {
     };
 
     #[test]
+    fn clipboard_age_uses_elapsed_units_and_localized_templates() {
+        let mut age = test_labels().clipboard_age;
+        age.days = "vor {} Tagen".into();
+        for (seconds, expected) in [
+            (0, "Just now"),
+            (59, "Just now"),
+            (60, "1 min ago"),
+            (3_599, "59 min ago"),
+            (3_600, "1 h ago"),
+            (86_399, "23 h ago"),
+            (172_800, "vor 2 Tagen"),
+        ] {
+            assert_eq!(age.format(seconds, 0), expected);
+        }
+        assert_eq!(age.format(100, 101), "Just now");
+    }
+
+    #[test]
+    fn named_items_are_found_only_with_the_clipboard_prefix_and_copy_by_id() {
+        let clipboard = ClipboardHistory::default();
+        clipboard.set_enabled(true);
+        let text = format!("Header\n{}\nDeep detail", "🐈".repeat(800));
+        crate::providers::clipboard::capture_text(&clipboard, &text);
+        let id = clipboard.summaries()[0].id;
+        clipboard.rename(id, 0, "Project Atlas").unwrap();
+        let labels = test_labels();
+        let run = |input: &str| query_with_clipboard(input, &labels, &clipboard);
+        assert!(
+            run("Atlas")
+                .iter()
+                .all(|item| !matches!(item.action, Action::CopyClipboard(_)))
+        );
+        let named = run(";atlas");
+        assert_eq!(named.len(), 1);
+        assert_eq!(named[0].title, "Project Atlas");
+        assert!(named[0].subtitle.starts_with("Header"));
+        let deep = run(";detail project");
+        assert_eq!(deep.len(), 1);
+        assert_eq!(deep[0].title, "Project Atlas");
+        assert!(deep[0].subtitle.contains("Deep detail"));
+        assert!(matches!(deep[0].action, Action::CopyClipboard(row) if row == id));
+        assert_eq!(clipboard.text(id).as_deref(), Some(text.as_str()));
+        assert!(run(";detail unknown").is_empty());
+    }
+
+    #[test]
+    fn named_image_keeps_its_size_as_the_launcher_subtitle() {
+        let items = vec![super::ClipboardItemSummary {
+            id: 1,
+            kind: super::ClipboardKind::Image,
+            label: "Reference".into(),
+            title: "1920 × 1080".into(),
+            subtitle: String::new(),
+            pinned: false,
+            can_save: false,
+            captured_at: 0,
+        }];
+        let results = super::clipboard_results(items, &test_labels());
+        assert_eq!(results[0].title, "Reference");
+        assert_eq!(results[0].subtitle, "1920 × 1080");
+    }
+
+    #[test]
+    fn pins_precede_the_result_limit_and_cannot_be_removed_directly() {
+        let items = (0..52)
+            .map(|id| super::ClipboardItemSummary {
+                id,
+                kind: super::ClipboardKind::Text,
+                label: String::new(),
+                title: format!("item {id}"),
+                subtitle: String::new(),
+                pinned: id >= 50,
+                can_save: false,
+                captured_at: 100 - id,
+            })
+            .collect();
+        let results = super::clipboard_results(items, &test_labels());
+        assert_eq!(results.len(), 50);
+        assert_eq!(results[0].title, "item 50");
+        assert_eq!(results[1].title, "item 51");
+        assert_eq!(results[2].title, "item 0");
+        assert_eq!(results[0].secondary_actions.len(), 1);
+        assert!(matches!(
+            results[0].secondary_actions[0].action,
+            Action::ToggleClipboardPin(50)
+        ));
+        assert!(
+            results[2]
+                .secondary_actions
+                .iter()
+                .any(|action| matches!(action.action, Action::RemoveClipboard(0)))
+        );
+    }
+
+    #[test]
     fn ranks_exact_prefix_contains_and_subsequence() {
         let exact = match_score("code", "code").unwrap();
         let prefix = match_score("code", "code editor").unwrap();
@@ -867,6 +990,14 @@ mod tests {
             })
         );
 
+        for query in ["privacy", "privatmodus", "隐私模式", "剪切板"] {
+            assert!(
+                query_without_sources(query, &labels)
+                    .iter()
+                    .any(|result| matches!(result.action, Action::SetClipboardPrivacy(true))),
+                "{query}"
+            );
+        }
         let quit = query_without_sources("beenden", &labels);
         assert!(
             quit.iter()
@@ -1004,8 +1135,15 @@ mod tests {
     }
 
     fn query_without_sources(input: &str, labels: &SearchLabels) -> Vec<LauncherResult> {
+        query_with_clipboard(input, labels, &ClipboardHistory::default())
+    }
+
+    fn query_with_clipboard(
+        input: &str,
+        labels: &SearchLabels,
+        clipboard: &ClipboardHistory,
+    ) -> Vec<LauncherResult> {
         let favorites = BTreeSet::new();
-        let clipboard = ClipboardHistory::default();
         let files = FileIndex::default();
         query(
             input,
@@ -1015,7 +1153,7 @@ mod tests {
                 accounts: &[],
                 usage: None,
                 favorites: &favorites,
-                clipboard: &clipboard,
+                clipboard,
                 files: &files,
             },
         )
@@ -1027,6 +1165,9 @@ mod tests {
             shell_description: "Run command".into(),
             calculator_badge: "CALC".into(),
             calculator_description: "Copy result".into(),
+            clipboard_privacy: "Clipboard privacy mode".into(),
+            clipboard_privacy_active: false,
+            clipboard_privacy_description: String::new(),
             clipboard_badge: "CLIP".into(),
             clipboard_text: "Text".into(),
             clipboard_image: "Image".into(),
@@ -1034,9 +1175,12 @@ mod tests {
             clipboard_unpin: "Unpin".into(),
             clipboard_edit: "Edit image".into(),
             clipboard_remove: "Remove".into(),
-            captured_just_now: "Just now".into(),
-            captured_today: "Earlier today".into(),
-            captured_older: "Older".into(),
+            clipboard_age: super::ClipboardAgeLabels {
+                just_now: "Just now".into(),
+                minutes: "{} min ago".into(),
+                hours: "{} h ago".into(),
+                days: "{} d ago".into(),
+            },
             file: "FILE".into(),
             folder: "FOLDER".into(),
             modified_today: "Modified today".into(),

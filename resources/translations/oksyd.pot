@@ -2,7 +2,7 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
-"POT-Creation-Date: 2026-12-15 05:45+0000\n"
+"POT-Creation-Date: 2026-12-26 17:19+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -12,994 +12,981 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=1; plural=0;\n"
 
-#: resources/ui/i18n.slint:247
+#: resources/ui/i18n.slint:264
 msgid "Language changed"
 msgstr ""
 
-#: resources/ui/i18n.slint:248
+#: resources/ui/i18n.slint:265
 msgid "Couldn't save the language preference"
 msgstr ""
 
-#: resources/ui/i18n.slint:249
+#: resources/ui/i18n.slint:266
 msgid "Preferences were damaged. Safe defaults are in use."
 msgstr ""
 
-#: resources/ui/i18n.slint:251
+#: resources/ui/i18n.slint:268
 msgid "TOTP account metadata was damaged. A recovery copy was preserved."
 msgstr ""
 
-#: resources/ui/i18n.slint:253
+#: resources/ui/i18n.slint:270
 msgid "Setting saved"
 msgstr ""
 
-#: resources/ui/i18n.slint:254
+#: resources/ui/i18n.slint:271
 msgid "Couldn't save the setting"
 msgstr ""
 
-#: resources/ui/i18n.slint:260
+#: resources/ui/i18n.slint:273
 msgid "Finish your current task before restarting oksyd"
 msgstr ""
 
-#: resources/ui/i18n.slint:255 resources/ui/dialogs/totp.slint:733
+#: resources/ui/dialogs/totp.slint:781 resources/ui/i18n.slint:274
 msgid "Working…"
 msgstr ""
 
-#: resources/ui/i18n.slint:256
+#: resources/ui/i18n.slint:275
 msgid "Couldn't register that global shortcut"
 msgstr ""
 
-#: resources/ui/i18n.slint:257
+#: resources/ui/i18n.slint:277
 msgid "Press a shortcut with Ctrl, Alt, or Super"
 msgstr ""
 
-#: resources/ui/i18n.slint:258
+#: resources/ui/i18n.slint:279
 msgid "Usage history cleared"
 msgstr ""
 
-#: resources/ui/i18n.slint:259
+#: resources/ui/i18n.slint:280
 msgid "Couldn't clear usage history"
 msgstr ""
 
-#: resources/ui/i18n.slint:260
+#: resources/ui/i18n.slint:281
 msgid "Diagnostic summary copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:261
+#: resources/ui/i18n.slint:282
 msgid "Diagnostic logs opened"
 msgstr ""
 
-#: resources/ui/i18n.slint:262
+#: resources/ui/i18n.slint:283
 msgid "Diagnostic logs cleared"
 msgstr ""
 
-#: resources/ui/i18n.slint:263
+#: resources/ui/i18n.slint:284
 msgid "Couldn't complete the diagnostic action"
 msgstr ""
 
-#: resources/ui/i18n.slint:264 resources/ui/windows/main-window.slint:93
-#: resources/ui/i18n.slint:264 resources/ui/windows/main-window.slint:93
+#: resources/ui/i18n.slint:285 resources/ui/windows/main-window.slint:95
+#: resources/ui/i18n.slint:285 resources/ui/windows/main-window.slint:95
 msgid "Connecting…"
 msgstr ""
 
-#: resources/ui/i18n.slint:266
+#: resources/ui/i18n.slint:287
 msgid "Background launch at login enabled"
 msgstr ""
 
-#: resources/ui/i18n.slint:267
+#: resources/ui/i18n.slint:288
 msgid "Background launch at login disabled"
 msgstr ""
 
-#: resources/ui/i18n.slint:269
+#: resources/ui/i18n.slint:290
 msgid "Couldn't update the launch-at-login setting"
 msgstr ""
 
-#: resources/ui/i18n.slint:270
+#: resources/ui/i18n.slint:291
 msgid "Launch at login isn't supported on this platform"
 msgstr ""
 
-#: resources/ui/i18n.slint:271
+#: resources/ui/i18n.slint:292
 msgid "Couldn't read the launch-at-login setting"
 msgstr ""
 
-#: resources/ui/i18n.slint:272
+#: resources/ui/i18n.slint:293
 msgid "Firefox native connection configured"
 msgstr ""
 
-#: resources/ui/i18n.slint:273
+#: resources/ui/i18n.slint:294
 msgid "Native connection setup failed"
 msgstr ""
 
-#: resources/ui/i18n.slint:274
+#: resources/ui/i18n.slint:295
 msgid "Native connection ready"
 msgstr ""
 
-#: resources/ui/i18n.slint:275
+#: resources/ui/i18n.slint:296
 msgid "oksyd-native is missing"
 msgstr ""
 
-#: resources/ui/i18n.slint:276
+#: resources/ui/i18n.slint:297
 msgid "Native connection isn't configured"
 msgstr ""
 
-#: resources/ui/i18n.slint:277
+#: resources/ui/i18n.slint:298
 msgid "Connection check failed"
 msgstr ""
 
-#: resources/ui/i18n.slint:278
+#: resources/ui/i18n.slint:299
 msgid "Enter the vault password"
 msgstr ""
 
-#: resources/ui/i18n.slint:279
+#: resources/ui/i18n.slint:300
 msgid "Couldn't determine the vault location"
 msgstr ""
 
-#: resources/ui/i18n.slint:280
+#: resources/ui/i18n.slint:301
 msgid "The vault password is incorrect or the vault is damaged"
 msgstr ""
 
-#: resources/ui/i18n.slint:281
+#: resources/ui/i18n.slint:302
 msgid "The vault password must contain at least 12 characters"
 msgstr ""
 
-#: resources/ui/i18n.slint:282 resources/ui/windows/passkey-prompt.slint:270
+#: resources/ui/i18n.slint:303 resources/ui/windows/passkey-prompt.slint:270
 msgid "The passwords don't match"
 msgstr ""
 
-#: resources/ui/i18n.slint:283
+#: resources/ui/i18n.slint:304
 msgid "Passkey vault created"
 msgstr ""
 
-#: resources/ui/i18n.slint:284
+#: resources/ui/i18n.slint:305
 msgid "Couldn't create the vault"
 msgstr ""
 
-#: resources/ui/i18n.slint:285
+#: resources/ui/i18n.slint:306
 msgid "The passkey identifier is invalid"
 msgstr ""
 
-#: resources/ui/i18n.slint:286
+#: resources/ui/i18n.slint:307
 msgid "The vault session is locked. Unlock it again."
 msgstr ""
 
-#: resources/ui/i18n.slint:287
+#: resources/ui/i18n.slint:308
 msgid "Passkey permanently deleted"
 msgstr ""
 
-#: resources/ui/i18n.slint:288
+#: resources/ui/i18n.slint:309
 msgid "The passkey to delete wasn't found"
 msgstr ""
 
-#: resources/ui/i18n.slint:289
+#: resources/ui/i18n.slint:310
 msgid "Couldn't save the vault"
 msgstr ""
 
-#: resources/ui/i18n.slint:290
+#: resources/ui/i18n.slint:311
 msgid "The new password must contain at least 12 characters"
 msgstr ""
 
-#: resources/ui/i18n.slint:291
+#: resources/ui/i18n.slint:312
 msgid "The new passwords don't match"
 msgstr ""
 
-#: resources/ui/i18n.slint:292
+#: resources/ui/i18n.slint:313
 msgid "Passkey vault password changed"
 msgstr ""
 
-#: resources/ui/i18n.slint:293
+#: resources/ui/i18n.slint:314
 msgid "Couldn't change the vault password"
 msgstr ""
 
-#: resources/ui/i18n.slint:294
+#: resources/ui/i18n.slint:315
 msgid "Passkey vault permanently deleted"
 msgstr ""
 
-#: resources/ui/i18n.slint:295
+#: resources/ui/i18n.slint:316
 msgid "Couldn't delete the vault"
 msgstr ""
 
-#: resources/ui/i18n.slint:296
+#: resources/ui/i18n.slint:317
 msgid "Account name and secret are required"
 msgstr ""
 
-#: resources/ui/i18n.slint:297
+#: resources/ui/i18n.slint:318
 msgid "Saving TOTP account securely…"
 msgstr ""
 
-#: resources/ui/i18n.slint:298
+#: resources/ui/i18n.slint:319
 msgid "Added {}"
 msgstr ""
 
-#: resources/ui/i18n.slint:299
+#: resources/ui/i18n.slint:320
 msgid "Updated {}"
 msgstr ""
 
-#: resources/ui/i18n.slint:300
+#: resources/ui/i18n.slint:321
 msgid "Couldn't add the TOTP account"
 msgstr ""
 
-#: resources/ui/i18n.slint:301
+#: resources/ui/i18n.slint:322
 msgid "Couldn't update the TOTP account"
 msgstr ""
 
-#: resources/ui/i18n.slint:302
+#: resources/ui/i18n.slint:323
 msgid "Deleting TOTP account…"
 msgstr ""
 
-#: resources/ui/i18n.slint:303
+#: resources/ui/i18n.slint:324
 msgid "TOTP account deleted"
 msgstr ""
 
-#: resources/ui/i18n.slint:304
+#: resources/ui/i18n.slint:325
 msgid "TOTP account doesn't exist"
 msgstr ""
 
-#: resources/ui/i18n.slint:305
+#: resources/ui/i18n.slint:326
 msgid "Couldn't delete the TOTP account"
 msgstr ""
 
-#: resources/ui/i18n.slint:306
+#: resources/ui/i18n.slint:327
 msgid "Couldn't update the TOTP order"
 msgstr ""
 
-#: resources/ui/i18n.slint:307
+#: resources/ui/i18n.slint:328
 msgid "Deleted {n} TOTP account"
 msgid_plural "Deleted {n} TOTP accounts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/i18n.slint:308
+#: resources/ui/i18n.slint:329
 msgid "Scanning Ubuntu desktop applications…"
 msgstr ""
 
-#: resources/ui/i18n.slint:309
+#: resources/ui/i18n.slint:330
 msgid "Scanning system applications…"
 msgstr ""
 
-#: resources/ui/i18n.slint:311
+#: resources/ui/i18n.slint:332
 msgid "Indexed {n} Ubuntu application"
 msgid_plural "Indexed {n} Ubuntu applications"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/i18n.slint:313
+#: resources/ui/i18n.slint:334
 msgid "Application indexing failed"
 msgstr ""
 
-#: resources/ui/i18n.slint:316
+#: resources/ui/i18n.slint:337
 msgid "{}-digit code · refreshes every {} seconds"
 msgstr ""
 
-#: resources/ui/i18n.slint:318
+#: resources/ui/i18n.slint:339
 msgid "Starting {}…"
 msgstr ""
 
-#: resources/ui/i18n.slint:319
+#: resources/ui/i18n.slint:340
 msgid "Started {}"
 msgstr ""
 
-#: resources/ui/i18n.slint:320
+#: resources/ui/i18n.slint:341
 msgid "Couldn't start {}"
 msgstr ""
 
-#: resources/ui/i18n.slint:321
+#: resources/ui/i18n.slint:342
 msgid "Couldn't create the application launch task"
 msgstr ""
 
+#: resources/ui/i18n.slint:343
 msgid "Search failed"
 msgstr ""
 
-#: resources/ui/i18n.slint:322
+#: resources/ui/i18n.slint:344
 msgid "Application preferences saved"
 msgstr ""
 
-#: resources/ui/i18n.slint:323
+#: resources/ui/i18n.slint:345
 msgid "Couldn't save the application preferences"
 msgstr ""
 
-#: resources/ui/i18n.slint:324
+#: resources/ui/i18n.slint:346
 msgid "User application"
 msgstr ""
 
-#: resources/ui/i18n.slint:325
+#: resources/ui/i18n.slint:347
 msgid "System application"
 msgstr ""
 
-#: resources/ui/i18n.slint:326
+#: resources/ui/i18n.slint:348
 msgid "Flatpak"
 msgstr ""
 
-#: resources/ui/i18n.slint:327
+#: resources/ui/i18n.slint:349
 msgid "Snap"
 msgstr ""
 
-#: resources/ui/i18n.slint:328
+#: resources/ui/i18n.slint:350
 msgid "Other"
 msgstr ""
 
-#: resources/ui/i18n.slint:329
+#: resources/ui/i18n.slint:351
 msgid "Application icon resolved"
 msgstr ""
 
-#: resources/ui/i18n.slint:330
+#: resources/ui/i18n.slint:352
 msgid "Configured icon couldn't be resolved"
 msgstr ""
 
-#: resources/ui/i18n.slint:331
+#: resources/ui/i18n.slint:353
 msgid "Application entry doesn't configure an icon"
 msgstr ""
 
-#: resources/ui/i18n.slint:332 resources/ui/i18n.slint:392
+#: resources/ui/i18n.slint:354 resources/ui/i18n.slint:420
 msgid "Enter a shell command"
 msgstr ""
 
-#: resources/ui/i18n.slint:333
+#: resources/ui/i18n.slint:355
 msgid "$ {}\n\nRunning…"
 msgstr ""
 
-#: resources/ui/i18n.slint:334
+#: resources/ui/i18n.slint:356
 msgid "$ {}\n\nRunning…\n\n{}"
 msgstr ""
 
-#: resources/ui/i18n.slint:335
+#: resources/ui/i18n.slint:357
 msgid "Shell command running…"
 msgstr ""
 
-#: resources/ui/i18n.slint:336
+#: resources/ui/i18n.slint:358
 msgid "Process terminated by signal"
 msgstr ""
 
-#: resources/ui/i18n.slint:337
+#: resources/ui/i18n.slint:359
 msgid "Exit code {}"
 msgstr ""
 
-#: resources/ui/i18n.slint:338
+#: resources/ui/i18n.slint:360
 msgid "The command produced no output."
 msgstr ""
 
-#: resources/ui/i18n.slint:340
+#: resources/ui/i18n.slint:362
 msgid "[Earlier output was truncated]\n{}"
 msgstr ""
 
-#: resources/ui/i18n.slint:342
+#: resources/ui/i18n.slint:364
 msgid "[stderr]\n{}"
 msgstr ""
 
-#: resources/ui/i18n.slint:344
+#: resources/ui/i18n.slint:366
 msgid "$ {}\n\n{}\n\n[{}]"
 msgstr ""
 
-#: resources/ui/i18n.slint:346
+#: resources/ui/i18n.slint:368
 msgid "Command completed"
 msgstr ""
 
-#: resources/ui/i18n.slint:347
+#: resources/ui/i18n.slint:369
 msgid "Command failed"
 msgstr ""
 
-#: resources/ui/i18n.slint:348
+#: resources/ui/i18n.slint:370
 msgid "$ {}\n\nThe command couldn't be executed."
 msgstr ""
 
-#: resources/ui/i18n.slint:349
+#: resources/ui/i18n.slint:371
 msgid "Couldn't execute the command"
 msgstr ""
 
-#: resources/ui/i18n.slint:350
+#: resources/ui/i18n.slint:372
 msgid "Command cancelled"
 msgstr ""
 
-#: resources/ui/i18n.slint:351
+#: resources/ui/i18n.slint:373
 msgid "Command stopped after {} seconds"
 msgstr ""
 
-#: resources/ui/i18n.slint:352
+#: resources/ui/i18n.slint:374
 msgid "Shell output copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:353
+#: resources/ui/i18n.slint:375
 msgid "Couldn't copy the shell output"
 msgstr ""
 
-#: resources/ui/i18n.slint:354 resources/ui/views/account-items.slint:230
+#: resources/ui/i18n.slint:380 resources/ui/views/account-items.slint:230
 msgid "Copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:355
+#: resources/ui/i18n.slint:381
 msgid "Couldn't copy the result"
 msgstr ""
 
-#: resources/ui/i18n.slint:356
+#: resources/ui/i18n.slint:382
 msgid "Location opened"
 msgstr ""
 
-#: resources/ui/i18n.slint:357
+#: resources/ui/i18n.slint:383
 msgid "Couldn't open the location"
 msgstr ""
 
-#: resources/ui/i18n.slint:358
+#: resources/ui/i18n.slint:384
 msgid "Favorites updated"
 msgstr ""
 
-#: resources/ui/i18n.slint:359
+#: resources/ui/i18n.slint:385
 msgid "Couldn't update favorites"
 msgstr ""
 
-#: resources/ui/i18n.slint:360
+#: resources/ui/i18n.slint:386
 msgid "Clipboard history cleared"
 msgstr ""
 
-#: resources/ui/i18n.slint:361
+#: resources/ui/i18n.slint:389
 msgid "Clipboard item removed"
 msgstr ""
 
-#: resources/ui/i18n.slint:362
+#: resources/ui/i18n.slint:390
 msgid "Choose folders to search"
 msgstr ""
 
-#: resources/ui/i18n.slint:363
+#: resources/ui/i18n.slint:391
 msgid "Index folders"
 msgstr ""
 
-#: resources/ui/i18n.slint:364
+#: resources/ui/i18n.slint:392
 msgid "Couldn't open the folder chooser"
 msgstr ""
 
-#: resources/ui/i18n.slint:365
+#: resources/ui/i18n.slint:393
 msgid "Those folders can't be indexed"
 msgstr ""
 
-#: resources/ui/i18n.slint:366
+#: resources/ui/i18n.slint:394
 msgid "Some files couldn't be indexed"
 msgstr ""
 
-#: resources/ui/i18n.slint:367
+#: resources/ui/i18n.slint:395
 msgid "File index limit reached"
 msgstr ""
 
-#: resources/ui/i18n.slint:368
+#: resources/ui/i18n.slint:396
 msgid "Reading system credentials and generating a code…"
 msgstr ""
 
-#: resources/ui/i18n.slint:369
+#: resources/ui/i18n.slint:397
 msgid "TOTP copied and will be cleared in {} seconds"
 msgstr ""
 
-#: resources/ui/i18n.slint:370
+#: resources/ui/i18n.slint:398
 msgid "TOTP copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:371
+#: resources/ui/i18n.slint:399
 msgid "Couldn't show the verification code"
 msgstr ""
 
-#: resources/ui/i18n.slint:372
+#: resources/ui/i18n.slint:400
 msgid "Couldn't generate or copy the TOTP"
 msgstr ""
 
-#: resources/ui/i18n.slint:373
+#: resources/ui/i18n.slint:401
 msgid "Connected"
 msgstr ""
 
-#: resources/ui/i18n.slint:374
+#: resources/ui/i18n.slint:402
 msgid "Tray host unavailable"
 msgstr ""
 
-#: resources/ui/i18n.slint:375
+#: resources/ui/components/settings-controls.slint:107
+#: resources/ui/components/settings-controls.slint:107
 msgid "Global shortcut unavailable"
 msgstr ""
 
-#: resources/ui/i18n.slint:376
+#: resources/ui/i18n.slint:404
 msgid "Ready"
 msgstr ""
 
-#: resources/ui/i18n.slint:377
+#: resources/ui/i18n.slint:405
 msgid "{} ready"
 msgstr ""
 
-#: resources/ui/i18n.slint:379
+#: resources/ui/i18n.slint:407
 msgid ""
 "Wayland global shortcut unavailable · Open the quick launcher from the main "
 "window"
 msgstr ""
 
-#: resources/ui/i18n.slint:381
+#: resources/ui/i18n.slint:409
 msgid "Choose an account"
 msgstr ""
 
-#: resources/ui/i18n.slint:382
+#: resources/ui/i18n.slint:410
 msgid "Unnamed account"
 msgstr ""
 
-#: resources/ui/i18n.slint:383
+#: resources/ui/i18n.slint:411
 msgid "The vault session expired. Try again."
 msgstr ""
 
-#: resources/ui/i18n.slint:385
+#: resources/ui/i18n.slint:413
 msgid ""
 "There is no matching passkey for this website in oksyd. Cancel, or "
 "explicitly try another method offered by Firefox."
 msgstr ""
 
-#: resources/ui/i18n.slint:388
+#: resources/ui/i18n.slint:416
 msgid ""
 "No passkey vault has been created in oksyd. Create one in oksyd settings "
 "first, or explicitly try another method."
 msgstr ""
 
-#: resources/ui/i18n.slint:390
+#: resources/ui/i18n.slint:418
 msgid "Save passkey"
 msgstr ""
 
-#: resources/ui/i18n.slint:391
+#: resources/ui/i18n.slint:419
 msgid "Use passkey"
 msgstr ""
 
-#: resources/ui/i18n.slint:394
+#: resources/ui/i18n.slint:422
 msgid "Run a non-interactive command with the current user's permissions"
 msgstr ""
 
-#: resources/ui/i18n.slint:396
+#: resources/ui/i18n.slint:424
 msgid "CALC"
 msgstr ""
 
-#: resources/ui/i18n.slint:397
+#: resources/ui/i18n.slint:425
 msgid "Press Enter to copy the result"
 msgstr ""
 
-#: resources/ui/i18n.slint:398
+#: resources/ui/i18n.slint:432
 msgid "CLIP"
 msgstr ""
 
-#: resources/ui/i18n.slint:399
-#: resources/ui/i18n.slint:399
-#: resources/ui/i18n.slint:399
-#: resources/ui/i18n.slint:399 resources/ui/views/clipboard.slint:121
-#: resources/ui/i18n.slint:399 resources/ui/views/clipboard.slint:121
-#: resources/ui/i18n.slint:399 resources/ui/views/clipboard.slint:121
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14 resources/ui/i18n.slint:433
 msgid "Text"
 msgstr ""
 
-#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
-#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
-#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
-#: resources/ui/i18n.slint:400 resources/ui/views/clipboard.slint:38
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14
 msgid "Image"
 msgstr ""
 
-#: resources/ui/i18n.slint:374
-msgid "Waiting for the system keyring. Clipboard changes are in memory only."
-msgstr ""
-
-#: resources/ui/i18n.slint:375
+#: resources/ui/i18n.slint:388
 msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr ""
 
-#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
-#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
-#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
-#: resources/ui/i18n.slint:403 resources/ui/dialogs/shortcuts.slint:189
+#: resources/ui/components/clipboard-list.slint:179
+#: resources/ui/components/clipboard-list.slint:179 resources/ui/views/clipboard.slint:319
+#: resources/ui/components/clipboard-list.slint:179 resources/ui/views/clipboard.slint:319
 msgid "Edit image"
 msgstr ""
 
-#: resources/ui/i18n.slint:404 resources/ui/dialogs/shortcuts.slint:194
-#: resources/ui/i18n.slint:404 resources/ui/dialogs/shortcuts.slint:194
-#: resources/ui/i18n.slint:404 resources/ui/dialogs/shortcuts.slint:194
+#: resources/ui/components/clipboard-list.slint:194
+#: resources/ui/components/clipboard-list.slint:194 resources/ui/views/clipboard.slint:375
 msgid "Remove from history"
 msgstr ""
 
-#: resources/ui/i18n.slint:405
+#: resources/ui/i18n.slint:439
 msgid "Just now"
 msgstr ""
 
-#: resources/ui/i18n.slint:406
-msgid "Earlier today"
-msgstr ""
-
-#: resources/ui/i18n.slint:407
-msgid "Older"
-msgstr ""
-
-#: resources/ui/i18n.slint:408
+#: resources/ui/i18n.slint:443
 msgid "FILE"
 msgstr ""
 
-#: resources/ui/i18n.slint:409
+#: resources/ui/i18n.slint:444
 msgid "FOLDER"
 msgstr ""
 
-#: resources/ui/i18n.slint:410
+#: resources/ui/i18n.slint:445
 msgid "Modified today"
 msgstr ""
 
-#: resources/ui/i18n.slint:411
+#: resources/ui/i18n.slint:446
 msgid "Modified yesterday"
 msgstr ""
 
-#: resources/ui/i18n.slint:412
+#: resources/ui/i18n.slint:447
 msgid "Modified earlier"
 msgstr ""
 
-#: resources/ui/i18n.slint:413
+#: resources/ui/i18n.slint:448
 msgid "Show file location"
 msgstr ""
 
-#: resources/ui/i18n.slint:414
+#: resources/ui/i18n.slint:449
 msgid "Copy path"
 msgstr ""
 
-#: resources/ui/i18n.slint:415
+#: resources/ui/i18n.slint:450
 msgid "Configure file search"
 msgstr ""
 
-#: resources/ui/i18n.slint:416
+#: resources/ui/i18n.slint:451
 msgid "File index needs attention"
 msgstr ""
 
-#: resources/ui/i18n.slint:417
+#: resources/ui/i18n.slint:452
 msgid "APP"
 msgstr ""
 
-#: resources/ui/i18n.slint:418
+#: resources/ui/i18n.slint:453
 msgid "Show application location"
 msgstr ""
 
-#: resources/ui/i18n.slint:419
+#: resources/ui/i18n.slint:454
 msgid "Press Enter to copy the current verification code"
 msgstr ""
 
-#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179
-#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179 resources/ui/dialogs/totp.slint:90
-#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179 resources/ui/dialogs/totp.slint:90
-#: resources/ui/i18n.slint:420 resources/ui/dialogs/shortcuts.slint:179 resources/ui/dialogs/totp.slint:90
+#: resources/ui/dialogs/shortcuts.slint:183
+#: resources/ui/dialogs/shortcuts.slint:183 resources/ui/dialogs/totp.slint:136
+#: resources/ui/dialogs/shortcuts.slint:183 resources/ui/dialogs/totp.slint:136 resources/ui/windows/launcher-window.slint:925
+#: resources/ui/dialogs/shortcuts.slint:183 resources/ui/dialogs/totp.slint:136 resources/ui/windows/launcher-window.slint:925
 msgid "Add TOTP account"
 msgstr ""
 
-#: resources/ui/i18n.slint:422
+#: resources/ui/i18n.slint:457
 msgid "Manage TOTP accounts"
 msgstr ""
 
-#: resources/ui/i18n.slint:424
+#: resources/ui/i18n.slint:459
 msgid "Open settings"
 msgstr ""
 
-#: resources/ui/i18n.slint:426 resources/ui/dialogs/shortcuts.slint:174
+#: resources/ui/dialogs/shortcuts.slint:178 resources/ui/i18n.slint:461
 msgid "Rebuild application index"
 msgstr ""
 
-#: resources/ui/i18n.slint:428
+#: resources/ui/i18n.slint:463
 msgid "SYSTEM"
 msgstr ""
 
-#: resources/ui/i18n.slint:429
+#: resources/ui/dialogs/shortcuts.slint:304 resources/ui/i18n.slint:464
+#: resources/ui/dialogs/shortcuts.slint:304 resources/ui/i18n.slint:464
 msgid "Capture an area"
 msgstr ""
 
-#: resources/ui/i18n.slint:431
+#: resources/ui/i18n.slint:466
 msgid "Capture the screen"
 msgstr ""
 
-#: resources/ui/i18n.slint:433
+#: resources/ui/i18n.slint:468
 msgid "Capture a window"
 msgstr ""
 
-#: resources/ui/i18n.slint:435
+#: resources/ui/i18n.slint:470
 msgid "Capture in 3 seconds"
 msgstr ""
 
-#: resources/ui/i18n.slint:436
+#: resources/ui/i18n.slint:471
 msgid "Edit clipboard image"
 msgstr ""
 
-#: resources/ui/i18n.slint:438
+#: resources/ui/i18n.slint:473
 msgid "Open image editor"
 msgstr ""
 
-#: resources/ui/i18n.slint:440 resources/ui/components/navigation.slint:90
-#: resources/ui/i18n.slint:440 resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91 resources/ui/i18n.slint:475
 msgid "Quit oksyd"
 msgstr ""
 
-#: resources/ui/i18n.slint:442
+#: resources/ui/i18n.slint:477
 msgid "Waiting for screen capture permission…"
 msgstr ""
 
-#: resources/ui/i18n.slint:443
+#: resources/ui/i18n.slint:478
 msgid "Preparing a private screen capture…"
 msgstr ""
 
-#: resources/ui/i18n.slint:444
+#: resources/ui/i18n.slint:479
 msgid "Screenshot ready"
 msgstr ""
 
-#: resources/ui/i18n.slint:445
+#: resources/ui/i18n.slint:480
 msgid "Screenshot cancelled"
 msgstr ""
 
-#: resources/ui/i18n.slint:446
+#: resources/ui/i18n.slint:481
 msgid "Couldn't capture the screen"
 msgstr ""
 
-#: resources/ui/i18n.slint:447
+#: resources/ui/i18n.slint:482
 msgid "Finish the current operation before capturing"
 msgstr ""
 
-#: resources/ui/i18n.slint:449
+#: resources/ui/i18n.slint:484
 msgid "Desktop integration is incomplete. Run the oksyd installer again."
 msgstr ""
 
-#: resources/ui/i18n.slint:452
+#: resources/ui/i18n.slint:487
 msgid "Screen capture permission was denied"
 msgstr ""
 
-#: resources/ui/i18n.slint:455
+#: resources/ui/i18n.slint:490
 msgid "Screen capture isn't available on this desktop"
 msgstr ""
 
-#: resources/ui/i18n.slint:457
+#: resources/ui/i18n.slint:492
 msgid "Copying image…"
 msgstr ""
 
-#: resources/ui/i18n.slint:458
+#: resources/ui/i18n.slint:493
 msgid "Screenshot copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:459
+#: resources/ui/i18n.slint:494
 msgid "Couldn't copy the screenshot"
 msgstr ""
 
-#: resources/ui/i18n.slint:460
+#: resources/ui/i18n.slint:495
 msgid "Choosing where to save…"
 msgstr ""
 
-#: resources/ui/i18n.slint:461
+#: resources/ui/i18n.slint:496
 msgid "Saved {}"
 msgstr ""
 
-#: resources/ui/i18n.slint:462
+#: resources/ui/i18n.slint:497
 msgid "Couldn't save the screenshot"
 msgstr ""
 
-#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
-#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
-#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
-#: resources/ui/i18n.slint:463 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:498 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:498 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:498 resources/ui/windows/screenshot-editor.slint:72
+#: resources/ui/i18n.slint:498 resources/ui/windows/screenshot-editor.slint:72
 msgid "Drag to crop, then copy or save"
 msgstr ""
 
-#: resources/ui/i18n.slint:464
+#: resources/ui/i18n.slint:499
 msgid "Save screenshot"
 msgstr ""
 
-#: resources/ui/i18n.slint:465
-#: resources/ui/i18n.slint:465
-#: resources/ui/i18n.slint:465
-#: resources/ui/i18n.slint:465
-#: resources/ui/i18n.slint:465 resources/ui/views/settings.slint:692
-#: resources/ui/i18n.slint:465 resources/ui/views/settings.slint:692
-#: resources/ui/i18n.slint:465 resources/ui/views/settings.slint:692
+#: resources/ui/components/screenshot-tools.slint:474
+#: resources/ui/components/screenshot-tools.slint:474
+#: resources/ui/components/screenshot-tools.slint:474 resources/ui/i18n.slint:500
+#: resources/ui/components/screenshot-tools.slint:474 resources/ui/i18n.slint:500
+#: resources/ui/components/screenshot-tools.slint:474 resources/ui/i18n.slint:500 resources/ui/views/settings.slint:653
+#: resources/ui/components/screenshot-tools.slint:474 resources/ui/i18n.slint:500 resources/ui/views/settings.slint:653
+#: resources/ui/components/screenshot-tools.slint:474 resources/ui/i18n.slint:500 resources/ui/views/settings.slint:653
 msgid "Save"
 msgstr ""
 
-#: resources/ui/i18n.slint:466
+#: resources/ui/i18n.slint:501
 msgid "PNG image"
 msgstr ""
 
-#: resources/ui/i18n.slint:467
+#: resources/ui/i18n.slint:502
 msgid "Applying edit…"
 msgstr ""
 
-#: resources/ui/i18n.slint:468
+#: resources/ui/i18n.slint:503
 msgid "Couldn't apply this edit"
 msgstr ""
 
-#: resources/ui/i18n.slint:469
+#: resources/ui/i18n.slint:504
 msgid "Enter annotation text"
 msgstr ""
 
-#: resources/ui/i18n.slint:470
-#: resources/ui/i18n.slint:470
+#: resources/ui/i18n.slint:505
+#: resources/ui/i18n.slint:505
 msgid "Drag to apply the selected tool"
 msgstr ""
 
-#: resources/ui/i18n.slint:471
+#: resources/ui/i18n.slint:506
 msgid "Recognizing text locally…"
 msgstr ""
 
-#: resources/ui/i18n.slint:472
+#: resources/ui/i18n.slint:507
 msgid "Recognized text copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:473
+#: resources/ui/i18n.slint:508
 msgid "Text recognition is unavailable or found no text"
 msgstr ""
 
-#: resources/ui/i18n.slint:474
+#: resources/ui/i18n.slint:509
 msgid "Scanning QR code locally…"
 msgstr ""
 
-#: resources/ui/i18n.slint:475
+#: resources/ui/i18n.slint:510
 msgid "No QR code found in the selection"
 msgstr ""
 
-#: resources/ui/i18n.slint:476
+#: resources/ui/i18n.slint:511
 msgid "QR code content copied"
 msgstr ""
 
-#: resources/ui/i18n.slint:477
+#: resources/ui/i18n.slint:512
 msgid "Couldn't copy the QR code content"
 msgstr ""
 
-#: resources/ui/i18n.slint:478
+#: resources/ui/i18n.slint:513
 msgid "Open image"
 msgstr ""
 
-#: resources/ui/i18n.slint:479 resources/ui/views/application-items.slint:204
-#: resources/ui/i18n.slint:479 resources/ui/views/application-items.slint:204
-#: resources/ui/i18n.slint:479 resources/ui/views/application-items.slint:204
+#: resources/ui/i18n.slint:514 resources/ui/views/application-items.slint:204
+#: resources/ui/i18n.slint:514 resources/ui/views/application-items.slint:204
+#: resources/ui/i18n.slint:514 resources/ui/views/application-items.slint:204
 msgid "Open"
 msgstr ""
 
-#: resources/ui/i18n.slint:480
+#: resources/ui/i18n.slint:515
 msgid "PNG or JPEG image"
 msgstr ""
 
-#: resources/ui/i18n.slint:481
+#: resources/ui/i18n.slint:516
 msgid "Opening image…"
 msgstr ""
 
-#: resources/ui/i18n.slint:482
+#: resources/ui/i18n.slint:517
 msgid "Couldn't open the image"
 msgstr ""
 
-#: resources/ui/i18n.slint:483
+#: resources/ui/i18n.slint:518
 msgid "Open TOTP QR code"
 msgstr ""
 
-#: resources/ui/i18n.slint:484
+#: resources/ui/i18n.slint:519
 msgid "Read code"
 msgstr ""
 
-#: resources/ui/i18n.slint:485
+#: resources/ui/i18n.slint:520
 msgid "TOTP details imported"
 msgstr ""
 
-#: resources/ui/i18n.slint:486
+#: resources/ui/i18n.slint:521
 msgid "No valid TOTP QR code was found"
 msgstr ""
 
-#: resources/ui/i18n.slint:487
+#: resources/ui/i18n.slint:522
 msgid "Never used"
 msgstr ""
 
-#: resources/ui/i18n.slint:488
+#: resources/ui/i18n.slint:523
 msgid "Passkey vault locked after inactivity"
 msgstr ""
 
-#: resources/ui/i18n.slint:489
+#: resources/ui/i18n.slint:524
 msgid "Export encrypted passkey backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499
-#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756
-#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756 resources/ui/views/settings.slint:545
-#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756 resources/ui/views/settings.slint:545 resources/ui/views/totp.slint:175
-#: resources/ui/i18n.slint:490 resources/ui/i18n.slint:499 resources/ui/dialogs/totp.slint:756 resources/ui/views/settings.slint:545 resources/ui/views/totp.slint:175
+#: resources/ui/dialogs/totp.slint:804 resources/ui/i18n.slint:525
+#: resources/ui/dialogs/totp.slint:804 resources/ui/i18n.slint:525 resources/ui/i18n.slint:544
+#: resources/ui/dialogs/totp.slint:804 resources/ui/i18n.slint:525 resources/ui/i18n.slint:544 resources/ui/views/settings.slint:500
+#: resources/ui/dialogs/totp.slint:804 resources/ui/i18n.slint:525 resources/ui/i18n.slint:544 resources/ui/views/settings.slint:500 resources/ui/views/totp.slint:150
 msgid "Export"
 msgstr ""
 
-#: resources/ui/i18n.slint:491
+#: resources/ui/i18n.slint:526
 msgid "Import encrypted passkey backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510
-#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510
-#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510 resources/ui/views/passkeys.slint:224
-#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510 resources/ui/views/passkeys.slint:224 resources/ui/views/totp.slint:174
-#: resources/ui/i18n.slint:492 resources/ui/i18n.slint:510 resources/ui/views/passkeys.slint:224 resources/ui/views/totp.slint:174 resources/ui/views/totp.slint:176
+#: resources/ui/dialogs/config-backup.slint:137
+#: resources/ui/dialogs/config-backup.slint:137 resources/ui/i18n.slint:527
+#: resources/ui/dialogs/config-backup.slint:137 resources/ui/i18n.slint:527 resources/ui/views/passkeys.slint:224
+#: resources/ui/dialogs/config-backup.slint:137 resources/ui/i18n.slint:527 resources/ui/views/passkeys.slint:224 resources/ui/views/totp.slint:149
+#: resources/ui/dialogs/config-backup.slint:137 resources/ui/i18n.slint:527 resources/ui/views/passkeys.slint:224 resources/ui/views/totp.slint:149
 msgid "Import"
 msgstr ""
 
-#: resources/ui/i18n.slint:493
+#: resources/ui/i18n.slint:528
 msgid "oksyd encrypted passkey backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:494
+#: resources/ui/i18n.slint:529
 msgid "Exported {n} passkey"
 msgid_plural "Exported {n} passkeys"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/i18n.slint:495
+#: resources/ui/i18n.slint:530
 msgid "Imported {n} passkey"
 msgid_plural "Imported {n} passkeys"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/i18n.slint:496
+#: resources/ui/i18n.slint:531
 msgid "Couldn't complete the encrypted passkey backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:497
+#: resources/ui/i18n.slint:532
 msgid "Couldn't open the backup. Check its password and integrity."
 msgstr ""
 
-#: resources/ui/i18n.slint:498
+#: resources/ui/i18n.slint:533
 msgid "Export oksyd configuration"
 msgstr ""
 
-#: resources/ui/i18n.slint:500
+#: resources/ui/i18n.slint:535
 msgid "Import oksyd configuration"
 msgstr ""
 
-#: resources/ui/i18n.slint:501 resources/ui/dialogs/passkey-manager.slint:465
+#: resources/ui/dialogs/passkey-manager.slint:465 resources/ui/i18n.slint:536
 msgid "Review"
 msgstr ""
 
-#: resources/ui/i18n.slint:502
+#: resources/ui/i18n.slint:537
 msgid "oksyd configuration backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:503
+#: resources/ui/i18n.slint:538
 msgid "Configuration exported"
 msgstr ""
 
-#: resources/ui/i18n.slint:504
+#: resources/ui/i18n.slint:539
 msgid "Configuration imported"
 msgstr ""
 
-#: resources/ui/i18n.slint:505
+#: resources/ui/i18n.slint:541
 msgid "Couldn't complete the configuration transfer"
 msgstr ""
 
-#: resources/ui/i18n.slint:506
+#: resources/ui/i18n.slint:542
 msgid "This isn't a valid oksyd configuration backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:507
+#: resources/ui/i18n.slint:543
 msgid "Export encrypted TOTP backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:509
+#: resources/ui/i18n.slint:545
 msgid "Import encrypted TOTP backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:511
+#: resources/ui/i18n.slint:547
 msgid "oksyd encrypted TOTP backup"
 msgstr ""
 
-#: resources/ui/i18n.slint:512
+#: resources/ui/i18n.slint:548
 msgid "Exported {n} TOTP account"
 msgid_plural "Exported {n} TOTP accounts"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/i18n.slint:513
+#: resources/ui/i18n.slint:549
 msgid "Imported {} · skipped {} duplicates"
 msgstr ""
 
-#: resources/ui/i18n.slint:514
+#: resources/ui/i18n.slint:550
 msgid "Couldn't complete the encrypted backup"
 msgstr ""
 
-#: resources/ui/components/controls.slint:484
-#: resources/ui/components/controls.slint:484
+#: resources/ui/components/controls.slint:489
+#: resources/ui/components/controls.slint:489
+#: resources/ui/components/controls.slint:489
 msgid "Clear search"
 msgstr ""
 
-#: resources/ui/components/controls.slint:571
-#: resources/ui/components/controls.slint:571
-#: resources/ui/components/controls.slint:571
-#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
-#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
-#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+#: resources/ui/components/controls.slint:576
+#: resources/ui/components/controls.slint:576
+#: resources/ui/components/controls.slint:576
+#: resources/ui/components/controls.slint:576 resources/ui/dialogs/totp.slint:722
+#: resources/ui/components/controls.slint:576 resources/ui/dialogs/totp.slint:722
+#: resources/ui/components/controls.slint:576 resources/ui/dialogs/totp.slint:722
 msgid "Hide"
 msgstr ""
 
-#: resources/ui/components/controls.slint:571
-#: resources/ui/components/controls.slint:571
-#: resources/ui/components/controls.slint:571
-#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
-#: resources/ui/components/controls.slint:571 resources/ui/dialogs/totp.slint:674
+#: resources/ui/components/controls.slint:576
+#: resources/ui/components/controls.slint:576
+#: resources/ui/components/controls.slint:576
+#: resources/ui/components/controls.slint:576 resources/ui/dialogs/totp.slint:722
+#: resources/ui/components/controls.slint:576 resources/ui/dialogs/totp.slint:722
 msgid "Show"
 msgstr ""
 
@@ -1007,24 +994,29 @@ msgstr ""
 msgid "Application menu"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:90 resources/ui/views/settings.slint:301
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
 msgid "Quick launcher"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:90
-#: resources/ui/components/navigation.slint:90
-#: resources/ui/components/navigation.slint:90
-#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
 msgid "Screenshot"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:90
-#: resources/ui/components/navigation.slint:90
-#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
 msgid "Preferences"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:90
+#: resources/ui/components/navigation.slint:91
+#: resources/ui/components/navigation.slint:91
 msgid "Shortcuts"
 msgstr ""
 
@@ -1032,47 +1024,49 @@ msgstr ""
 msgid "Update available"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:142
-#: resources/ui/components/navigation.slint:142
-#: resources/ui/components/navigation.slint:142
-#: resources/ui/components/navigation.slint:142
-#: resources/ui/components/navigation.slint:142
+#: resources/ui/components/navigation.slint:145
+#: resources/ui/components/navigation.slint:145
+#: resources/ui/components/navigation.slint:145
+#: resources/ui/components/navigation.slint:145
+#: resources/ui/components/navigation.slint:145
 msgid "Done"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:160
+#: resources/ui/components/navigation.slint:163
 msgid "Applications"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:168
-#: resources/ui/components/navigation.slint:168
+#: resources/ui/components/navigation.slint:171
+#: resources/ui/components/navigation.slint:171
 msgid "Clipboard"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:176
+#: resources/ui/components/navigation.slint:179
 msgid "Codes"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:184
-#: resources/ui/components/navigation.slint:184
+#: resources/ui/components/navigation.slint:187
+#: resources/ui/components/navigation.slint:187
 msgid "Passkeys"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:222
+#: resources/ui/components/navigation.slint:225
 msgid "Minimize"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:229
+#: resources/ui/components/navigation.slint:232
 msgid "Restore"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:229
+#: resources/ui/components/navigation.slint:232
 msgid "Maximize"
 msgstr ""
 
-#: resources/ui/components/navigation.slint:237
-#: resources/ui/components/navigation.slint:237
-#: resources/ui/components/navigation.slint:237
+#: resources/ui/components/navigation.slint:240
+#: resources/ui/components/navigation.slint:240
+#: resources/ui/components/navigation.slint:240
+#: resources/ui/components/navigation.slint:240
+#: resources/ui/components/navigation.slint:240
 msgid "Close"
 msgstr ""
 
@@ -1198,7 +1192,6 @@ msgstr ""
 #: resources/ui/dialogs/config-backup.slint:90
 #: resources/ui/dialogs/config-backup.slint:90
 #: resources/ui/dialogs/config-backup.slint:90
-#: resources/ui/dialogs/config-backup.slint:90
 msgid "Favorites"
 msgstr ""
 
@@ -1220,22 +1213,27 @@ msgstr[1] ""
 msgid "All referenced local paths are available"
 msgstr ""
 
-#: resources/ui/dialogs/config-backup.slint:132
-#: resources/ui/dialogs/config-backup.slint:132
-#: resources/ui/dialogs/config-backup.slint:132
-#: resources/ui/dialogs/config-backup.slint:132
-#: resources/ui/dialogs/config-backup.slint:132
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
-#: resources/ui/dialogs/config-backup.slint:132 resources/ui/dialogs/totp.slint:450 resources/ui/dialogs/totp.slint:750 resources/ui/views/settings.slint:22 resources/ui/views/settings.slint:483 resources/ui/views/settings.slint:686
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798 resources/ui/views/settings.slint:578
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798 resources/ui/views/settings.slint:578
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798 resources/ui/views/settings.slint:578
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798 resources/ui/views/settings.slint:578
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798 resources/ui/views/settings.slint:578
+#: resources/ui/components/clipboard-composer.slint:257 resources/ui/dialogs/totp.slint:498 resources/ui/dialogs/totp.slint:798 resources/ui/views/settings.slint:578
 msgid "Cancel"
 msgstr ""
 
@@ -1313,9 +1311,12 @@ msgid ""
 "The old password stops working immediately. Passkey contents don't change."
 msgstr ""
 
-#: resources/ui/dialogs/passkey-manager.slint:201
-#: resources/ui/dialogs/passkey-manager.slint:201
-#: resources/ui/dialogs/passkey-manager.slint:201
+#: resources/ui/components/clipboard-composer.slint:79
+#: resources/ui/components/clipboard-composer.slint:79
+#: resources/ui/components/clipboard-composer.slint:79
+#: resources/ui/components/clipboard-composer.slint:79
+#: resources/ui/components/clipboard-composer.slint:79
+#: resources/ui/components/clipboard-composer.slint:79
 msgid "Back"
 msgstr ""
 
@@ -1367,7 +1368,7 @@ msgid "Vault deletion confirmation text"
 msgstr ""
 
 #: resources/ui/dialogs/passkey-manager.slint:365
-#: resources/ui/dialogs/passkey-manager.slint:365 resources/ui/dialogs/totp.slint:549
+#: resources/ui/dialogs/passkey-manager.slint:365 resources/ui/dialogs/totp.slint:597
 msgid "Deleting…"
 msgstr ""
 
@@ -1376,7 +1377,7 @@ msgid "Delete all"
 msgstr ""
 
 #: resources/ui/dialogs/passkey-manager.slint:399
-#: resources/ui/dialogs/passkey-manager.slint:399 resources/ui/dialogs/totp.slint:669
+#: resources/ui/dialogs/passkey-manager.slint:399 resources/ui/dialogs/totp.slint:717
 msgid "Backup password"
 msgstr ""
 
@@ -1406,219 +1407,217 @@ msgstr ""
 msgid "Replace vault"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:101
-#: resources/ui/dialogs/shortcuts.slint:101
-#: resources/ui/dialogs/shortcuts.slint:101
-#: resources/ui/dialogs/shortcuts.slint:101
+#: resources/ui/dialogs/shortcuts.slint:105
+#: resources/ui/dialogs/shortcuts.slint:105
+#: resources/ui/dialogs/shortcuts.slint:105
+#: resources/ui/dialogs/shortcuts.slint:105
 msgid "Keyboard shortcuts"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:132
+#: resources/ui/dialogs/shortcuts.slint:136
 msgid "Close keyboard shortcuts"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:154
+#: resources/ui/dialogs/shortcuts.slint:158
 msgid "Search this page"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:159
-#: resources/ui/dialogs/shortcuts.slint:159
+#: resources/ui/dialogs/shortcuts.slint:163
+#: resources/ui/dialogs/shortcuts.slint:163
 msgid "Move through results"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:164
-#: resources/ui/dialogs/shortcuts.slint:164
+#: resources/ui/dialogs/shortcuts.slint:168
+#: resources/ui/dialogs/shortcuts.slint:168
 msgid "Run selected result"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:164
-#: resources/ui/dialogs/shortcuts.slint:164
+#: resources/ui/dialogs/shortcuts.slint:168
+#: resources/ui/dialogs/shortcuts.slint:168
 msgid "Copy selection"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:169
-#: resources/ui/dialogs/shortcuts.slint:169
-#: resources/ui/dialogs/shortcuts.slint:169
-#: resources/ui/dialogs/shortcuts.slint:169
+#: resources/ui/dialogs/shortcuts.slint:173
+#: resources/ui/dialogs/shortcuts.slint:173
+#: resources/ui/dialogs/shortcuts.slint:173
 msgid "More actions"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:184
-#: resources/ui/dialogs/shortcuts.slint:184
+#: resources/ui/dialogs/shortcuts.slint:279
+#: resources/ui/dialogs/shortcuts.slint:279
 msgid "Pin or unpin result"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:199
+#: resources/ui/dialogs/shortcuts.slint:284
 msgid "Switch pages"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:209
-#: resources/ui/dialogs/shortcuts.slint:209
+#: resources/ui/dialogs/shortcuts.slint:299
 msgid "Open quick launcher"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:225
+#: resources/ui/dialogs/shortcuts.slint:320
 msgid "Choose another action"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:230
+#: resources/ui/dialogs/shortcuts.slint:325
 msgid "Run first alternate action"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:240
+#: resources/ui/dialogs/shortcuts.slint:335
 msgid "Focus search"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:251
+#: resources/ui/dialogs/shortcuts.slint:346
 msgid "Save selection"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:257
+#: resources/ui/dialogs/shortcuts.slint:352
 msgid "Undo or redo"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:262
+#: resources/ui/dialogs/shortcuts.slint:357
 msgid "Zoom"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:267
+#: resources/ui/dialogs/shortcuts.slint:362
 msgid "Pan canvas"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:272
+#: resources/ui/dialogs/shortcuts.slint:367
 msgid "Select whole image"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:64 resources/ui/dialogs/totp.slint:90
+#: resources/ui/dialogs/totp.slint:110 resources/ui/dialogs/totp.slint:136
 msgid "Edit TOTP account"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:99
-#: resources/ui/dialogs/totp.slint:99
+#: resources/ui/dialogs/totp.slint:145
+#: resources/ui/dialogs/totp.slint:145
 msgid "Issuer (optional)"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:108
-#: resources/ui/dialogs/totp.slint:108
+#: resources/ui/dialogs/totp.slint:154
+#: resources/ui/dialogs/totp.slint:154
 msgid "Issuer"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:115 resources/ui/dialogs/totp.slint:124
-#: resources/ui/dialogs/totp.slint:115 resources/ui/dialogs/totp.slint:124
-#: resources/ui/dialogs/totp.slint:115 resources/ui/dialogs/totp.slint:124
+#: resources/ui/dialogs/totp.slint:161 resources/ui/dialogs/totp.slint:170
+#: resources/ui/dialogs/totp.slint:161 resources/ui/dialogs/totp.slint:170
+#: resources/ui/dialogs/totp.slint:161 resources/ui/dialogs/totp.slint:170
 msgid "Account name"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:131 resources/ui/dialogs/totp.slint:146
-#: resources/ui/dialogs/totp.slint:131 resources/ui/dialogs/totp.slint:146
-#: resources/ui/dialogs/totp.slint:131 resources/ui/dialogs/totp.slint:146
+#: resources/ui/dialogs/totp.slint:177 resources/ui/dialogs/totp.slint:192
+#: resources/ui/dialogs/totp.slint:177 resources/ui/dialogs/totp.slint:192
+#: resources/ui/dialogs/totp.slint:177 resources/ui/dialogs/totp.slint:192
 msgid "Secret or otpauth URI"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:131
+#: resources/ui/dialogs/totp.slint:177
 msgid "New secret or otpauth URI (optional)"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:161
-#: resources/ui/dialogs/totp.slint:161
+#: resources/ui/dialogs/totp.slint:207
+#: resources/ui/dialogs/totp.slint:207
 msgid "Read TOTP QR code from clipboard"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:173
-#: resources/ui/dialogs/totp.slint:173
+#: resources/ui/dialogs/totp.slint:220
+#: resources/ui/dialogs/totp.slint:220
 msgid "Open TOTP QR code image"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:195
+#: resources/ui/dialogs/totp.slint:243
 msgid "Leave the secret empty to keep the current one"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:207
-#: resources/ui/dialogs/totp.slint:207
-#: resources/ui/dialogs/totp.slint:207
+#: resources/ui/dialogs/totp.slint:255
+#: resources/ui/dialogs/totp.slint:255
+#: resources/ui/dialogs/totp.slint:255
 msgid "Algorithm"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:250
-#: resources/ui/dialogs/totp.slint:250
-#: resources/ui/dialogs/totp.slint:250
+#: resources/ui/dialogs/totp.slint:298
+#: resources/ui/dialogs/totp.slint:298
+#: resources/ui/dialogs/totp.slint:298
 msgid "Code length"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:270
+#: resources/ui/dialogs/totp.slint:318
 msgid "Period"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:356
-#: resources/ui/dialogs/totp.slint:356
+#: resources/ui/dialogs/totp.slint:404
+#: resources/ui/dialogs/totp.slint:404
 msgid "Save & copy"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:407
+#: resources/ui/dialogs/totp.slint:455
 msgid "Delete TOTP account"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:435
+#: resources/ui/dialogs/totp.slint:483
 msgid "The account and secret will be permanently deleted."
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:458 resources/ui/dialogs/totp.slint:549
-#: resources/ui/dialogs/totp.slint:458 resources/ui/dialogs/totp.slint:549 resources/ui/views/totp.slint:176
+#: resources/ui/dialogs/totp.slint:506 resources/ui/dialogs/totp.slint:597
+#: resources/ui/dialogs/totp.slint:506 resources/ui/dialogs/totp.slint:597
 msgid "Delete"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:504
+#: resources/ui/dialogs/totp.slint:552
 msgid "Delete selected TOTP accounts"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:523
+#: resources/ui/dialogs/totp.slint:571
 msgid "Delete {n} selected account?"
 msgid_plural "Delete {n} selected accounts?"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/dialogs/totp.slint:531
+#: resources/ui/dialogs/totp.slint:579
 msgid "Their local secrets will also be deleted."
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:616 resources/ui/dialogs/totp.slint:644
+#: resources/ui/dialogs/totp.slint:664 resources/ui/dialogs/totp.slint:692
 msgid "Export encrypted backup"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:617 resources/ui/dialogs/totp.slint:645
+#: resources/ui/dialogs/totp.slint:665 resources/ui/dialogs/totp.slint:693
 msgid "Import encrypted backup"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:618 resources/ui/dialogs/totp.slint:646
+#: resources/ui/dialogs/totp.slint:666 resources/ui/dialogs/totp.slint:694
 msgid "Review TOTP import"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:685 resources/ui/views/passkeys.slint:94
-#: resources/ui/dialogs/totp.slint:685 resources/ui/views/passkeys.slint:94
+#: resources/ui/dialogs/totp.slint:733 resources/ui/views/passkeys.slint:94
+#: resources/ui/dialogs/totp.slint:733 resources/ui/views/passkeys.slint:94
 msgid "Confirm password"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:694
+#: resources/ui/dialogs/totp.slint:742
 msgid "Enter the backup password again"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:695
+#: resources/ui/dialogs/totp.slint:743
 msgid "Confirm backup password"
 msgstr ""
 
-#: resources/ui/dialogs/totp.slint:708
+#: resources/ui/dialogs/totp.slint:756
 msgid "{n} account in backup"
 msgid_plural "{n} accounts in backup"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/dialogs/totp.slint:715
+#: resources/ui/dialogs/totp.slint:763
 msgid "{n} duplicate will be skipped"
 msgid_plural "{n} duplicates will be skipped"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/dialogs/totp.slint:734
+#: resources/ui/dialogs/totp.slint:782
 msgid "Passwords don't match."
 msgstr ""
 
@@ -1714,7 +1713,6 @@ msgstr ""
 #: resources/ui/views/application-items.slint:17
 #: resources/ui/views/application-items.slint:17
 #: resources/ui/views/application-items.slint:17
-#: resources/ui/views/application-items.slint:17
 msgid "Hidden"
 msgstr ""
 
@@ -1737,167 +1735,138 @@ msgstr ""
 
 #: resources/ui/views/applications.slint:192
 #: resources/ui/views/applications.slint:192
-#: resources/ui/views/applications.slint:192
 msgid "All applications"
 msgstr ""
 
-#: resources/ui/views/applications.slint:193
-#: resources/ui/views/applications.slint:193
+#: resources/ui/views/applications.slint:367
+#: resources/ui/views/applications.slint:367
 msgid "Rebuild index"
 msgstr ""
 
-#: resources/ui/views/applications.slint:253
+#: resources/ui/views/applications.slint:247
 msgid "Other applications"
 msgstr ""
 
-#: resources/ui/views/applications.slint:348
+#: resources/ui/views/applications.slint:342
 msgid "Shift F10"
 msgstr ""
 
-#: resources/ui/views/applications.slint:369
+#: resources/ui/views/applications.slint:363
 msgid "Application index is temporarily unavailable"
 msgstr ""
 
-#: resources/ui/views/applications.slint:370
+#: resources/ui/views/applications.slint:364
 msgid "Indexing applications"
 msgstr ""
 
-#: resources/ui/views/applications.slint:371
+#: resources/ui/views/applications.slint:365
 msgid "No matching applications"
 msgstr ""
 
-#: resources/ui/views/applications.slint:372
+#: resources/ui/views/applications.slint:366
 msgid "No applications found"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:45
-#: resources/ui/views/clipboard.slint:45
-#: resources/ui/views/clipboard.slint:45
-#: resources/ui/views/clipboard.slint:45
+#: resources/ui/components/clipboard-list.slint:14
+#: resources/ui/components/clipboard-list.slint:14
 msgid "Link"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:46
-#: resources/ui/views/clipboard.slint:46
-#: resources/ui/views/clipboard.slint:46
-#: resources/ui/views/clipboard.slint:46
+#: resources/ui/components/clipboard-list.slint:15
+#: resources/ui/components/clipboard-list.slint:15
 msgid "Command"
 msgstr ""
 
-#: resources/ui/i18n.slint:413
-#: resources/ui/views/clipboard.slint:149
-#: resources/ui/views/clipboard.slint:492
+#: resources/ui/components/clipboard-list.slint:187
+#: resources/ui/components/clipboard-list.slint:187 resources/ui/views/clipboard.slint:299
 msgid "Unpin"
 msgstr ""
 
-#: resources/ui/i18n.slint:412
-#: resources/ui/views/clipboard.slint:149
-#: resources/ui/views/clipboard.slint:492
+#: resources/ui/components/clipboard-list.slint:187
+#: resources/ui/components/clipboard-list.slint:187 resources/ui/views/clipboard.slint:299
 msgid "Pin"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:216
-#: resources/ui/views/clipboard.slint:216
+#: resources/ui/components/clipboard-list.slint:399
+#: resources/ui/components/clipboard-list.slint:399
 msgid "Pinned"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:225
+#: resources/ui/components/clipboard-list.slint:421
 msgid "Recent"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:236
-#: resources/ui/views/clipboard.slint:236
+#: resources/ui/components/clipboard-list.slint:432
 msgid "Clear unpinned"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:370
-#: resources/ui/views/clipboard.slint:370
+#: resources/ui/views/clipboard.slint:155
+#: resources/ui/views/clipboard.slint:155
+#: resources/ui/views/clipboard.slint:155
 msgid "Clipboard history is off"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:370
-#: resources/ui/windows/clipboard-window.slint:202
-#: resources/ui/views/settings.slint:540
-msgid "Text and images stay in memory by default."
-msgstr ""
-
-#: resources/ui/views/settings.slint:539
-msgid "Turning this off clears all items, including pinned ones."
-msgstr ""
-
-#: resources/ui/views/settings.slint:564
-#: resources/ui/views/settings.slint:579
-msgid "Save encrypted history locally"
-msgstr ""
-
-#: resources/ui/views/settings.slint:566
+#: resources/ui/views/clipboard-settings.slint:155
 msgid "Couldn't delete the saved history."
 msgstr ""
 
-#: resources/ui/views/settings.slint:567
-msgid "Turning this off deletes the saved copy."
-msgstr ""
-
-#: resources/ui/views/settings.slint:568
-msgid "Keep history after quitting oksyd."
-msgstr ""
-
-#: resources/ui/views/settings.slint:586
+#: resources/ui/views/clipboard-settings.slint:184
 msgid "Keep unpinned items for"
 msgstr ""
 
-#: resources/ui/views/settings.slint:599
+#: resources/ui/views/clipboard-settings.slint:202
 msgid "Unpinned item limit"
 msgstr ""
 
-#: resources/ui/views/settings.slint:590
+#: resources/ui/dialogs/clipboard.slint:87
+#: resources/ui/dialogs/clipboard.slint:87
+#: resources/ui/dialogs/clipboard.slint:87
 msgid "{n} day"
 msgid_plural "{n} days"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/views/clipboard.slint:372
-#: resources/ui/views/clipboard.slint:372
+#: resources/ui/views/clipboard.slint:157
+#: resources/ui/views/clipboard.slint:157
 msgid "Enable history"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:389
-#: resources/ui/views/clipboard.slint:389
+#: resources/ui/components/clipboard-search.slint:49
 msgid "Search clipboard"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:399
+#: resources/ui/components/clipboard-search.slint:70
+#: resources/ui/components/clipboard-search.slint:70
 msgid "Filter"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:404
-#: resources/ui/views/clipboard.slint:404
+#: resources/ui/components/clipboard-search.slint:76
 msgid "All"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:440
-#: resources/ui/views/clipboard.slint:440
+#: resources/ui/dialogs/clipboard-review.slint:60
 msgid "Clear unpinned items?"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:456
-#: resources/ui/views/clipboard.slint:456 resources/ui/views/settings.slint:442
-#: resources/ui/views/clipboard.slint:456 resources/ui/views/settings.slint:442
-#: resources/ui/views/clipboard.slint:456 resources/ui/views/settings.slint:442
+#: resources/ui/views/settings.slint:355 resources/ui/views/settings.slint:524
 msgid "Clear"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:519 resources/ui/views/totp.slint:155
-#: resources/ui/views/clipboard.slint:519 resources/ui/views/totp.slint:155
+#: resources/ui/components/clipboard-passage.slint:174
+#: resources/ui/components/clipboard-passage.slint:174
+#: resources/ui/components/clipboard-passage.slint:174 resources/ui/views/totp.slint:177
+#: resources/ui/components/clipboard-passage.slint:174 resources/ui/views/totp.slint:177
+#: resources/ui/components/clipboard-passage.slint:174 resources/ui/views/totp.slint:177
 msgid "No matches"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:519
-#: resources/ui/views/clipboard.slint:519
+#: resources/ui/views/clipboard.slint:327
+#: resources/ui/views/clipboard.slint:327
+#: resources/ui/views/clipboard.slint:327
 msgid "Clipboard is empty"
 msgstr ""
 
-#: resources/ui/views/clipboard.slint:558
+#: resources/ui/views/clipboard.slint:401
 msgid "Copy image"
 msgstr ""
 
@@ -1999,264 +1968,259 @@ msgstr ""
 msgid "Browser settings"
 msgstr ""
 
-#: resources/ui/views/settings.slint:27
+#: resources/ui/components/settings-controls.slint:25
+#: resources/ui/components/settings-controls.slint:25
 msgid "Confirm"
 msgstr ""
 
-#: resources/ui/views/settings.slint:162
+#: resources/ui/views/settings.slint:96
 msgid "General"
 msgstr ""
 
-#: resources/ui/views/settings.slint:162
+#: resources/ui/views/settings.slint:96
 msgid "Search"
 msgstr ""
 
-#: resources/ui/views/settings.slint:162
+#: resources/ui/views/settings.slint:96
 msgid "Commands"
 msgstr ""
 
-#: resources/ui/views/settings.slint:163
+#: resources/ui/views/settings.slint:97
 msgid "Browser"
 msgstr ""
 
-#: resources/ui/views/settings.slint:163
+#: resources/ui/views/settings.slint:97
 msgid "Data"
 msgstr ""
 
-#: resources/ui/views/settings.slint:163
+#: resources/ui/views/settings.slint:97
 msgid "About"
 msgstr ""
 
-#: resources/ui/views/settings.slint:231
+#: resources/ui/views/settings.slint:213
 msgid "Appearance & language"
 msgstr ""
 
-#: resources/ui/views/settings.slint:234
+#: resources/ui/views/settings.slint:216
 msgid "Appearance"
 msgstr ""
 
-#: resources/ui/views/settings.slint:238 resources/ui/views/settings.slint:249
+#: resources/ui/views/settings.slint:220 resources/ui/views/settings.slint:231
 msgid "System"
 msgstr ""
 
-#: resources/ui/views/settings.slint:238
+#: resources/ui/views/settings.slint:220
 msgid "Light"
 msgstr ""
 
-#: resources/ui/views/settings.slint:238
+#: resources/ui/views/settings.slint:220
 msgid "Dark"
 msgstr ""
 
-#: resources/ui/views/settings.slint:246
+#: resources/ui/views/settings.slint:228
 msgid "Language"
 msgstr ""
 
-#: resources/ui/views/settings.slint:249
+#: resources/ui/views/settings.slint:231
 msgid "English"
 msgstr ""
 
-#: resources/ui/views/settings.slint:249
+#: resources/ui/views/settings.slint:231
 msgid "Simplified Chinese"
 msgstr ""
 
-#: resources/ui/views/settings.slint:249
+#: resources/ui/views/settings.slint:231
 msgid "German"
 msgstr ""
 
-#: resources/ui/views/settings.slint:268
+#: resources/ui/views/settings.slint:250
 msgid "Startup & window"
 msgstr ""
 
-#: resources/ui/views/settings.slint:271 resources/ui/views/settings.slint:273
+#: resources/ui/views/settings.slint:253 resources/ui/views/settings.slint:255
 msgid "Launch at login"
 msgstr ""
 
-#: resources/ui/views/settings.slint:281
+#: resources/ui/views/settings.slint:263
 msgid "System tray"
 msgstr ""
 
-#: resources/ui/views/settings.slint:299
+#: resources/ui/views/settings.slint:281
 msgid "Global shortcuts"
 msgstr ""
 
-#: resources/ui/views/settings.slint:305
+#: resources/ui/components/settings-controls.slint:112
 msgid "Press shortcut"
 msgstr ""
 
-#: resources/ui/views/settings.slint:311
-#: resources/ui/views/settings.slint:311
+#: resources/ui/windows/launcher-window.slint:1135
 msgid "Change"
 msgstr ""
 
-#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
-#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
-#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
-#: resources/ui/views/settings.slint:356 resources/ui/views/settings.slint:428
+#: resources/ui/views/clipboard-settings.slint:50
+#: resources/ui/views/clipboard-settings.slint:50
+#: resources/ui/views/clipboard-settings.slint:50
+#: resources/ui/views/clipboard-settings.slint:50
+#: resources/ui/views/clipboard-settings.slint:50
 msgid "Clipboard history"
 msgstr ""
 
-#: resources/ui/views/settings.slint:371
+#: resources/ui/views/settings.slint:331
 msgid "Search & history"
 msgstr ""
 
-#: resources/ui/views/settings.slint:373
+#: resources/ui/views/settings.slint:333
 msgid "Application index"
 msgstr ""
 
-#: resources/ui/views/settings.slint:374
+#: resources/ui/views/settings.slint:334
 msgid "Refreshing applications…"
 msgstr ""
 
-#: resources/ui/views/settings.slint:375
+#: resources/ui/views/settings.slint:335
 msgid "{n} indexed application"
 msgid_plural "{n} indexed applications"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/views/settings.slint:378
-#: resources/ui/views/settings.slint:378
+#: resources/ui/windows/launcher-window.slint:128
 msgid "Refresh"
 msgstr ""
 
-#: resources/ui/views/settings.slint:386 resources/ui/views/settings.slint:401
+#: resources/ui/views/settings.slint:346 resources/ui/views/settings.slint:361
 msgid "File search"
 msgstr ""
 
-#: resources/ui/views/settings.slint:387
+#: resources/ui/views/settings.slint:347
 msgid "No folders"
 msgstr ""
 
-#: resources/ui/views/settings.slint:388
+#: resources/ui/views/settings.slint:348
 msgid "{n} folder"
 msgid_plural "{n} folders"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/views/settings.slint:390
+#: resources/ui/views/settings.slint:350
 msgid "Choose"
 msgstr ""
 
-#: resources/ui/views/settings.slint:407 resources/ui/views/settings.slint:417
+#: resources/ui/views/settings.slint:367 resources/ui/views/settings.slint:377
 msgid "Personalized ranking"
 msgstr ""
 
-#: resources/ui/views/settings.slint:410
+#: resources/ui/views/settings.slint:370
 msgid "Clear history"
 msgstr ""
 
-#: resources/ui/views/settings.slint:426
+#: resources/ui/windows/clipboard-window.slint:285
 msgid "History"
 msgstr ""
 
-#: resources/ui/views/settings.slint:438
-msgid "Clear all history"
-msgstr ""
-
-#: resources/ui/views/settings.slint:439
-msgid "Includes pinned items"
-msgstr ""
-
-#: resources/ui/views/settings.slint:450
+#: resources/ui/views/clipboard-settings.slint:264
 msgid "Verification codes"
 msgstr ""
 
-#: resources/ui/views/settings.slint:452
+#: resources/ui/views/clipboard-settings.slint:267
 msgid "Clear copied codes after"
 msgstr ""
 
-#: resources/ui/views/settings.slint:457 resources/ui/views/settings.slint:502
+#: resources/ui/views/clipboard-settings.slint:272
+#: resources/ui/views/clipboard-settings.slint:272
 msgid "15 sec"
 msgstr ""
 
-#: resources/ui/views/settings.slint:457 resources/ui/views/settings.slint:502
+#: resources/ui/views/clipboard-settings.slint:272
+#: resources/ui/views/clipboard-settings.slint:272
 msgid "30 sec"
 msgstr ""
 
-#: resources/ui/views/settings.slint:457 resources/ui/views/settings.slint:502
+#: resources/ui/views/clipboard-settings.slint:272
+#: resources/ui/views/clipboard-settings.slint:272
 msgid "60 sec"
 msgstr ""
 
-#: resources/ui/views/settings.slint:457
+#: resources/ui/views/clipboard-settings.slint:272
 msgid "Never"
 msgstr ""
 
-#: resources/ui/views/settings.slint:466
+#: resources/ui/views/settings.slint:421
 msgid "Command shell"
 msgstr ""
 
-#: resources/ui/views/settings.slint:476
+#: resources/ui/views/settings.slint:431
 msgid "Use the login shell"
 msgstr ""
 
-#: resources/ui/views/settings.slint:477
+#: resources/ui/views/settings.slint:432
 msgid "Shell executable"
 msgstr ""
 
-#: resources/ui/views/settings.slint:497
+#: resources/ui/views/settings.slint:452
 msgid "Timeout"
 msgstr ""
 
-#: resources/ui/views/settings.slint:511
+#: resources/ui/views/settings.slint:466
 msgid "Browser integration"
 msgstr ""
 
-#: resources/ui/views/settings.slint:513
+#: resources/ui/views/settings.slint:468
 msgid "Firefox passkeys"
 msgstr ""
 
-#: resources/ui/views/settings.slint:517
+#: resources/ui/views/settings.slint:472
 msgid "Reconfigure"
 msgstr ""
 
-#: resources/ui/views/settings.slint:517
+#: resources/ui/views/settings.slint:472
 msgid "Configure"
 msgstr ""
 
-#: resources/ui/views/settings.slint:527
+#: resources/ui/views/settings.slint:482
 msgid "Manage vault"
 msgstr ""
 
-#: resources/ui/views/settings.slint:535
+#: resources/ui/views/settings.slint:490
 msgid "Configuration"
 msgstr ""
 
-#: resources/ui/views/settings.slint:537
+#: resources/ui/views/settings.slint:492
 msgid "Configuration backup"
 msgstr ""
 
-#: resources/ui/views/settings.slint:551
+#: resources/ui/views/settings.slint:506
 msgid "Diagnostics"
 msgstr ""
 
-#: resources/ui/views/settings.slint:553
+#: resources/ui/views/settings.slint:508
 msgid "Application logs"
 msgstr ""
 
-#: resources/ui/views/settings.slint:555
+#: resources/ui/views/settings.slint:510
 msgid "Copy summary"
 msgstr ""
 
-#: resources/ui/views/settings.slint:560
+#: resources/ui/views/settings.slint:515
 msgid "Open logs"
 msgstr ""
 
-#: resources/ui/views/settings.slint:566
+#: resources/ui/views/settings.slint:521
 msgid "Clear logs"
 msgstr ""
 
-#: resources/ui/views/settings.slint:589
+#: resources/ui/views/settings.slint:545
 msgid "Version {}"
 msgstr ""
 
-#: resources/ui/views/settings.slint:612
+#: resources/ui/views/settings.slint:562
 msgid "Version {} available"
 msgstr ""
 
-#: resources/ui/views/settings.slint:612
+#: resources/ui/views/settings.slint:562
 msgid "Software updates"
 msgstr ""
 
-#: resources/ui/updates.slint:64
+#: resources/ui/updates.slint:64 resources/ui/windows/main-window.slint:185
 msgid "Checking…"
 msgstr ""
 
@@ -2316,7 +2280,7 @@ msgstr ""
 msgid "Download cancelled"
 msgstr ""
 
-#: resources/ui/views/settings.slint:809
+#: resources/ui/views/settings.slint:571
 msgid "Download on GitHub"
 msgstr ""
 
@@ -2332,15 +2296,15 @@ msgstr ""
 msgid "Opening…"
 msgstr ""
 
-#: resources/ui/i18n.slint:262
+#: resources/ui/i18n.slint:272
 msgid "Couldn't open the update"
 msgstr ""
 
-#: resources/ui/views/settings.slint:671
+#: resources/ui/views/settings.slint:560
 msgid "Version {} installed"
 msgstr ""
 
-#: resources/ui/views/settings.slint:672
+#: resources/ui/views/settings.slint:561
 msgid "Version {} ready to install"
 msgstr ""
 
@@ -2356,48 +2320,47 @@ msgstr ""
 msgid "Installation cancelled"
 msgstr ""
 
-#: resources/ui/views/settings.slint:709
+#: resources/ui/views/settings.slint:590
 msgid "Update and restart"
 msgstr ""
 
-#: resources/ui/views/settings.slint:716
+#: resources/ui/views/settings.slint:597
 msgid "Restart now"
 msgstr ""
 
-#: resources/ui/views/settings.slint:627
+#: resources/ui/views/settings.slint:571
 msgid "View release"
 msgstr ""
 
-#: resources/ui/views/settings.slint:639
+#: resources/ui/views/settings.slint:583
 msgid "Download update"
 msgstr ""
 
-#: resources/ui/views/settings.slint:646 resources/ui/views/settings.slint:647
+#: resources/ui/views/settings.slint:605 resources/ui/views/settings.slint:606
 msgid "Check for updates"
 msgstr ""
 
-#: resources/ui/views/settings.slint:734 resources/ui/views/settings.slint:737
+#: resources/ui/views/settings.slint:615 resources/ui/views/settings.slint:618
 msgid "Automatically check for and download updates"
 msgstr ""
 
-#: resources/ui/views/settings.slint:666 resources/ui/views/settings.slint:671
+#: resources/ui/views/settings.slint:626 resources/ui/views/settings.slint:632
 msgid "HTTP proxy for updates"
 msgstr ""
 
-#: resources/ui/views/settings.slint:667
+#: resources/ui/views/settings.slint:628
 msgid "Use host:port without credentials"
 msgstr ""
 
-#: resources/ui/views/settings.slint:674
+#: resources/ui/views/settings.slint:635
 msgid "Use environment settings"
 msgstr ""
 
-#: resources/ui/views/settings.slint:677
+#: resources/ui/views/settings.slint:638
 msgid "Clear proxy"
 msgstr ""
 
-#: resources/ui/views/settings.slint:717
-#: resources/ui/views/settings.slint:717
+#: resources/ui/windows/launcher-window.slint:131
 msgid "Quit"
 msgstr ""
 
@@ -2409,136 +2372,137 @@ msgstr ""
 msgid "Search TOTP accounts"
 msgstr ""
 
-#: resources/ui/views/totp.slint:129 resources/ui/views/totp.slint:156
+#: resources/ui/views/totp.slint:129 resources/ui/views/totp.slint:178
 msgid "Add account"
 msgstr ""
 
-#: resources/ui/views/totp.slint:155
+#: resources/ui/views/totp.slint:177
 msgid "No TOTP accounts"
 msgstr ""
 
-#: resources/ui/views/totp.slint:175 resources/ui/views/totp.slint:176
-#: resources/ui/views/totp.slint:175 resources/ui/views/totp.slint:176
+#: resources/ui/views/totp.slint:196
+#: resources/ui/views/totp.slint:196
 msgid "Edit"
 msgstr ""
 
-#: resources/ui/views/totp.slint:175 resources/ui/views/totp.slint:200
+#: resources/ui/views/totp.slint:149 resources/ui/views/totp.slint:217
 msgid "Arrange"
 msgstr ""
 
-#: resources/ui/views/totp.slint:208
+#: resources/ui/views/totp.slint:225
 msgid "Delete selected ({})"
 msgstr ""
 
-#: resources/ui/windows/clipboard-window.slint:227
+#: resources/ui/components/clipboard-preview.slint:109
+#: resources/ui/components/clipboard-preview.slint:109
 msgid "Preview"
 msgstr ""
 
-#: resources/ui/windows/clipboard-window.slint:249
+#: resources/ui/windows/clipboard-window.slint:524
 msgid "Paste"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:39
+#: resources/ui/windows/launcher-window.slint:44
 msgid "oksyd quick launcher"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:60
-#: resources/ui/windows/launcher-window.slint:60
+#: resources/ui/windows/launcher-window.slint:87
+#: resources/ui/windows/launcher-window.slint:87
 msgid "Building application index…"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:95
+#: resources/ui/windows/launcher-window.slint:126
 msgid "Run"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:96
+#: resources/ui/windows/launcher-window.slint:127
 msgid "Add"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:390
+#: resources/ui/windows/launcher-window.slint:439
 msgid "Search, or type > to run a command"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:392
+#: resources/ui/windows/launcher-window.slint:441
 msgid "Shell command"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:392
+#: resources/ui/windows/launcher-window.slint:441
 msgid "Search and run"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:476
+#: resources/ui/windows/launcher-window.slint:526
 msgid "Running…"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:476
+#: resources/ui/windows/launcher-window.slint:526
 msgid "Shell output"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:490
+#: resources/ui/windows/launcher-window.slint:540
 msgid "Jump to latest output"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:507
+#: resources/ui/windows/launcher-window.slint:557
 msgid "Stop"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:574
+#: resources/ui/windows/launcher-window.slint:652
 msgid "oksyd couldn't complete this request"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:575
+#: resources/ui/windows/launcher-window.slint:653
 msgid "Loading"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:576
+#: resources/ui/windows/launcher-window.slint:654
 msgid "No results"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:676
+#: resources/ui/windows/launcher-window.slint:762
 msgid "Previous action"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:724
+#: resources/ui/windows/launcher-window.slint:810
 msgid "Next action"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:733
+#: resources/ui/windows/launcher-window.slint:819
 msgid "Close actions"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:753
+#: resources/ui/windows/launcher-window.slint:839
 msgid "Workspace"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:763
+#: resources/ui/windows/launcher-window.slint:853
 msgid "Add TOTP"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:1019
+#: resources/ui/windows/launcher-window.slint:1112
 msgid "TOTP parameters"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:1032
+#: resources/ui/windows/launcher-window.slint:1125
 msgid "{n} digit"
 msgid_plural "{n} digits"
 msgstr[0] ""
 msgstr[1] ""
 
-#: resources/ui/windows/launcher-window.slint:1046
+#: resources/ui/windows/launcher-window.slint:1139
 msgid "Hide TOTP parameters"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:1047
+#: resources/ui/windows/launcher-window.slint:1140
 msgid "Change TOTP parameters"
 msgstr ""
 
-#: resources/ui/windows/launcher-window.slint:1143
-#: resources/ui/windows/launcher-window.slint:1143
+#: resources/ui/windows/launcher-window.slint:1236
+#: resources/ui/windows/launcher-window.slint:1236
 msgid "Interval"
 msgstr ""
 
-#: resources/ui/windows/main-window.slint:1085
+#: resources/ui/windows/main-window.slint:1186
 msgid "Dismiss"
 msgstr ""
 
@@ -2664,15 +2628,15 @@ msgstr ""
 msgid "Dismiss error message"
 msgstr ""
 
-#: resources/ui/dialogs/shortcuts.slint:204
+#: resources/ui/dialogs/shortcuts.slint:289
 msgid "Go to page by position"
 msgstr ""
 
-#: resources/ui/i18n.slint:259
+#: resources/ui/i18n.slint:278
 msgid "This shortcut is already in use by oksyd"
 msgstr ""
 
-#: resources/ui/views/settings.slint:90
+#: resources/ui/components/settings-controls.slint:144
 msgid "Change shortcut for {}"
 msgstr ""
 
@@ -2680,26 +2644,1115 @@ msgstr ""
 msgid "Manage accounts"
 msgstr ""
 
+#: resources/ui/components/settings-controls.slint:118
 msgid "Suggested: {}"
 msgstr ""
 
+#: resources/ui/components/settings-controls.slint:150
 msgid "Enable"
 msgstr ""
 
+#: resources/ui/components/settings-controls.slint:134
 msgid "Disable"
 msgstr ""
 
+#: resources/ui/components/settings-controls.slint:127
 msgid "Disabled"
 msgstr ""
 
+#: resources/ui/components/clipboard-feedback.slint:73
+#: resources/ui/components/clipboard-feedback.slint:73
+#: resources/ui/components/clipboard-feedback.slint:73
 msgid "Retry"
 msgstr ""
 
+#: resources/ui/views/clipboard-settings.slint:99
 msgid "Global shortcut"
 msgstr ""
 
+#: resources/ui/i18n.slint:276
 msgid "Couldn't open system shortcut settings"
 msgstr ""
 
+#: resources/ui/i18n.slint:540
 msgid "Configuration imported. System shortcuts were kept."
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:35
+#: resources/ui/components/clipboard-privacy.slint:35
+#: resources/ui/components/clipboard-privacy.slint:35
+#: resources/ui/components/clipboard-privacy.slint:35
+msgid "Exit privacy mode"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:35
+#: resources/ui/components/clipboard-privacy.slint:35
+msgid "Privacy mode"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:49
+#: resources/ui/components/clipboard-privacy.slint:49
+msgid "More privacy options"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:56
+#: resources/ui/components/clipboard-privacy.slint:56
+#: resources/ui/components/clipboard-privacy.slint:56
+#: resources/ui/components/clipboard-privacy.slint:56
+msgid "Show previews"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:56
+msgid "Hide previews"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:57
+msgid "Clear history…"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:58
+#: resources/ui/components/clipboard-privacy.slint:58
+msgid "History settings"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:60
+#: resources/ui/components/clipboard-privacy.slint:60
+msgid "Resume recording"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:61
+msgid "Pause recording for 15 minutes"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:61
+msgid "Pause until resumed"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:98
+msgid "Recording paused · Previews hidden"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:99
+msgid "Resumes in {} min"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:100
+#: resources/ui/components/clipboard-privacy.slint:100
+msgid "Recording paused"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:102
+msgid "Previews hidden"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:109
+msgid "Resume"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:149
+#: resources/ui/components/clipboard-privacy.slint:149
+#: resources/ui/components/clipboard-privacy.slint:149
+msgid "Hold to view"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:150
+#: resources/ui/components/clipboard-privacy.slint:150
+msgid "Hold F8 to view the selected item"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:187
+msgid "Release to hide"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:88
+#: resources/ui/dialogs/clipboard.slint:88
+msgid "Clear clipboard history"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:89
+msgid "Turn off history and clear all items?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:90
+msgid "Keep history in memory only?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:91
+msgid "Save only pinned items?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:92
+msgid "Save clipboard history locally?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:93
+msgid "Save images locally?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:93
+msgid "Keep images in memory only?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:97
+msgid ""
+"All items, including pins and local copies, will be deleted. Pause recording "
+"to keep them."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:101
+msgid ""
+"Delete the encrypted local copy. All items, including pins, will disappear "
+"when you quit oksyd."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:107
+msgid ""
+"New items will be encrypted on this device. Existing items stay in memory "
+"unless you include them or they were already saved."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:109
+msgid "New images will follow the local storage setting."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:110
+msgid ""
+"Saved images will be removed from local storage, including pinned images. "
+"They remain in memory."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:112
+msgid ""
+"Older unpinned items will be removed immediately, including their saved "
+"copies."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:113
+msgid ""
+"The oldest unpinned items over the new limit will be removed immediately."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:148
+msgid "5 min"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:148
+msgid "15 min"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:86
+#: resources/ui/dialogs/clipboard.slint:86
+#: resources/ui/dialogs/clipboard.slint:86
+msgid "1 hour"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:148
+msgid "All time"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:202
+msgid "Include pinned items"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:203
+msgid "Include existing images"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:204
+msgid "Include existing pins"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:205
+msgid "Include existing items"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:234
+msgid "Copies in other applications are unaffected."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:263
+msgid "Turn off and clear"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:27
+msgid "Exclude QR from history"
+msgstr ""
+
+#: resources/ui/dialogs/totp.slint:40
+msgid "QR excluded from history"
+msgstr ""
+
+#: resources/ui/i18n.slint:387
+msgid ""
+"Waiting for the keyring. Eligible items will be saved automatically when it "
+"responds."
+msgstr ""
+
+#: resources/ui/i18n.slint:429
+msgid "Pause recording and hide previews, or restore previous settings."
+msgstr ""
+
+#: resources/ui/i18n.slint:431
+msgid "History updated. Local cleanup is pending."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:52
+#: resources/ui/views/clipboard-settings.slint:52
+#: resources/ui/views/clipboard-settings.slint:52
+#: resources/ui/views/clipboard-settings.slint:52
+msgid "Recording starts with the next clipboard change."
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:32
+msgid "In memory only"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:125
+msgid "Local storage"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:129
+msgid "All items, including pins, disappear on quit."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:130
+msgid "Unpinning deletes the encrypted copy."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:131
+msgid "Eligible items are encrypted on this device."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:136
+msgid "Memory only"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:136
+msgid "Pins only"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:136
+msgid "All items"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:151
+msgid "Local history"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:219
+msgid "Choose a time range. Pins are kept by default."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:223
+msgid "Choose range…"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:229
+msgid "Privacy"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:112
+#: resources/ui/views/clipboard-settings.slint:112
+msgid "Record images"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:113
+msgid "Turning this off keeps existing images."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:167
+#: resources/ui/views/clipboard-settings.slint:167
+msgid "Keep images in memory only"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:168
+msgid "Applies to pinned images too."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:250
+#: resources/ui/views/clipboard-settings.slint:250
+msgid "Protect remote sessions"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:251
+msgid ""
+"Start in privacy mode when a remote login is detected. Locking always pauses "
+"recording and hides previews."
+msgstr ""
+
+#: resources/ui/windows/launcher-window.slint:620
+msgid "Clipboard previews are hidden"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:263
+msgid "Remove items"
+msgstr ""
+
+#: resources/ui/i18n.slint:430
+msgid "Matching history items removed"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:63
+msgid "Waiting for keyring"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:233
+msgid "Sensitive text protection"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:234
+msgid ""
+"Text containing recognized access tokens or API keys stays out of history. "
+"You can still paste it."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:242
+msgid "Always on"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:8
+msgid "Sensitive text skipped"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:9
+msgid "Too large for history"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:10
+msgid "Clipboard unavailable. Retrying…"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:26
+msgid "Unpin before removing"
+msgstr ""
+
+#: resources/ui/components/clipboard-privacy.slint:97
+msgid "Remote session · Privacy mode"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:94
+msgid "Keep unpinned items for {}?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:95
+msgid "Keep up to {} unpinned items?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:104
+msgid "Unpinned items stay in memory. Their encrypted copies will be deleted."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:105
+msgid ""
+"New pins will be encrypted on this device. Existing pins stay in memory "
+"unless you include them."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:169
+msgid "{n} loaded item will be removed"
+msgid_plural "{n} loaded items will be removed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard.slint:170
+msgid "No matching items"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:171
+msgid "{n} item will be removed"
+msgid_plural "{n} items will be removed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard.slint:192
+msgid "Matching saved items will be removed when the keyring unlocks."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:193
+msgid ""
+"Local history is unavailable. Matching saved items will be removed when "
+"access is restored."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:223
+msgid "Also clear the system clipboard"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:224
+msgid "Only if it still matches an item removed now."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:234
+msgid "Images will stay in memory only."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:47
+msgid "Recording"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:51
+msgid ""
+"Privacy mode pauses recording and hides previews without deleting history."
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:128
+msgid "Save on this device"
+msgstr ""
+
+#: resources/ui/views/clipboard-settings.slint:181
+msgid "Cleanup"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:243
+#: resources/ui/views/clipboard.slint:243
+#: resources/ui/views/clipboard.slint:243
+msgid "Clear search and filters"
+msgstr ""
+
+#: resources/ui/i18n.slint:427
+msgid "Exit clipboard privacy mode"
+msgstr ""
+
+#: resources/ui/i18n.slint:427
+msgid "Enable clipboard privacy mode"
+msgstr ""
+
+#: resources/ui/i18n.slint:440
+msgid "{} min ago"
+msgstr ""
+
+#: resources/ui/i18n.slint:441
+msgid "{} h ago"
+msgstr ""
+
+#: resources/ui/i18n.slint:442
+msgid "{} d ago"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard.slint:100
+msgid ""
+"Only loaded items will stay in memory until you quit. All local copies will "
+"be deleted, including pins that haven't loaded."
+msgstr ""
+
+#: resources/ui/components/clipboard-list.slint:430
+msgid "Clear…"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:30
+msgid "Save status unknown"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:62
+msgid "Local history unavailable"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:63
+#: resources/ui/components/clipboard-feedback.slint:63
+msgid "Retrying…"
+msgstr ""
+
+#: resources/ui/views/clipboard.slint:327
+#: resources/ui/views/clipboard.slint:327
+msgid "No items loaded"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:31
+msgid "Encrypted on this device"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:31
+msgid "Removing local copy…"
+msgstr ""
+
+#: resources/ui/components/clipboard-feedback.slint:32
+msgid "Saving encrypted copy…"
+msgstr ""
+
+#: resources/ui/components/clipboard-list.slint:410
+#: resources/ui/components/clipboard-list.slint:410
+msgid "Go to recent"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:346
+#: resources/ui/components/clipboard-preview.slint:346
+msgid "Fit to window"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:346
+msgid "Actual size"
+msgstr ""
+
+#: resources/ui/i18n.slint:377
+msgid "Paste canceled. Check the current clipboard contents."
+msgstr ""
+
+#: resources/ui/i18n.slint:379
+msgid "Paste not confirmed. Check the target before pasting again."
+msgstr ""
+
+#: resources/ui/windows/clipboard-window.slint:517
+msgid "Copy only (Ctrl+Enter)"
+msgstr ""
+
+#: resources/ui/i18n.slint:376
+msgid "Copied without pasting. Check the clipboard and target field."
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:27
+#: resources/ui/components/clipboard-preview.slint:27
+#: resources/ui/components/clipboard-preview.slint:27
+msgid "Item details"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:55
+#: resources/ui/components/clipboard-preview.slint:55
+msgid "Copied at"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:60
+#: resources/ui/components/clipboard-preview.slint:60
+msgid "Time unavailable"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:68
+msgid "Retention"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:73
+msgid "No expiry while pinned"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:74
+msgid "Expires by {}"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:82
+msgid "History limits may remove this item sooner."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:101
+#: resources/ui/components/clipboard-composer.slint:101
+#: resources/ui/components/clipboard-composer.slint:101
+#: resources/ui/components/clipboard-composer.slint:101
+msgid "{n} character"
+msgid_plural "{n} characters"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/components/clipboard-preview.slint:312
+msgid "{n} line"
+msgid_plural "{n} lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/components/clipboard-passage.slint:157
+#: resources/ui/components/clipboard-passage.slint:157
+#: resources/ui/components/clipboard-passage.slint:157
+msgid "Previous match"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:157
+#: resources/ui/components/clipboard-passage.slint:157
+#: resources/ui/components/clipboard-passage.slint:157
+msgid "Next match"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:71
+msgid "History changed. Unpin this item?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:71
+msgid "Unpin this item?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:73
+msgid ""
+"This item is outside your history limits. Unpinning will remove it "
+"immediately."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:77
+msgid ""
+"Your unpinned history is full. The oldest unpinned item will be removed to "
+"make room."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:78
+msgid ""
+"Unpinning will delete the encrypted copy on this device. The item will stay "
+"in memory."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:174
+msgid "Unpin and delete copy"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:175
+msgid "Unpin and replace"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:176
+msgid "Unpin and remove"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:75
+msgid ""
+"This item will stay in memory. Its encrypted copy and the oldest unpinned "
+"item will be removed."
+msgstr ""
+
+#: resources/ui/components/clipboard-cleanup.slint:19
+msgid "History changed. Review the selection."
+msgstr ""
+
+#: resources/ui/components/clipboard-temporary.slint:30
+#: resources/ui/components/clipboard-temporary.slint:30
+msgid "Copy text for {} seconds"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:266
+#: resources/ui/components/clipboard-composer.slint:266
+#: resources/ui/components/clipboard-composer.slint:266
+msgid "Only matching clipboard text is cleared. History stays unchanged."
+msgstr ""
+
+#: resources/ui/components/clipboard-temporary.slint:59
+msgid "Clear matching text in {} s"
+msgstr ""
+
+#: resources/ui/components/clipboard-temporary.slint:68
+msgid "Keep"
+msgstr ""
+
+#: resources/ui/components/clipboard-temporary.slint:70
+msgid "Cancel automatic clearing"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:135
+#: resources/ui/dialogs/clipboard-review.slint:135
+msgid "{n} text item"
+msgid_plural "{n} text items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard-review.slint:137
+#: resources/ui/dialogs/clipboard-review.slint:137
+msgid "{n} image"
+msgid_plural "{n} images"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard.slint:208
+msgid "{n} loaded pin included"
+msgid_plural "{n} loaded pins included"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard.slint:209
+msgid "{n} loaded pin protected"
+msgid_plural "{n} loaded pins protected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard.slint:210
+msgid "{n} pinned item included"
+msgid_plural "{n} pinned items included"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/dialogs/clipboard-review.slint:139
+#: resources/ui/dialogs/clipboard-review.slint:139
+msgid "{n} pinned item protected"
+msgid_plural "{n} pinned items protected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/components/clipboard-cleanup.slint:20
+msgid "Couldn’t save. Nothing was removed."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:41
+msgid "Select at least two text items."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:42
+msgid "Remove unavailable items to continue."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:43
+msgid "The result is too long. Remove an item."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:44
+msgid "This combination may contain a secret. Change the selection."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:45
+#: resources/ui/components/clipboard-composer.slint:45
+msgid "Copy failed. Try again."
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:52
+#: resources/ui/components/clipboard-composer.slint:52
+#: resources/ui/components/clipboard-composer.slint:52
+#: resources/ui/components/clipboard-composer.slint:52
+msgid "Combine text"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:78
+msgid "Back to selection"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:89
+#: resources/ui/components/clipboard-composer.slint:89
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/components/clipboard-composer.slint:100
+msgid "Showing 512 of {} characters"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:144
+msgid "No longer in history"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:145
+msgid "Text hidden"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:156
+msgid "Move item {} up"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:166
+msgid "Move item {} down"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:176
+msgid "Remove item {} from selection"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:186
+msgid "Separator"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:193
+msgid "New line"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:193
+msgid "Blank line"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:193
+msgid "Space"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:193
+msgid "None"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:193
+msgid "Comma"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:201
+msgid "Comma and space"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:265
+msgid "Copy combined text for {} seconds"
+msgstr ""
+
+#: resources/ui/components/clipboard-composer.slint:276
+msgid "Combine and copy"
+msgstr ""
+
+#: resources/ui/components/clipboard-list.slint:36
+msgid "Position {}"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:199
+msgid "Add or remove text from selection"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:210
+msgid "Copy combined text"
+msgstr ""
+
+#: resources/ui/components/clipboard-selection.slint:66
+msgid "Review selection"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:204
+msgid "Reorder selected text"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:104
+msgid "Find in this item"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:112
+msgid "Match case"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:123
+msgid "Close find"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:138
+msgid "Match"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:138
+msgid "Line"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:138
+msgid "Paragraph"
+msgstr ""
+
+#: resources/ui/components/clipboard-text-tools.slint:79
+msgid "Sensitive text. Copy blocked."
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:173
+msgid "Type to find a match"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:175
+msgid "Line {}"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:177
+msgid "Copy excerpt for {} seconds"
+msgstr ""
+
+#: resources/ui/components/clipboard-passage.slint:176
+#: resources/ui/components/clipboard-passage.slint:176
+msgid "Copy excerpt"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:356
+#: resources/ui/components/clipboard-preview.slint:356
+msgid "Find and copy an excerpt"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:230
+msgid "Match, line or paragraph"
+msgstr ""
+
+#: resources/ui/components/clipboard-list.slint:430
+#: resources/ui/components/clipboard-list.slint:430
+msgid "Clear matches…"
+msgstr ""
+
+#: resources/ui/components/clipboard-temporary.slint:79
+msgid "Clear now"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:58
+msgid "No items to remove"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:59
+msgid "Remove this image from history?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:59
+msgid "Remove this text from history?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:60
+msgid "Clear unpinned matches?"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:26
+#: resources/ui/dialogs/clipboard-name.slint:26
+msgid "The selection is no longer available."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:63
+msgid ""
+"Any saved copy will also be removed. The system clipboard will stay "
+"unchanged."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:64
+msgid ""
+"Only the listed items and their saved copies will be removed. The system "
+"clipboard will stay unchanged."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:172
+msgid "Remove"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:235
+msgid "Review removal of one item"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:240
+msgid "Review unpinned results"
+msgstr ""
+
+#: resources/ui/i18n.slint:378
+msgid "Clearing couldn’t be confirmed. Check the clipboard."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:62
+msgid ""
+"Only loaded items will be removed. Unloaded items and the system clipboard "
+"will stay unchanged."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-review.slint:173
+msgid "Remove {n} item"
+msgid_plural "Remove {n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: resources/ui/components/clipboard-preview.slint:367
+#: resources/ui/components/clipboard-preview.slint:367
+msgid "Clean up and copy"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:75
+msgid "Trim"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:75
+msgid "One line"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:75
+msgid "Dedent"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:75
+msgid "Clean link"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:88
+msgid "Original"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:88
+msgid "Result"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:100
+msgid "Show result"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:100
+msgid "Show original"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:125
+msgid "Viewing original"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:126
+msgid "No link to clean"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:126
+msgid "No changes"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:127
+msgid "Known tracking parameters removed"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:127
+msgid "Original stays in history"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:128
+msgid "Copy result"
+msgstr ""
+
+#: resources/ui/components/clipboard-transform.slint:129
+msgid "Copy result for {} seconds"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:215
+msgid "Clean up text or edit image"
+msgstr ""
+
+#: resources/ui/dialogs/shortcuts.slint:220
+msgid "Compare with original"
+msgstr ""
+
+#: resources/ui/windows/clipboard-window.slint:60
+msgid "Multiple lines · copy only"
+msgstr ""
+
+#: resources/ui/windows/clipboard-window.slint:61
+msgid "Control characters · copy only"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:37
+msgid "Name"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:46
+msgid "Add name"
+msgstr ""
+
+#: resources/ui/components/clipboard-preview.slint:46
+msgid "Rename"
+msgstr ""
+
+#: resources/ui/components/clipboard-search.slint:76
+msgid "Named"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:25
+#: resources/ui/dialogs/clipboard-name.slint:25
+msgid "Name clipboard item"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:25
+msgid "Rename clipboard item"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:27
+msgid "The name changed. Reopen to edit it."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:28
+msgid "Use up to {} characters."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:29
+msgid "Use one line without control characters."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:30
+msgid "This looks like sensitive information. Choose another name."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:81
+msgid "Searchable name"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:84
+msgid "Clear name"
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:92
+msgid "Naming an item does not pin it or change how it is saved."
+msgstr ""
+
+#: resources/ui/dialogs/clipboard-name.slint:106
+msgid "Remove name"
+msgstr ""
+
+#: resources/ui/windows/clipboard-window.slint:465
+msgid "Show selection"
 msgstr ""

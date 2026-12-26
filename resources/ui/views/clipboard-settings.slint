@@ -1,0 +1,278 @@
+import { ClipboardPrivacyAction, ClipboardPrivacyState, ClipboardStorageStatus } from "../models.slint";
+import { ClipboardPrompt } from "../dialogs/clipboard.slint";
+import { ClipboardPrivacyStatus } from "../components/clipboard-privacy.slint";
+import { OptionStrip, SectionLabel, SettingsRow, ShortcutRow } from "../components/settings-controls.slint";
+import { OksydButton, OksydSwitch } from "../components/core.slint";
+import { I18n } from "../i18n.slint";
+import { OksydTheme } from "../theme.slint";
+
+export component ClipboardSettings inherits VerticalLayout {
+    in property <bool> compact;
+    in property <bool> busy;
+    in-out property <bool> history-enabled;
+    in property <bool> record-images;
+    in property <bool> persistent;
+    in property <bool> pinned-only;
+    in property <bool> images-in-memory;
+    in property <bool> protect-remote;
+    in property <ClipboardStorageStatus> storage-status;
+    in property <ClipboardPrivacyState> privacy;
+    in property <int> retention;
+    in property <int> limit;
+    in property <int> clear-preference;
+    in property <bool> system-shortcuts;
+    in property <bool> shortcuts-enabled;
+    in property <bool> shortcut-managed;
+    in property <string> shortcut;
+    in property <string> shortcut-suggestion;
+    in property <bool> shortcut-error;
+    in property <bool> recording-shortcut;
+    callback edit-shortcut();
+    callback authorize-shortcut();
+    callback set-history(bool);
+    callback set-record-images(bool);
+    callback set-protect-remote(bool);
+    callback set-retention(int);
+    callback set-limit(int);
+    callback set-clear(int);
+    callback prompt(ClipboardPrompt, int);
+    callback privacy-action(ClipboardPrivacyAction);
+    pure callback count-pruned(bool, int) -> int;
+    callback retry-storage();
+
+    private property <length> heading-height: root.compact ? 30px : 44px;
+    private property <int> scope: root.persistent ? (root.pinned-only ? 1 : 2) : 0;
+    private property <bool> storage-pending: root.storage-status != ClipboardStorageStatus.ready;
+
+    SectionLabel { height: root.heading-height; text: @tr("Recording"); }
+    SettingsRow {
+        compact: root.compact;
+        label: @tr("Clipboard history");
+        detail: root.history-enabled ? @tr("Privacy mode pauses recording and hides previews without deleting history.")
+            : @tr("Recording starts with the next clipboard change.");
+        last: !root.history-enabled;
+        if root.history-enabled && !root.privacy.active: OksydButton {
+            accessible-id: "settings-clipboard-privacy";
+            text: @tr("Privacy mode");
+            icon: @image-url("../../assets/icons/lock.svg");
+            show-icon-and-text: true;
+            enabled: !root.busy;
+            clicked => { root.privacy-action(ClipboardPrivacyAction.toggle); }
+        }
+        OksydSwitch {
+            accessible-id: "settings-clipboard-history";
+            accessible-name: @tr("Clipboard history");
+            enabled: !root.busy;
+            controlled: true;
+            checked: root.history-enabled;
+            toggled => {
+                if root.history-enabled {
+                    root.prompt(ClipboardPrompt.disable, 0);
+                } else {
+                    root.history-enabled = true;
+                    root.set-history(true);
+                }
+            }
+        }
+    }
+    if root.privacy.active || root.privacy.paused || root.privacy.hidden: HorizontalLayout {
+        height: 46px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+        ClipboardPrivacyStatus {
+            horizontal-stretch: 1;
+            privacy: root.privacy;
+            action-id: root.privacy.paused ? "settings-clipboard-resume" : "settings-clipboard-show-previews";
+            action(id) => { if !root.busy { root.privacy-action(id); } }
+        }
+        if root.privacy.active || (root.privacy.paused && root.privacy.hidden): OksydButton {
+            accessible-id: root.privacy.active ? "settings-clipboard-exit-privacy" : "settings-clipboard-show-previews";
+            text: root.privacy.active ? @tr("Exit privacy mode") : @tr("Show previews");
+            enabled: !root.busy;
+            clicked => {
+                root.privacy-action(root.privacy.active ? ClipboardPrivacyAction.toggle : ClipboardPrivacyAction.toggle-previews);
+            }
+        }
+    }
+    if root.history-enabled && root.system-shortcuts: ShortcutRow {
+        compact: root.compact;
+        label: @tr("Global shortcut");
+        needs-authorization: !root.shortcut-managed;
+        shortcut: root.shortcut;
+        suggestion: root.shortcut-suggestion;
+        error: root.shortcut-error;
+        automation-id: "settings-clipboard-hotkey";
+        enabled: root.shortcuts-enabled;
+        recording: root.recording-shortcut;
+        edit => { root.edit-shortcut(); }
+        authorize => { root.authorize-shortcut(); }
+    }
+    if root.history-enabled: SettingsRow {
+        compact: root.compact;
+        label: @tr("Record images");
+        detail: @tr("Turning this off keeps existing images.");
+        last: true;
+        OksydSwitch {
+            accessible-id: "settings-record-images";
+            accessible-name: @tr("Record images");
+            controlled: true;
+            checked: root.record-images;
+            enabled: !root.busy;
+            toggled => { root.set-record-images(!root.record-images); }
+        }
+    }
+
+    if root.history-enabled: SectionLabel { height: root.heading-height; text: @tr("Local storage"); }
+    if root.history-enabled: SettingsRow {
+        compact: root.compact;
+        label: @tr("Save on this device");
+        detail: root.scope == 0 ? @tr("All items, including pins, disappear on quit.")
+            : root.scope == 1 ? @tr("Unpinning deletes the encrypted copy.")
+            : @tr("Eligible items are encrypted on this device.");
+        last: !root.persistent && !root.storage-pending;
+        OptionStrip {
+            group-id: "clipboard-scope";
+            width: 340px;
+            options: [@tr("Memory only"), @tr("Pins only"), @tr("All items")];
+            selected: root.scope;
+            enabled: !root.busy;
+            chosen(index) => {
+                if root.scope != index {
+                    root.prompt(index == 0 ? ClipboardPrompt.memory
+                        : index == 1 ? ClipboardPrompt.pinned : ClipboardPrompt.all, index);
+                }
+            }
+        }
+    }
+    // A failed deletion still needs a retry path after recording has been disabled.
+    if root.storage-pending: SettingsRow {
+        compact: root.compact;
+        automation-id: "settings-clipboard-storage";
+        label: @tr("Local history");
+        detail: root.storage-status == ClipboardStorageStatus.retrying ? @tr("Retrying…")
+            : root.storage-status == ClipboardStorageStatus.waiting-for-keyring
+            ? I18n.clipboard-keyring-pending() : root.persistent
+                ? I18n.clipboard-storage-failed() : @tr("Couldn't delete the saved history.");
+        error: root.storage-status == ClipboardStorageStatus.failed;
+        last: !root.history-enabled || !root.persistent;
+        if root.storage-status == ClipboardStorageStatus.failed: OksydButton {
+            accessible-id: "settings-clipboard-storage-retry";
+            text: @tr("Retry");
+            enabled: !root.busy;
+            clicked => { root.retry-storage(); }
+        }
+    }
+    if root.history-enabled && root.persistent: SettingsRow {
+        compact: root.compact;
+        label: @tr("Keep images in memory only");
+        detail: @tr("Applies to pinned images too.");
+        last: true;
+        OksydSwitch {
+            accessible-id: "settings-images-in-memory";
+            accessible-name: @tr("Keep images in memory only");
+            controlled: true;
+            checked: root.images-in-memory;
+            enabled: !root.busy;
+            toggled => { root.prompt(ClipboardPrompt.images, 0); }
+        }
+    }
+
+    if root.history-enabled: VerticalLayout {
+        SectionLabel { height: root.heading-height; text: @tr("Cleanup"); }
+        SettingsRow {
+            compact: root.compact;
+            label: @tr("Keep unpinned items for");
+            OptionStrip {
+                group-id: "clipboard-retention";
+                width: 370px;
+                options: [@tr("1 hour"), @tr("{n} day" | "{n} days" % 1), @tr("{n} day" | "{n} days" % 7),
+                    @tr("{n} day" | "{n} days" % 30), @tr("{n} day" | "{n} days" % 90)];
+                selected: root.retention == 4 ? 0 : root.retention + 1;
+                enabled: !root.busy;
+                chosen(index) => {
+                    let value = index == 0 ? 4 : index - 1;
+                    if index < self.selected && (root.storage-pending || root.count-pruned(true, value) > 0) {
+                        root.prompt(ClipboardPrompt.retention, value);
+                    } else if index != self.selected { root.set-retention(value); }
+                }
+            }
+        }
+        SettingsRow {
+            compact: root.compact;
+            label: @tr("Unpinned item limit");
+            OptionStrip {
+                group-id: "clipboard-limit";
+                width: 302px;
+                options: ["20", "40", "100"];
+                selected: root.limit;
+                enabled: !root.busy;
+                chosen(index) => {
+                    if index < self.selected && (root.storage-pending || root.count-pruned(false, index) > 0) {
+                        root.prompt(ClipboardPrompt.limit, index);
+                    } else if index != self.selected { root.set-limit(index); }
+                }
+            }
+        }
+        SettingsRow {
+            compact: root.compact;
+            label: @tr("Clear clipboard history");
+            detail: @tr("Choose a time range. Pins are kept by default.");
+            last: true;
+            OksydButton {
+                accessible-id: "settings-clipboard-clear";
+                text: @tr("Choose range…");
+                enabled: !root.busy;
+                clicked => { root.prompt(ClipboardPrompt.clear, 0); }
+            }
+        }
+
+        SectionLabel { height: root.heading-height; text: @tr("Privacy"); }
+        SettingsRow {
+            compact: root.compact;
+            automation-id: "settings-clipboard-secrets";
+            label: @tr("Sensitive text protection");
+            detail: @tr("Text containing recognized access tokens or API keys stays out of history. You can still paste it.");
+            Image {
+                source: @image-url("../../assets/icons/lock.svg");
+                width: 16px;
+                height: 16px;
+                colorize: OksydTheme.primary;
+            }
+            Text {
+                text: @tr("Always on");
+                color: OksydTheme.primary;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+        }
+        SettingsRow {
+            compact: root.compact;
+            label: @tr("Protect remote sessions");
+            detail: @tr("Start in privacy mode when a remote login is detected. Locking always pauses recording and hides previews.");
+            last: true;
+            OksydSwitch {
+                accessible-id: "settings-protect-remote";
+                accessible-name: @tr("Protect remote sessions");
+                controlled: true;
+                checked: root.protect-remote;
+                enabled: !root.busy;
+                toggled => { root.set-protect-remote(!root.protect-remote); }
+            }
+        }
+    }
+
+    SectionLabel { height: root.heading-height; text: @tr("Verification codes"); }
+    SettingsRow {
+        compact: root.compact;
+        label: @tr("Clear copied codes after");
+        last: true;
+        OptionStrip {
+            group-id: "clipboard-clear";
+            width: 302px;
+            options: [@tr("15 sec"), @tr("30 sec"), @tr("60 sec"), @tr("Never")];
+            selected: root.clear-preference;
+            enabled: !root.busy;
+            chosen(index) => { root.set-clear(index); }
+        }
+    }
+}

@@ -1,0 +1,118 @@
+import { ModalFocusSentinel, OksydButton, OksydDialog, OksydTextField } from "../components/core.slint";
+import { OksydTheme } from "../theme.slint";
+
+export struct ClipboardName { id: string, label: string, version: string }
+export enum NameStatus { ready, saved, too-long, invalid, protected, missing, changed }
+
+export global ClipboardNames {
+    callback load(string) -> ClipboardName;
+    callback save(ClipboardName, string) -> NameStatus;
+    pure callback length(string) -> int;
+    in property <int> limit;
+    out property <ClipboardName> item;
+    out property <bool> open: self.item.id != "";
+
+    public function edit(id: string) { self.item = self.load(id); }
+    public function cancel() { self.item = {id: "", label: "", version: ""}; }
+}
+
+export component ClipboardNameDialog inherits Rectangle {
+    out property <bool> focused: field.has-focus || cancel.focused || apply.focused;
+    private property <NameStatus> result;
+    private property <bool> stale: root.result == NameStatus.changed || root.result == NameStatus.missing;
+    private property <int> length: ClipboardNames.length(field.text);
+    private property <bool> too-long: root.length > ClipboardNames.limit;
+    private property <string> heading: ClipboardNames.item.label == "" ? @tr("Name clipboard item") : @tr("Rename clipboard item");
+    private property <string> error: root.result == NameStatus.missing ? @tr("The selection is no longer available.")
+        : root.result == NameStatus.changed ? @tr("The name changed. Reopen to edit it.")
+        : root.too-long || root.result == NameStatus.too-long ? @tr("Use up to {} characters.", ClipboardNames.limit)
+        : root.result == NameStatus.invalid ? @tr("Use one line without control characters.")
+        : root.result == NameStatus.protected ? @tr("This looks like sensitive information. Choose another name.") : "";
+    function submit() {
+        if !apply.enabled { return; }
+        root.result = ClipboardNames.save(ClipboardNames.item, field.text);
+        if root.result == NameStatus.saved { ClipboardNames.cancel(); }
+        else if root.stale { cancel.focus(); }
+        else { field.focus(); }
+    }
+
+    background: OksydTheme.scrim;
+    TouchArea { clicked => { ClipboardNames.cancel(); } }
+    FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape { ClipboardNames.cancel(); return accept; }
+            if event.repeat && event.text == "\n" { return accept; }
+            return reject;
+        }
+        OksydDialog {
+            init => { field.focus(); field.select-all(); }
+            accessible-id: "clipboard-name-dialog";
+            accessible-name: root.heading;
+            width: min(410px, parent.width - 28px);
+            height: body.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            ModalFocusSentinel { entered => { if apply.enabled { apply.focus(); } else { cancel.focus(); } } }
+            body := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.heading;
+                        font-size: 18px;
+                        font-weight: 600;
+                        color: OksydTheme.on-surface;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "\{root.length} / \{ClipboardNames.limit}";
+                        color: root.too-long ? OksydTheme.error : OksydTheme.muted;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        horizontal-alignment: right;
+                        horizontal-stretch: 0;
+                    }
+                }
+                field := OksydTextField {
+                    automation-id: "clipboard-name";
+                    text: ClipboardNames.item.label;
+                    placeholder-text: @tr("Searchable name");
+                    read-only: root.stale;
+                    clearable: true;
+                    clear-label: @tr("Clear name");
+                    search: false;
+                    accepted => { root.submit(); }
+                    edited => { root.result = NameStatus.ready; }
+                }
+                Text {
+                    accessible-id: "clipboard-name-message";
+                    accessible-role: text;
+                    text: root.error != "" ? root.error : @tr("Naming an item does not pin it or change how it is saved.");
+                    color: root.error != "" ? OksydTheme.error : OksydTheme.muted;
+                    wrap: word-wrap;
+                    font-size: 13px;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    cancel := OksydButton {
+                        text: root.stale ? @tr("Close") : @tr("Cancel");
+                        clicked => { ClipboardNames.cancel(); }
+                    }
+                    apply := OksydButton {
+                        accessible-id: "clipboard-name-save";
+                        text: root.length == 0 && ClipboardNames.item.label != "" ? @tr("Remove name") : @tr("Save");
+                        visible: !root.stale;
+                        enabled: root.result == NameStatus.ready && !root.too-long && field.text != ClipboardNames.item.label
+                            && (root.length > 0 || ClipboardNames.item.label != "");
+                        primary: true;
+                        clicked => { root.submit(); }
+                    }
+                }
+            }
+            ModalFocusSentinel { entered => { field.focus(); } }
+        }
+    }
+}

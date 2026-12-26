@@ -1,0 +1,276 @@
+import { ClipboardCleanup } from "../components/clipboard-cleanup.slint";
+import { ScrollView } from "std-widgets.slint";
+import { ClipboardClearPreview, ClipboardClearResult, ClipboardStorageStatus } from "../models.slint";
+import { OksydTheme } from "../theme.slint";
+import { ModalFocusSentinel, OksydButton, OksydDialog, OksydSwitch } from "../components/core.slint";
+import { OptionStrip, SettingsRow } from "../components/settings-controls.slint";
+
+export enum ClipboardPrompt { none, disable, memory, pinned, all, clear, retention, limit, images }
+
+export component ClipboardDialog inherits Rectangle {
+    in property <ClipboardPrompt> prompt;
+    in property <int> choice;
+    in property <bool> persistent;
+    in property <ClipboardStorageStatus> storage-status;
+    in property <bool> images-in-memory;
+    pure callback preview-clear(int, bool) -> ClipboardClearPreview;
+    pure callback count-pruned(bool, int) -> int;
+    callback clear(int, bool, bool, string) -> ClipboardClearResult;
+    callback confirm(bool);
+    callback dismiss();
+
+    private property <int> range: 1;
+    private property <bool> include;
+    private property <bool> system;
+    private property <ClipboardClearPreview> preview;
+    private property <bool> preview-pending;
+    private property <string> message;
+    private property <int> pruned;
+    private property <int> matches: root.pruning ? root.pruned : root.preview.text-count + root.preview.image-count;
+    private property <bool> clearing: root.prompt == ClipboardPrompt.clear;
+    private property <bool> pruning: root.prompt == ClipboardPrompt.retention || root.prompt == ClipboardPrompt.limit;
+    private property <bool> removing: root.clearing || root.pruning || root.prompt == ClipboardPrompt.disable;
+    private property <bool> pending: root.persistent && root.storage-status != ClipboardStorageStatus.ready;
+    private property <bool> expanding: root.prompt == ClipboardPrompt.all
+        || (root.prompt == ClipboardPrompt.pinned && !root.persistent)
+        || (root.prompt == ClipboardPrompt.images && root.images-in-memory);
+
+    // Only the displayed set of loaded items can receive additional consent
+    // to clear the system clipboard. A replacement can leave totals unchanged.
+    function show-preview(next: ClipboardClearPreview, message: string) {
+        root.system = false;
+        root.message = message;
+        root.preview = next;
+        root.preview-pending = root.pending;
+    }
+    function change-range() {
+        root.show-preview(root.preview-clear(root.range, root.include), "");
+    }
+    function update-count() -> bool {
+        if root.clearing {
+            let next = root.preview-clear(root.range, root.include);
+            if next != root.preview || root.preview-pending != root.pending {
+                root.show-preview(next, ClipboardCleanup.message(ClipboardClearResult.changed));
+                return false;
+            }
+        } else if root.pruning {
+            root.pruned = root.count-pruned(root.prompt == ClipboardPrompt.retention, root.choice);
+        } else if root.prompt == ClipboardPrompt.disable {
+            root.preview = root.preview-clear(3, true);
+        }
+        return true;
+    }
+    function confirm-clear() {
+        if !root.update-count() {
+            cancel.focus();
+            return;
+        }
+        // The provider also verifies the snapshot before applying the change.
+        let result = root.clear(root.range, root.include, root.matches > 0 && root.system, root.preview.identity);
+        if result != ClipboardClearResult.cleared {
+            root.show-preview(root.preview-clear(root.range, root.include), ClipboardCleanup.message(result));
+            cancel.focus();
+        }
+    }
+    init => {
+        if root.clearing { root.change-range(); }
+        else { root.update-count(); }
+    }
+    changed storage-status => { root.update-count(); }
+    Timer {
+        running: root.removing;
+        interval: 1s;
+        triggered => { root.update-count(); }
+    }
+
+    private property <string> duration: root.choice == 4 ? @tr("1 hour")
+        : @tr("{n} day" | "{n} days" % (root.choice == 0 ? 1 : root.choice == 1 ? 7 : root.choice == 2 ? 30 : 90));
+    private property <string> heading: root.clearing ? @tr("Clear clipboard history")
+        : root.prompt == ClipboardPrompt.disable ? @tr("Turn off history and clear all items?")
+        : root.prompt == ClipboardPrompt.memory ? @tr("Keep history in memory only?")
+        : root.prompt == ClipboardPrompt.pinned ? @tr("Save only pinned items?")
+        : root.prompt == ClipboardPrompt.all ? @tr("Save clipboard history locally?")
+        : root.prompt == ClipboardPrompt.images ? (root.images-in-memory ? @tr("Save images locally?") : @tr("Keep images in memory only?"))
+        : root.prompt == ClipboardPrompt.retention ? @tr("Keep unpinned items for {}?", root.duration)
+        : @tr("Keep up to {} unpinned items?", root.choice == 0 ? 20 : root.choice == 1 ? 40 : 100);
+    private property <string> description: root.prompt == ClipboardPrompt.disable
+            ? @tr("All items, including pins and local copies, will be deleted. Pause recording to keep them.")
+        : root.prompt == ClipboardPrompt.memory
+            ? (root.pending
+                ? @tr("Only loaded items will stay in memory until you quit. All local copies will be deleted, including pins that haven't loaded.")
+                : @tr("Delete the encrypted local copy. All items, including pins, will disappear when you quit oksyd."))
+        : root.prompt == ClipboardPrompt.pinned
+            ? (root.persistent
+                ? @tr("Unpinned items stay in memory. Their encrypted copies will be deleted.")
+                : @tr("New pins will be encrypted on this device. Existing pins stay in memory unless you include them."))
+        : root.prompt == ClipboardPrompt.all
+            ? @tr("New items will be encrypted on this device. Existing items stay in memory unless you include them or they were already saved.")
+        : root.prompt == ClipboardPrompt.images
+            ? (root.images-in-memory ? @tr("New images will follow the local storage setting.")
+                : @tr("Saved images will be removed from local storage, including pinned images. They remain in memory."))
+        : root.prompt == ClipboardPrompt.retention
+            ? @tr("Older unpinned items will be removed immediately, including their saved copies.")
+        : @tr("The oldest unpinned items over the new limit will be removed immediately.");
+
+    background: OksydTheme.scrim;
+    TouchArea { clicked => { root.dismiss(); } }
+    OksydDialog {
+        init => { cancel.focus(); }
+        accessible-name: root.heading;
+        width: min(516px, parent.width - 28px);
+        height: min(parent.height - 28px, heading.preferred-height + fields.preferred-height + 112px);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        ModalFocusSentinel { entered => { if apply.enabled { apply.focus(); } else { cancel.focus(); } } }
+        VerticalLayout {
+            padding: 22px;
+            spacing: 14px;
+            heading := Text {
+                text: root.heading;
+                color: OksydTheme.on-surface;
+                font-size: 19px;
+                font-weight: 650;
+                wrap: word-wrap;
+            }
+            ScrollView {
+                content-height: fields.preferred-height;
+                content-width: self.visible-width;
+                vertical-stretch: 1;
+                fields := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: parent.width;
+                    height: self.preferred-height;
+                    padding: 4px;
+                    spacing: 8px;
+                    if root.clearing: OptionStrip {
+                        group-id: "clipboard-range";
+                        options: [@tr("5 min"), @tr("15 min"), @tr("1 hour"), @tr("All time")];
+                        selected: root.range;
+                        enabled: true;
+                        chosen(index) => {
+                            if root.range != index {
+                                root.range = index;
+                                root.change-range();
+                            }
+                        }
+                    }
+                    if !root.clearing: Text {
+                        text: root.description;
+                        color: OksydTheme.on-surface-variant;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                    if root.removing: Text {
+                        accessible-role: text;
+                        accessible-id: "clipboard-matching-count";
+                        accessible-label: self.text;
+                        text: root.pending
+                            ? @tr("{n} loaded item will be removed" | "{n} loaded items will be removed" % root.matches)
+                            : root.matches == 0 ? @tr("No matching items")
+                            : @tr("{n} item will be removed" | "{n} items will be removed" % root.matches);
+                        color: OksydTheme.on-surface;
+                        font-size: 14px;
+                        font-weight: 600;
+                        wrap: word-wrap;
+                    }
+                    if root.clearing && root.matches > 0: Text {
+                        accessible-role: text;
+                        accessible-id: "clipboard-clear-breakdown";
+                        accessible-label: self.text;
+                        text: @tr("{n} text item" | "{n} text items" % root.preview.text-count)
+                            + "  ·  " + @tr("{n} image" | "{n} images" % root.preview.image-count);
+                        color: OksydTheme.on-surface-variant;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if root.pending && root.removing: Text {
+                        accessible-role: text;
+                        accessible-id: "clipboard-deferred-cleanup";
+                        accessible-label: self.text;
+                        text: root.storage-status == ClipboardStorageStatus.waiting-for-keyring
+                            ? @tr("Matching saved items will be removed when the keyring unlocks.")
+                            : @tr("Local history is unavailable. Matching saved items will be removed when access is restored.");
+                        color: OksydTheme.on-surface-variant;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    if root.clearing || root.expanding: SettingsRow {
+                        compact: true;
+                        last: !root.clearing;
+                        automation-id: root.clearing ? "clipboard-clear-pins" : "";
+                        label: root.clearing ? @tr("Include pinned items")
+                            : root.prompt == ClipboardPrompt.images ? @tr("Include existing images")
+                            : root.prompt == ClipboardPrompt.pinned ? @tr("Include existing pins")
+                            : @tr("Include existing items");
+                        detail: !root.clearing ? ""
+                            : root.pending ? (root.include
+                                ? @tr("{n} loaded pin included" | "{n} loaded pins included" % root.preview.pins)
+                                : @tr("{n} loaded pin protected" | "{n} loaded pins protected" % root.preview.pins))
+                            : root.include ? @tr("{n} pinned item included" | "{n} pinned items included" % root.preview.pins)
+                            : @tr("{n} pinned item protected" | "{n} pinned items protected" % root.preview.pins);
+                        OksydSwitch {
+                            accessible-id: "clipboard-include";
+                            accessible-name: parent.label;
+                            accessible-description: parent.detail;
+                            checked <=> root.include;
+                            toggled => { if root.clearing { root.change-range(); } }
+                        }
+                    }
+                    if root.clearing: SettingsRow {
+                        compact: true;
+                        last: true;
+                        label: @tr("Also clear the system clipboard");
+                        detail: @tr("Only if it still matches an item removed now.");
+                        OksydSwitch {
+                            accessible-id: "clipboard-clear-system";
+                            accessible-name: parent.label;
+                            accessible-description: parent.detail;
+                            enabled: root.matches > 0;
+                            checked <=> root.system;
+                        }
+                    }
+                    if root.clearing || (root.images-in-memory && (root.prompt == ClipboardPrompt.pinned || root.prompt == ClipboardPrompt.all)): Text {
+                        text: root.clearing ? @tr("Copies in other applications are unaffected.") : @tr("Images will stay in memory only.");
+                        color: OksydTheme.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                height: 40px;
+                cross-axis-alignment: center;
+                if root.message == "": Rectangle { horizontal-stretch: 1; }
+                if root.message != "": Text {
+                    accessible-role: text;
+                    accessible-id: "clipboard-clear-revised";
+                    accessible-label: self.text;
+                    text: root.message;
+                    font-size: 13px;
+                    color: OksydTheme.error;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                }
+                cancel := OksydButton {
+                    accessible-id: "clipboard-prompt-cancel";
+                    text: @tr("Cancel");
+                    clicked => { root.dismiss(); }
+                }
+                apply := OksydButton {
+                    accessible-id: "clipboard-prompt-confirm";
+                    text: root.clearing ? @tr("Remove items") : root.prompt == ClipboardPrompt.disable ? @tr("Turn off and clear") : @tr("Confirm");
+                    enabled: !root.clearing || root.matches > 0 || root.pending;
+                    primary: root.expanding;
+                    destructive: !root.expanding;
+                    clicked => {
+                        if root.clearing { root.confirm-clear(); }
+                        else { root.confirm(root.include); }
+                    }
+                }
+            }
+        }
+        ModalFocusSentinel { entered => { cancel.focus(); } }
+    }
+}

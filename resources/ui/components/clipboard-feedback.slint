@@ -1,0 +1,82 @@
+import { ClipboardStorageStatus, ClipboardNotice } from "../models.slint";
+import { OksydTheme } from "../theme.slint";
+import { OksydButton } from "core.slint";
+
+// No clipboard data crosses the boundary for an excluded item.
+export global ClipboardFeedback {
+    public pure function message(notice: ClipboardNotice) -> string {
+        if notice == ClipboardNotice.protected { return @tr("Sensitive text skipped"); }
+        if notice == ClipboardNotice.too-large { return @tr("Too large for history"); }
+        if notice == ClipboardNotice.unavailable { return @tr("Clipboard unavailable. Retrying…"); }
+        return "";
+    }
+}
+
+// Permission to save an item and confirmation of a completed write are distinct.
+export component ClipboardStorageHint inherits Text {
+    in property <ClipboardNotice> notice;
+    in property <bool> pin-protected;
+    in property <bool> can-save;
+    in property <bool> saved;
+    in property <ClipboardStorageStatus> status;
+    in property <string> error-message;
+    in property <string> copy-reason;
+    in property <bool> show-hint: true;
+    text: root.error-message != "" ? root.error-message
+        : root.pin-protected ? @tr("Unpin before removing")
+        : root.notice != ClipboardNotice.none ? ClipboardFeedback.message(root.notice)
+        : !root.show-hint ? ""
+        : root.copy-reason != "" ? root.copy-reason
+        : (root.can-save || root.saved) && root.status != ClipboardStorageStatus.ready ? @tr("Save status unknown")
+        : root.saved ? (root.can-save ? @tr("Encrypted on this device") : @tr("Removing local copy…"))
+        : root.can-save ? @tr("Saving encrypted copy…") : @tr("In memory only");
+    accessible-role: text;
+    accessible-id: "clipboard-storage-hint";
+    height: 34px;
+    wrap: word-wrap;
+    accessible-label: self.text;
+    font-size: 12px;
+    color: root.error-message != "" ? OksydTheme.error : OksydTheme.muted;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// Storage availability belongs to the history as a whole, even when no
+// entries have loaded yet. Keep the current search intact during a retry.
+export component ClipboardStorageAlert inherits Rectangle {
+    in property <ClipboardStorageStatus> status;
+    in property <bool> tab-focusable: true;
+    in property <bool> enabled: true;
+    callback retry();
+    private property <bool> failed: root.status == ClipboardStorageStatus.failed;
+    height: 38px;
+    background: root.failed ? OksydTheme.error-container : OksydTheme.surface-container;
+    border-radius: OksydTheme.corner;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 4px;
+        cross-axis-alignment: center;
+        spacing: 4px;
+        Text {
+            horizontal-stretch: 1;
+            text: root.failed ? @tr("Local history unavailable")
+                : root.status == ClipboardStorageStatus.retrying ? @tr("Retrying…") : @tr("Waiting for keyring");
+            accessible-role: text;
+            accessible-id: "clipboard-storage-state";
+            accessible-label: self.text;
+            color: root.failed ? OksydTheme.on-error-container : OksydTheme.on-surface-variant;
+            font-size: 13px;
+            overflow: elide;
+        }
+        if root.failed: OksydButton {
+            accessible-id: "clipboard-storage-retry";
+            text: @tr("Retry");
+            compact: root.width < 345px;
+            icon: self.compact ? @image-url("../../assets/icons/refresh.svg") : @image-url("");
+            textual: true;
+            tab-focusable: root.tab-focusable;
+            enabled: root.enabled;
+            clicked => { root.retry(); }
+        }
+    }
+}

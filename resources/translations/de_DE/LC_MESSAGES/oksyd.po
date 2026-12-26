@@ -982,9 +982,6 @@ msgstr "{} importiert · {} Duplikate übersprungen"
 msgid "Index folders"
 msgstr "Ordner indizieren"
 
-msgid "Waiting for the system keyring. Clipboard changes are in memory only."
-msgstr "Warte auf den Schlüsselbund. Änderungen am Verlauf bleiben im Arbeitsspeicher."
-
 msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr "Lokaler Verlauf nicht verfügbar. Änderungen bleiben im Arbeitsspeicher."
 
@@ -1123,9 +1120,6 @@ msgstr[1] "{n} TOTP-Konten gelöscht"
 msgid "Deselect {}"
 msgstr "Auswahl für {} aufheben"
 
-msgid "Earlier today"
-msgstr "Heute zuvor"
-
 msgid "Flatpak"
 msgstr "Flatpak"
 
@@ -1155,9 +1149,6 @@ msgstr "{} nach oben verschieben"
 
 msgid "No passkeys match"
 msgstr "Keine passenden Passkeys"
-
-msgid "Older"
-msgstr "Älter"
 
 msgid "Other"
 msgstr "Andere"
@@ -1204,8 +1195,6 @@ msgid "{n} duplicate will be skipped"
 msgid_plural "{n} duplicates will be skipped"
 msgstr[0] "{n} Duplikat wird übersprungen"
 msgstr[1] "{n} Duplikate werden übersprungen"
-msgid "All referenced local paths are available"
-msgstr "Alle referenzierten lokalen Pfade sind verfügbar"
 
 msgid "Choose another action"
 msgstr "Andere Aktion auswählen"
@@ -1523,23 +1512,8 @@ msgstr "Keine Treffer"
 msgid "Clipboard is empty"
 msgstr "Noch keine Einträge"
 
-msgid "Text and images stay in memory by default."
-msgstr "Texte und Bilder bleiben standardmäßig im Arbeitsspeicher."
-
-msgid "Turning this off clears all items, including pinned ones."
-msgstr "Beim Deaktivieren werden alle Einträge gelöscht, auch angeheftete."
-
-msgid "Save encrypted history locally"
-msgstr "Verlauf lokal verschlüsselt speichern"
-
 msgid "Couldn't delete the saved history."
 msgstr "Der gespeicherte Verlauf konnte nicht gelöscht werden."
-
-msgid "Turning this off deletes the saved copy."
-msgstr "Beim Deaktivieren wird die gespeicherte Kopie gelöscht."
-
-msgid "Keep history after quitting oksyd."
-msgstr "Verlauf nach dem Beenden von oksyd behalten."
 
 msgid "Keep unpinned items for"
 msgstr "Nicht angeheftete Einträge behalten für"
@@ -1662,12 +1636,6 @@ msgstr "Start und Fenster"
 
 msgid "Global shortcuts"
 msgstr "Globale Tastenkürzel"
-
-msgid "Clear all history"
-msgstr "Gesamten Verlauf löschen"
-
-msgid "Includes pinned items"
-msgstr "Einschließlich angehefteter Einträge"
 
 msgid "Clear copied codes after"
 msgstr "Kopierte Codes löschen nach"
@@ -1899,3 +1867,747 @@ msgstr "Die Systemeinstellungen für Tastenkürzel konnten nicht geöffnet werde
 
 msgid "Configuration imported. System shortcuts were kept."
 msgstr "Konfiguration importiert. Systemtastenkürzel wurden beibehalten."
+
+msgid "Exit privacy mode"
+msgstr "Privatmodus beenden"
+
+msgid "Privacy mode"
+msgstr "Privatmodus"
+
+msgid "More privacy options"
+msgstr "Weitere Datenschutzoptionen"
+
+msgid "Show previews"
+msgstr "Vorschauen anzeigen"
+
+msgid "Hide previews"
+msgstr "Vorschauen ausblenden"
+
+msgid "Clear history…"
+msgstr "Verlauf löschen…"
+
+msgid "History settings"
+msgstr "Verlaufseinstellungen"
+
+msgid "Resume recording"
+msgstr "Aufzeichnung fortsetzen"
+
+msgid "Pause recording for 15 minutes"
+msgstr "15 Minuten pausieren"
+
+msgid "Pause until resumed"
+msgstr "Bis zur Fortsetzung pausieren"
+
+msgid "Recording paused · Previews hidden"
+msgstr "Aufzeichnung pausiert · Vorschauen ausgeblendet"
+
+msgid "Resumes in {} min"
+msgstr "Fortsetzung in {} Min."
+
+msgid "Recording paused"
+msgstr "Aufzeichnung pausiert"
+
+msgid "Previews hidden"
+msgstr "Vorschauen ausgeblendet"
+
+msgid "Resume"
+msgstr "Fortsetzen"
+
+msgid "Hold to view"
+msgstr "Zum Anzeigen halten"
+
+msgid "Hold F8 to view the selected item"
+msgstr "F8 gedrückt halten, um die Auswahl anzuzeigen"
+
+msgid "Release to hide"
+msgstr "Loslassen zum Ausblenden"
+
+msgid "Clear clipboard history"
+msgstr "Verlauf der Zwischenablage löschen"
+
+msgid "Turn off history and clear all items?"
+msgstr "Verlauf deaktivieren und alles löschen?"
+
+msgid "Keep history in memory only?"
+msgstr "Verlauf nur im Arbeitsspeicher behalten?"
+
+msgid "Save only pinned items?"
+msgstr "Nur angeheftete Einträge speichern?"
+
+msgid "Save clipboard history locally?"
+msgstr "Verlauf lokal speichern?"
+
+msgid "Save images locally?"
+msgstr "Bilder lokal speichern?"
+
+msgid "Keep images in memory only?"
+msgstr "Bilder nur im Arbeitsspeicher behalten?"
+
+msgid "All items, including pins and local copies, will be deleted. Pause recording to keep them."
+msgstr "Alle Einträge einschließlich angehefteter Einträge und lokaler Kopien werden gelöscht. Pausieren Sie die Aufzeichnung, um sie zu behalten."
+
+msgid "Delete the encrypted local copy. All items, including pins, will disappear when you quit oksyd."
+msgstr "Die verschlüsselte lokale Kopie wird gelöscht. Beim Beenden von oksyd gehen alle Einträge verloren, auch die angehefteten."
+
+msgid "New items will be encrypted on this device. Existing items stay in memory unless you include them or they were already saved."
+msgstr "Neue Einträge werden lokal verschlüsselt. Vorhandene bleiben im Arbeitsspeicher, sofern sie nicht bereits gespeichert sind oder unten einbezogen werden."
+
+msgid "New images will follow the local storage setting."
+msgstr "Für neue Bilder gilt die gewählte lokale Speicherung."
+
+msgid "Saved images will be removed from local storage, including pinned images. They remain in memory."
+msgstr "Lokal gespeicherte Bilder einschließlich angehefteter Bilder werden gelöscht. Sie bleiben im Arbeitsspeicher."
+
+msgid "Older unpinned items will be removed immediately, including their saved copies."
+msgstr "Ältere, nicht angeheftete Einträge und ihre lokalen Kopien werden sofort gelöscht."
+
+msgid "The oldest unpinned items over the new limit will be removed immediately."
+msgstr "Die ältesten nicht angehefteten Einträge über dem neuen Limit werden sofort gelöscht."
+
+msgid "5 min"
+msgstr "5 Min."
+
+msgid "15 min"
+msgstr "15 Min."
+
+msgid "1 hour"
+msgstr "1 Stunde"
+
+msgid "All time"
+msgstr "Gesamte Zeit"
+
+msgid "Include pinned items"
+msgstr "Angeheftete Einträge einschließen"
+
+msgid "Include existing images"
+msgstr "Vorhandene Bilder einschließen"
+
+msgid "Include existing pins"
+msgstr "Bereits angeheftete Einträge einschließen"
+
+msgid "Include existing items"
+msgstr "Vorhandene Einträge einschließen"
+
+msgid "Copies in other applications are unaffected."
+msgstr "Kopien in anderen Anwendungen bleiben erhalten."
+
+msgid "Turn off and clear"
+msgstr "Deaktivieren und löschen"
+
+msgid "Exclude QR from history"
+msgstr "QR-Code ausschließen"
+
+msgid "QR excluded from history"
+msgstr "QR-Code ausgeschlossen"
+
+msgid "Waiting for the keyring. Eligible items will be saved automatically when it responds."
+msgstr "Warten auf den Schlüsselbund. Sobald er antwortet, werden freigegebene Einträge automatisch gespeichert."
+
+msgid "Pause recording and hide previews, or restore previous settings."
+msgstr "Aufzeichnung pausieren und Vorschauen ausblenden oder vorherige Einstellungen wiederherstellen."
+
+msgid "History updated. Local cleanup is pending."
+msgstr "Verlauf aktualisiert. Die lokale Bereinigung steht noch aus."
+
+msgid "Recording starts with the next clipboard change."
+msgstr "Die Aufzeichnung beginnt mit der nächsten Änderung der Zwischenablage."
+
+msgid "In memory only"
+msgstr "Nur im Arbeitsspeicher"
+
+msgid "Local storage"
+msgstr "Lokale Speicherung"
+
+msgid "All items, including pins, disappear on quit."
+msgstr "Beim Beenden werden auch angeheftete Einträge gelöscht."
+
+msgid "Unpinning deletes the encrypted copy."
+msgstr "Beim Lösen wird die verschlüsselte Kopie gelöscht."
+
+msgid "Eligible items are encrypted on this device."
+msgstr "Freigegebene Einträge werden lokal verschlüsselt."
+
+msgid "Memory only"
+msgstr "Nur im RAM"
+
+msgid "Pins only"
+msgstr "Angeheftete"
+
+msgid "All items"
+msgstr "Alle Einträge"
+
+msgid "Local history"
+msgstr "Lokaler Verlauf"
+
+msgid "Choose a time range. Pins are kept by default."
+msgstr "Zeitraum auswählen. Angeheftete Einträge bleiben standardmäßig erhalten."
+
+msgid "Choose range…"
+msgstr "Zeitraum wählen…"
+
+msgid "Privacy"
+msgstr "Datenschutz"
+
+msgid "Record images"
+msgstr "Bilder aufzeichnen"
+
+msgid "Turning this off keeps existing images."
+msgstr "Vorhandene Bilder bleiben beim Deaktivieren erhalten."
+
+msgid "Keep images in memory only"
+msgstr "Bilder nur im Arbeitsspeicher behalten"
+
+msgid "Applies to pinned images too."
+msgstr "Gilt auch für angeheftete Bilder."
+
+msgid "Protect remote sessions"
+msgstr "Remotesitzungen schützen"
+
+msgid "Start in privacy mode when a remote login is detected. Locking always pauses recording and hides previews."
+msgstr "Bei erkannter Remoteanmeldung im Privatmodus starten. Beim Sperren wird die Aufzeichnung pausiert und die Vorschau ausgeblendet."
+
+msgid "Clipboard previews are hidden"
+msgstr "Vorschauen sind ausgeblendet"
+
+msgid "Remove items"
+msgstr "Einträge löschen"
+
+msgid "Matching history items removed"
+msgstr "Passende Einträge entfernt"
+
+msgid "Waiting for keyring"
+msgstr "Warte auf Schlüsselbund"
+
+msgid "Sensitive text protection"
+msgstr "Schutz sensibler Texte"
+
+msgid "Text containing recognized access tokens or API keys stays out of history. You can still paste it."
+msgstr "Text mit erkannten Zugriffstoken oder API-Schlüsseln wird nicht im Verlauf gespeichert. Sie können ihn weiterhin einfügen."
+
+msgid "Always on"
+msgstr "Immer aktiv"
+
+msgid "Sensitive text skipped"
+msgstr "Sensibler Text übersprungen"
+
+msgid "Too large for history"
+msgstr "Zu groß für den Verlauf"
+
+msgid "Clipboard unavailable. Retrying…"
+msgstr "Zwischenablage nicht verfügbar. Neuer Versuch…"
+
+msgid "Unpin before removing"
+msgstr "Erst lösen, dann entfernen"
+
+msgid "Remote session · Privacy mode"
+msgstr "Remotesitzung · Privatmodus"
+
+msgid "Keep unpinned items for {}?"
+msgstr "Nicht angeheftete Einträge für {} behalten?"
+
+msgid "Keep up to {} unpinned items?"
+msgstr "Bis zu {} nicht angeheftete Einträge behalten?"
+
+msgid "Unpinned items stay in memory. Their encrypted copies will be deleted."
+msgstr "Nicht angeheftete Einträge bleiben im Arbeitsspeicher. Ihre verschlüsselten Kopien werden gelöscht."
+
+msgid "New pins will be encrypted on this device. Existing pins stay in memory unless you include them."
+msgstr "Neu angeheftete Einträge werden lokal verschlüsselt. Bisherige bleiben im Arbeitsspeicher, sofern Sie sie nicht einschließen."
+
+msgid "{n} loaded item will be removed"
+msgid_plural "{n} loaded items will be removed"
+msgstr[0] "{n} geladener Eintrag wird entfernt"
+msgstr[1] "{n} geladene Einträge werden entfernt"
+
+msgid "No matching items"
+msgstr "Keine passenden Einträge"
+
+msgid "{n} item will be removed"
+msgid_plural "{n} items will be removed"
+msgstr[0] "{n} Eintrag wird entfernt"
+msgstr[1] "{n} Einträge werden entfernt"
+
+msgid "Matching saved items will be removed when the keyring unlocks."
+msgstr "Passende gespeicherte Einträge werden nach dem Entsperren des Schlüsselbunds gelöscht."
+
+msgid "Local history is unavailable. Matching saved items will be removed when access is restored."
+msgstr "Lokaler Verlauf nicht verfügbar. Passende Einträge werden gelöscht, sobald der Zugriff wieder möglich ist."
+
+msgid "Also clear the system clipboard"
+msgstr "Auch die Zwischenablage leeren"
+
+msgid "Only if it still matches an item removed now."
+msgstr "Nur wenn der Inhalt noch einem jetzt gelöschten Eintrag entspricht."
+
+msgid "Images will stay in memory only."
+msgstr "Bilder bleiben nur im Arbeitsspeicher."
+
+msgid "Recording"
+msgstr "Aufzeichnung"
+
+msgid "Privacy mode pauses recording and hides previews without deleting history."
+msgstr "Der Privatmodus pausiert die Aufzeichnung und verbirgt Vorschauen. Der Verlauf bleibt erhalten."
+
+msgid "Save on this device"
+msgstr "Auf diesem Gerät speichern"
+
+msgid "Cleanup"
+msgstr "Bereinigung"
+
+msgid "Clear search and filters"
+msgstr "Suche und Filter löschen"
+
+msgid "Exit clipboard privacy mode"
+msgstr "Privatmodus der Zwischenablage beenden"
+
+msgid "Enable clipboard privacy mode"
+msgstr "Privatmodus der Zwischenablage aktivieren"
+
+msgid "{} min ago"
+msgstr "Vor {} Min."
+
+msgid "{} h ago"
+msgstr "Vor {} Std."
+
+msgid "{} d ago"
+msgstr "Vor {} T."
+
+msgid "Only loaded items will stay in memory until you quit. All local copies will be deleted, including pins that haven't loaded."
+msgstr "Nur geladene Einträge bleiben bis zum Beenden im Arbeitsspeicher. Alle lokalen Kopien werden gelöscht, auch noch nicht geladene angeheftete Einträge."
+
+msgid "Clear…"
+msgstr "Leeren…"
+
+msgid "Save status unknown"
+msgstr "Speicherstatus unbekannt"
+
+msgid "Local history unavailable"
+msgstr "Lokaler Verlauf nicht verfügbar"
+
+msgid "Retrying…"
+msgstr "Neuer Versuch…"
+
+msgid "No items loaded"
+msgstr "Keine Einträge geladen"
+
+msgid "Encrypted on this device"
+msgstr "Lokal verschlüsselt"
+
+msgid "Removing local copy…"
+msgstr "Lokale Kopie wird entfernt…"
+
+msgid "Saving encrypted copy…"
+msgstr "Wird verschlüsselt…"
+
+msgid "Go to recent"
+msgstr "Zu den neuesten"
+
+msgid "Fit to window"
+msgstr "Einpassen"
+
+msgid "Actual size"
+msgstr "Originalgröße"
+
+msgid "Paste canceled. Check the current clipboard contents."
+msgstr "Einfügen abgebrochen. Bitte prüfen Sie die Zwischenablage."
+
+msgid "Paste not confirmed. Check the target before pasting again."
+msgstr "Einfügen nicht bestätigt. Bitte vor dem erneuten Einfügen das Zielfeld prüfen."
+
+msgid "Copy only (Ctrl+Enter)"
+msgstr "Nur kopieren (Strg+Eingabe)"
+
+msgid "Copied without pasting. Check the clipboard and target field."
+msgstr "Kopiert, aber nicht eingefügt. Bitte Zwischenablage und Zielfeld prüfen."
+
+msgid "Item details"
+msgstr "Eintragsdetails"
+
+msgid "Copied at"
+msgstr "Kopiert am"
+
+msgid "Time unavailable"
+msgstr "Zeit nicht verfügbar"
+
+msgid "Retention"
+msgstr "Aufbewahrungsfrist"
+
+msgid "No expiry while pinned"
+msgstr "Angeheftete Einträge laufen nicht ab"
+
+msgid "Expires by {}"
+msgstr "Läuft spätestens am {} ab"
+
+msgid "History limits may remove this item sooner."
+msgstr "Bei vollem Verlauf kann dieser Eintrag früher entfernt werden."
+
+msgid "{n} character"
+msgid_plural "{n} characters"
+msgstr[0] "{n} Zeichen"
+msgstr[1] "{n} Zeichen"
+
+msgid "{n} line"
+msgid_plural "{n} lines"
+msgstr[0] "{n} Zeile"
+msgstr[1] "{n} Zeilen"
+
+msgid "Previous match"
+msgstr "Vorheriger Treffer"
+
+msgid "Next match"
+msgstr "Nächster Treffer"
+
+msgid "History changed. Unpin this item?"
+msgstr "Verlauf geändert. Eintrag lösen?"
+
+msgid "Unpin this item?"
+msgstr "Diesen Eintrag lösen?"
+
+msgid "This item is outside your history limits. Unpinning will remove it immediately."
+msgstr "Der Eintrag liegt außerhalb der Verlaufsgrenzen. Beim Lösen wird er sofort entfernt."
+
+msgid "Your unpinned history is full. The oldest unpinned item will be removed to make room."
+msgstr "Der Verlauf ist voll. Der älteste nicht angeheftete Eintrag wird entfernt, um Platz zu schaffen."
+
+msgid "Unpinning will delete the encrypted copy on this device. The item will stay in memory."
+msgstr "Beim Lösen wird die verschlüsselte Kopie auf diesem Gerät gelöscht. Der Eintrag bleibt im Arbeitsspeicher."
+
+msgid "Unpin and delete copy"
+msgstr "Lösen und Kopie löschen"
+
+msgid "Unpin and replace"
+msgstr "Lösen und ersetzen"
+
+msgid "Unpin and remove"
+msgstr "Lösen und entfernen"
+
+msgid "This item will stay in memory. Its encrypted copy and the oldest unpinned item will be removed."
+msgstr "Der Eintrag bleibt im Arbeitsspeicher. Seine verschlüsselte Kopie und der älteste nicht angeheftete Eintrag werden entfernt."
+
+msgid "History changed. Review the selection."
+msgstr "Verlauf geändert. Auswahl prüfen."
+
+msgid "Copy text for {} seconds"
+msgstr "Text für {} Sekunden kopieren"
+
+msgid "Only matching clipboard text is cleared. History stays unchanged."
+msgstr "Nur gleicher Text in der Zwischenablage wird gelöscht. Der Verlauf bleibt erhalten."
+
+msgid "Clear matching text in {} s"
+msgstr "Gleichen Text in {} s löschen"
+
+msgid "Keep"
+msgstr "Behalten"
+
+msgid "Cancel automatic clearing"
+msgstr "Automatisches Löschen abbrechen"
+
+msgid "{n} text item"
+msgid_plural "{n} text items"
+msgstr[0] "{n} Text"
+msgstr[1] "{n} Texte"
+
+msgid "{n} image"
+msgid_plural "{n} images"
+msgstr[0] "{n} Bild"
+msgstr[1] "{n} Bilder"
+
+msgid "{n} loaded pin included"
+msgid_plural "{n} loaded pins included"
+msgstr[0] "{n} geladener Favorit dabei"
+msgstr[1] "{n} geladene Favoriten dabei"
+
+msgid "{n} loaded pin protected"
+msgid_plural "{n} loaded pins protected"
+msgstr[0] "{n} geladener Favorit bleibt"
+msgstr[1] "{n} geladene Favoriten bleiben"
+
+msgid "{n} pinned item included"
+msgid_plural "{n} pinned items included"
+msgstr[0] "{n} angehefteter Eintrag dabei"
+msgstr[1] "{n} angeheftete Einträge dabei"
+
+msgid "{n} pinned item protected"
+msgid_plural "{n} pinned items protected"
+msgstr[0] "{n} angehefteter Eintrag bleibt"
+msgstr[1] "{n} angeheftete Einträge bleiben"
+
+msgid "Couldn’t save. Nothing was removed."
+msgstr "Speichern fehlgeschlagen. Nichts gelöscht."
+
+msgid "Select at least two text items."
+msgstr "Mindestens zwei Texte auswählen."
+
+msgid "Remove unavailable items to continue."
+msgstr "Nicht mehr verfügbare Einträge entfernen."
+
+msgid "The result is too long. Remove an item."
+msgstr "Zu lang. Einen Eintrag entfernen."
+
+msgid "This combination may contain a secret. Change the selection."
+msgstr "Mögliche Zugangsdaten. Auswahl ändern."
+
+msgid "Copy failed. Try again."
+msgstr "Kopieren fehlgeschlagen. Erneut versuchen."
+
+msgid "Combine text"
+msgstr "Texte kombinieren"
+
+msgid "Back to selection"
+msgstr "Zurück zur Auswahl"
+
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] "{n} ausgewählt"
+msgstr[1] "{n} ausgewählt"
+
+msgid "Showing 512 of {} characters"
+msgstr "512 von {} Zeichen sichtbar"
+
+msgid "No longer in history"
+msgstr "Nicht mehr im Verlauf"
+
+msgid "Text hidden"
+msgstr "Text ausgeblendet"
+
+msgid "Move item {} up"
+msgstr "Eintrag {} nach oben"
+
+msgid "Move item {} down"
+msgstr "Eintrag {} nach unten"
+
+msgid "Remove item {} from selection"
+msgstr "Eintrag {} aus der Auswahl entfernen"
+
+msgid "Separator"
+msgstr "Trennzeichen"
+
+msgid "New line"
+msgstr "Umbruch"
+
+msgid "Blank line"
+msgstr "Leerzeile"
+
+msgid "Space"
+msgstr "Abstand"
+
+msgid "None"
+msgstr "Keins"
+
+msgid "Comma"
+msgstr "Komma"
+
+msgid "Comma and space"
+msgstr "Komma und Leerzeichen"
+
+msgid "Copy combined text for {} seconds"
+msgstr "Kombinierten Text für {} Sekunden kopieren"
+
+msgid "Combine and copy"
+msgstr "Zusammen kopieren"
+
+msgid "Position {}"
+msgstr "Position {}"
+
+msgid "Add or remove text from selection"
+msgstr "Text zur Auswahl hinzufügen oder entfernen"
+
+msgid "Copy combined text"
+msgstr "Kombinierten Text kopieren"
+
+msgid "Review selection"
+msgstr "Vorschau"
+
+msgid "Reorder selected text"
+msgstr "Auswahl verschieben"
+
+msgid "Find in this item"
+msgstr "In diesem Eintrag suchen"
+
+msgid "Match case"
+msgstr "Groß-/Kleinschreibung beachten"
+
+msgid "Close find"
+msgstr "Suche schließen"
+
+msgid "Match"
+msgstr "Treffer"
+
+msgid "Line"
+msgstr "Zeile"
+
+msgid "Paragraph"
+msgstr "Absatz"
+
+msgid "Sensitive text. Copy blocked."
+msgstr "Vertraulicher Text. Kopieren gesperrt."
+
+msgid "Type to find a match"
+msgstr "Suchtext eingeben"
+
+msgid "Line {}"
+msgstr "Zeile {}"
+
+msgid "Copy excerpt for {} seconds"
+msgstr "Auszug für {} Sekunden kopieren"
+
+msgid "Copy excerpt"
+msgstr "Auszug kopieren"
+
+msgid "Find and copy an excerpt"
+msgstr "Auszug suchen und kopieren"
+
+msgid "Match, line or paragraph"
+msgstr "Treffer, Zeile oder Absatz"
+
+msgid "Clear matches…"
+msgstr "Treffer löschen…"
+
+msgid "Clear now"
+msgstr "Jetzt löschen"
+
+msgid "No items to remove"
+msgstr "Keine Einträge zum Entfernen"
+
+msgid "Remove this image from history?"
+msgstr "Dieses Bild aus dem Verlauf entfernen?"
+
+msgid "Remove this text from history?"
+msgstr "Diesen Text aus dem Verlauf entfernen?"
+
+msgid "Clear unpinned matches?"
+msgstr "Nicht angeheftete Treffer löschen?"
+
+msgid "The selection is no longer available."
+msgstr "Die Auswahl ist nicht mehr verfügbar."
+
+msgid "Any saved copy will also be removed. The system clipboard will stay unchanged."
+msgstr "Eine gespeicherte Kopie wird ebenfalls entfernt. Die Systemzwischenablage bleibt unverändert."
+
+msgid "Only the listed items and their saved copies will be removed. The system clipboard will stay unchanged."
+msgstr "Nur aufgelistete, nicht angeheftete Einträge und ihre Kopien werden entfernt. Die Systemzwischenablage bleibt unverändert."
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Review removal of one item"
+msgstr "Eintrag zum Entfernen prüfen"
+
+msgid "Review unpinned results"
+msgstr "Nicht angeheftete Treffer prüfen"
+
+msgid "Clearing couldn’t be confirmed. Check the clipboard."
+msgstr "Löschen nicht bestätigt. Bitte die Zwischenablage prüfen."
+
+msgid "Only loaded items will be removed. Unloaded items and the system clipboard will stay unchanged."
+msgstr "Nur geladene Einträge werden entfernt. Nicht geladene Einträge und die Systemzwischenablage bleiben unverändert."
+
+msgid "Remove {n} item"
+msgid_plural "Remove {n} items"
+msgstr[0] "{n} Eintrag löschen"
+msgstr[1] "{n} Einträge löschen"
+
+msgid "Clean up and copy"
+msgstr "Text aufbereiten"
+
+msgid "Trim"
+msgstr "Trimmen"
+
+msgid "One line"
+msgstr "Eine Zeile"
+
+msgid "Dedent"
+msgstr "Ausrücken"
+
+msgid "Clean link"
+msgstr "Link säubern"
+
+msgid "Original"
+msgstr "Original"
+
+msgid "Result"
+msgstr "Ergebnis"
+
+msgid "Show result"
+msgstr "Ergebnis zeigen"
+
+msgid "Show original"
+msgstr "Original zeigen"
+
+msgid "Viewing original"
+msgstr "Originalansicht"
+
+msgid "No link to clean"
+msgstr "Link unverändert"
+
+msgid "No changes"
+msgstr "Unverändert"
+
+msgid "Known tracking parameters removed"
+msgstr "Tracking-Parameter entfernt"
+
+msgid "Original stays in history"
+msgstr "Original bleibt erhalten"
+
+msgid "Copy result"
+msgstr "Ergebnis kopieren"
+
+msgid "Copy result for {} seconds"
+msgstr "Ergebnis für {} Sekunden kopieren"
+
+msgid "Clean up text or edit image"
+msgstr "Text aufbereiten oder Bild bearbeiten"
+
+msgid "Compare with original"
+msgstr "Mit Original vergleichen"
+
+msgid "Multiple lines · copy only"
+msgstr "Mehrzeilig · nur kopieren"
+
+msgid "Control characters · copy only"
+msgstr "Steuerzeichen · nur kopieren"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Add name"
+msgstr "Benennen"
+
+msgid "Rename"
+msgstr "Umbenennen"
+
+msgid "Named"
+msgstr "Benannt"
+
+msgid "Name clipboard item"
+msgstr "Eintrag benennen"
+
+msgid "Rename clipboard item"
+msgstr "Eintrag umbenennen"
+
+msgid "The name changed. Reopen to edit it."
+msgstr "Name geändert. Zum Bearbeiten erneut öffnen."
+
+msgid "Use up to {} characters."
+msgstr "Höchstens {} Zeichen verwenden."
+
+msgid "Use one line without control characters."
+msgstr "Nur eine Zeile ohne Steuerzeichen verwenden."
+
+msgid "This looks like sensitive information. Choose another name."
+msgstr "Möglicherweise sensible Daten. Bitte anderen Namen wählen."
+
+msgid "Searchable name"
+msgstr "Name für die Suche"
+
+msgid "Clear name"
+msgstr "Namen leeren"
+
+msgid "Naming an item does not pin it or change how it is saved."
+msgstr "Der Name ändert weder die Speicherung noch den Anheftstatus."
+
+msgid "Remove name"
+msgstr "Namen entfernen"
+
+msgid "Show selection"
+msgstr "Auswahl zeigen"

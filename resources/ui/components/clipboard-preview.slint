@@ -1,0 +1,386 @@
+import { ClipboardNames } from "../dialogs/clipboard-name.slint";
+import { ClipboardTextTools } from "clipboard-text-tools.slint";
+import { TextTransform } from "clipboard-transform.slint";
+import { PassageSearch } from "clipboard-passage.slint";
+import { ScrollView } from "std-widgets.slint";
+import { ClipboardItem } from "../models.slint";
+import { OksydTheme } from "../theme.slint";
+import { OksydButton } from "core.slint";
+
+export struct ClipboardMatch { start: int, end: int, index: int, count: int }
+export struct ClipboardDetails { captured: string, expires: string, characters: int, lines: int }
+
+// One per window. Only the selected, unmasked preview requests these values.
+export global ClipboardInspector {
+    callback refresh-ages([ClipboardItem]);
+    pure callback index-of(string, [ClipboardItem]) -> int;
+    pure callback locate(string, string, int) -> ClipboardMatch;
+    pure callback details(string, string, bool, string) -> ClipboardDetails;
+}
+
+component DetailsView inherits ScrollView {
+    in property <ClipboardDetails> data;
+    in property <ClipboardItem> item;
+    in property <bool> busy;
+    accessible-id: "clipboard-details";
+    accessible-role: groupbox;
+    accessible-label: @tr("Item details");
+    content-width: self.visible-width;
+    content-height: fields.preferred-height;
+    fields := VerticalLayout {
+        width: parent.width;
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text {
+                text: root.item.label == "" ? @tr("Name") : root.item.label;
+                color: root.item.label == "" ? OksydTheme.muted : OksydTheme.on-surface;
+                font-size: 14px;
+                wrap: char-wrap;
+                vertical-alignment: center;
+            }
+            OksydButton {
+                accessible-id: "clipboard-rename";
+                accessible-name: self.text + " (F2)";
+                text: root.item.label == "" ? @tr("Add name") : @tr("Rename");
+                enabled: !root.busy;
+                height: 28px;
+                textual: true;
+                accented: true;
+                clicked => { ClipboardNames.edit(root.item.id); }
+            }
+        }
+        Text {
+            text: @tr("Copied at");
+            color: OksydTheme.muted;
+            font-size: 13px;
+        }
+        Text {
+            text: root.data.captured == "" ? @tr("Time unavailable") : root.data.captured;
+            accessible-id: "clipboard-captured-at";
+            accessible-role: text;
+            color: OksydTheme.on-surface;
+            font-size: 15px;
+        }
+        Rectangle { height: 8px; }
+        Text {
+            text: @tr("Retention");
+            color: OksydTheme.muted;
+            font-size: 13px;
+        }
+        Text {
+            text: root.item.pinned ? @tr("No expiry while pinned")
+                : root.data.expires == "" ? @tr("Time unavailable") : @tr("Expires by {}", root.data.expires);
+            accessible-id: "clipboard-expiry";
+            accessible-role: text;
+            color: OksydTheme.on-surface;
+            wrap: word-wrap;
+            font-size: 15px;
+        }
+        if !root.item.pinned: Text {
+            text: @tr("History limits may remove this item sooner.");
+            color: OksydTheme.muted;
+            wrap: word-wrap;
+            font-size: 13px;
+        }
+    }
+}
+
+enum PreviewTool { none, find, transform }
+
+export component ClipPreview inherits Rectangle {
+    in property <ClipboardItem> item;
+    in property <string> query;
+    in property <bool> temporary;
+    in property <bool> busy;
+    in property <bool> compact;
+    private property <PreviewTool> tool;
+    private property <string> tool-id;
+    out property <bool> tools-open: root.tool != PreviewTool.none && root.inspectable && !root.is-image && root.item-id == root.tool-id;
+    private property <bool> finding: root.tools-open && root.tool == PreviewTool.find;
+    out property <bool> formatting: root.tools-open && root.tool == PreviewTool.transform;
+    out property <bool> tool-focused: (root.finding && finder.focused) || (root.formatting && formatter.focused);
+    callback tools-closed();
+    in property <image> image;
+    in property <string> text;
+    accessible-role: groupbox;
+    accessible-id: "clipboard-content-preview";
+    accessible-label: @tr("Preview");
+    border-radius: OksydTheme.corner + 2px;
+    background: root.tools-open ? transparent : OksydTheme.surface-container-low;
+    clip: true;
+
+    private property <bool> inspectable: root.visible && !root.temporary;
+    private property <string> item-id: root.item.id;
+    private property <bool> is-image: root.item.is-image;
+    private property <bool> actual-size;
+    private property <bool> info;
+    private property <int> step;
+    private property <ClipboardMatch> hit: root.inspectable && !root.is-image && root.query != ""
+        ? ClipboardInspector.locate(root.item-id, root.query, root.step) : {start: 0, end: 0, index: 0, count: 0};
+    private property <ClipboardDetails> data: root.inspectable
+        ? ClipboardInspector.details(root.item.captured-at, root.item.retention, root.item.pinned, root.text)
+        : {captured: "", expires: "", characters: 0, lines: 0};
+    private property <length> native-width: root.image.width * 1phx;
+    private property <length> native-height: root.image.height * 1phx;
+    private property <length> toolbar-height: root.inspectable ? 36px : 0px;
+
+    private property <length> previous-y;
+    public function close-tools() {
+        if root.tool == PreviewTool.none { return; }
+        root.tool = PreviewTool.none;
+        root.tool-id = "";
+        finder.reset();
+        root.reveal-hit();
+        viewport.content-y = root.previous-y;
+        root.tools-closed();
+    }
+    function open-tool(tool: PreviewTool) {
+        if !root.inspectable || root.is-image || root.busy { return; }
+        root.info = false;
+        root.previous-y = viewport.content-y;
+        root.tool-id = root.item-id;
+        root.tool = tool;
+        ClipboardTextTools.failed = false;
+        if root.finding {
+            finder.begin(root.hit.start);
+        } else {
+            formatter.begin(root.item.is-link, root.data.lines);
+        }
+        root.reveal-hit();
+    }
+    function scroll-preview(delta: int) {
+        viewport.content-y = clamp(viewport.content-y - delta * max(1px, viewport.visible-height - 24px),
+            min(0px, viewport.visible-height - viewport.content-height), 0px);
+    }
+
+    function reveal-hit() {
+        if root.formatting {
+            body.set-selection-offsets(0, 0);
+            viewport.content-y = 0px;
+            return;
+        }
+        if root.finding {
+            if finder.result.ready { body.set-selection-offsets(finder.result.end, finder.result.start); }
+            else { body.set-selection-offsets(0, 0); }
+            return;
+        }
+        // TextInput lays out the exact UTF-8 range. No markup, duplicate
+        // prefix measurement or modification of the item being copied.
+        body.set-selection-offsets(root.hit.end, root.hit.start);
+        if root.hit.count == 0 { viewport.content-y = 0px; }
+    }
+    function zoom(actual: bool) {
+        root.actual-size = actual;
+        viewport.content-x = 0px;
+        viewport.content-y = 0px;
+    }
+    function reset() {
+        root.step = 0;
+        root.zoom(false);
+        if root.visible && !root.is-image { root.reveal-hit(); }
+    }
+    function move-hit(delta: int) {
+        root.info = false;
+        if root.hit.count > 1 { root.step = mod(root.step + delta + root.hit.count, root.hit.count); }
+        root.reveal-hit();
+    }
+
+    public function handle-key(event: KeyEvent) -> EventResult {
+        if !root.inspectable { return reject; }
+        if root.finding { return finder.shortcut(event); }
+        if root.formatting { return formatter.shortcut(event); }
+        if !root.is-image && (ClipboardTextTools.find-key(event) || ClipboardTextTools.format-key(event)) {
+            if !event.repeat { root.open-tool(ClipboardTextTools.find-key(event) ? PreviewTool.find : PreviewTool.transform); }
+            return accept;
+        }
+        if event.modifiers.control && (event.text == "i" || event.text == "I") {
+            if !event.repeat { root.info = !root.info; }
+        } else if event.text == Key.Escape && root.info {
+            root.info = false;
+        } else if event.text == Key.F3 && root.hit.count > 0 {
+            root.move-hit(event.modifiers.shift ? -1 : 1);
+        } else if !root.info && event.modifiers.alt && (event.text == Key.PageDown || event.text == Key.PageUp) {
+            root.scroll-preview(event.text == Key.PageDown ? 1 : -1);
+        } else { return reject; }
+        return accept;
+    }
+    init => { root.reset(); }
+    changed item-id => { root.close-tools(); root.info = false; root.reset(); }
+    changed query => { root.close-tools(); root.reset(); }
+    changed temporary => { root.close-tools(); root.info = false; root.reset(); }
+    changed visible => {
+        // Ctrl+I opens the palette preview and its details in one key event.
+        if !root.visible { root.close-tools(); root.info = false; }
+        root.reset();
+    }
+    public function close-details() { root.info = false; }
+
+    finder := PassageSearch {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        visible: root.finding;
+        compact: root.compact;
+        enabled: root.finding && !root.busy;
+        item-id: root.item-id;
+        close => { root.close-tools(); }
+        scroll(delta) => { root.scroll-preview(delta); }
+        changed result => { if root.finding { root.reveal-hit(); } }
+    }
+    formatter := TextTransform {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        visible: root.formatting;
+        compact: root.compact;
+        enabled: root.formatting && !root.busy;
+        item-id: root.item-id;
+        characters: root.data.characters;
+        close => { root.close-tools(); }
+        scroll(delta) => { root.scroll-preview(delta); }
+        changed output => { if root.formatting { root.reveal-hit(); } }
+    }
+    if root.tools-open: Rectangle {
+        y: finder.header;
+        height: max(0px, parent.height - self.y - finder.footer);
+        background: OksydTheme.surface-container-low;
+        border-radius: OksydTheme.corner;
+    }
+    viewport := ScrollView {
+        visible: !root.info;
+        x: root.is-image ? 0px : 14px;
+        y: root.tools-open ? finder.header + 8px : root.is-image ? 0px : 12px;
+        width: max(1px, parent.width - 2 * self.x);
+        height: max(1px, parent.height - self.y - (root.tools-open ? finder.footer + 8px : self.y + root.toolbar-height));
+        private property <bool> native: root.inspectable && root.actual-size;
+        mouse-drag-pan-enabled: self.native;
+        content-width: self.native ? max(self.visible-width, root.native-width) : self.visible-width;
+        content-height: !root.is-image ? body.preferred-height
+            : self.native ? max(self.visible-height, root.native-height) : self.visible-height;
+
+        if root.is-image: Image {
+            accessible-role: AccessibleRole.image;
+            accessible-id: "clipboard-preview-image";
+            private property <float> scale: min(viewport.visible-width / max(1px, root.native-width),
+                viewport.visible-height / max(1px, root.native-height));
+            width: viewport.native ? root.native-width : root.native-width * self.scale;
+            height: viewport.native ? root.native-height : root.native-height * self.scale;
+            x: (viewport.content-width - self.width) / 2;
+            y: (viewport.content-height - self.height) / 2;
+            source: root.image;
+            image-fit: contain;
+            image-rendering: viewport.native ? pixelated : smooth;
+        }
+        body := TextInput {
+            visible: !root.is-image;
+            accessible-role: AccessibleRole.text;
+            accessible-id: "clipboard-preview-text";
+            text: root.is-image ? "" : root.formatting && formatter.output != "" ? formatter.output : root.text;
+            enabled: false;
+            read-only: true;
+            single-line: false;
+            text-cursor-width: 0px;
+            width: viewport.visible-width;
+            height: self.preferred-height;
+            vertical-alignment: top;
+            wrap: word-wrap;
+            color: OksydTheme.on-surface;
+            selection-background-color: OksydTheme.primary;
+            selection-foreground-color: OksydTheme.on-primary;
+            font-size: 14px;
+            cursor-position-changed(point) => {
+                viewport.content-y = clamp(viewport.visible-height * 0.3 - point.y,
+                    min(0px, viewport.visible-height - viewport.content-height), 0px);
+            }
+        }
+    }
+    if root.inspectable && root.info: DetailsView {
+        height: parent.height - root.toolbar-height;
+        y: 0px;
+        data: root.data;
+        item: root.item;
+        busy: root.busy;
+    }
+    if root.inspectable && !root.tools-open: HorizontalLayout {
+        y: parent.height - self.height;
+        height: root.toolbar-height;
+        padding-left: 12px;
+        padding-right: 4px;
+        spacing: 4px;
+        cross-axis-alignment: center;
+        Text {
+            text: root.is-image ? "\{root.image.width} × \{root.image.height}"
+                : @tr("{n} character" | "{n} characters" % root.data.characters) + " · "
+                    + @tr("{n} line" | "{n} lines" % root.data.lines);
+            accessible-id: "clipboard-content-size";
+            accessible-role: AccessibleRole.text;
+            font-size: 12px;
+            color: OksydTheme.muted;
+            horizontal-stretch: 1;
+            overflow: elide;
+        }
+        if !root.info && root.hit.count > 0: Text {
+            text: "\{root.hit.index} / \{root.hit.count}";
+            accessible-role: AccessibleRole.text;
+            accessible-id: "clipboard-match-count";
+            color: OksydTheme.primary;
+            font-size: 13px;
+            horizontal-stretch: 0;
+        }
+        if !root.info && root.hit.count > 1: OksydButton {
+            accessible-id: "clipboard-match-previous";
+            accessible-name: @tr("Previous match") + " (Shift+F3)";
+            icon: @image-url("../../assets/icons/chevron-up.svg");
+            compact: true; textual: true;
+            height: 28px;
+            clicked => { root.move-hit(-1); }
+        }
+        if !root.info && root.hit.count > 1: OksydButton {
+            accessible-id: "clipboard-match-next";
+            accessible-name: @tr("Next match") + " (F3)";
+            icon: @image-url("../../assets/icons/chevron.svg");
+            compact: true; textual: true;
+            height: 28px;
+            clicked => { root.move-hit(1); }
+        }
+        if !root.info && root.is-image && root.image.width > 0: OksydButton {
+            accessible-id: root.actual-size ? "clipboard-preview-fit" : "clipboard-preview-actual";
+            accessible-name: root.actual-size ? @tr("Fit to window") : @tr("Actual size");
+            text: root.actual-size ? @tr("Fit to window") : "100%";
+            compact: !root.actual-size;
+            width: root.actual-size ? self.min-width : 56px;
+            height: 26px;
+            label-size: 12px;
+            clicked => { root.zoom(!root.actual-size); }
+        }
+        if !root.info && !root.is-image: OksydButton {
+            accessible-id: "clipboard-passage-open";
+            accessible-name: @tr("Find and copy an excerpt") + " (Ctrl+G)";
+            icon: @image-url("../../assets/icons/search.svg");
+            enabled: !root.busy;
+            tab-focusable: !root.compact;
+            compact: true;
+            textual: true;
+            height: 28px;
+            clicked => { root.open-tool(PreviewTool.find); }
+        }
+        if !root.info && !root.is-image: OksydButton {
+            accessible-id: "clipboard-transform-open";
+            accessible-name: @tr("Clean up and copy") + " (Ctrl+E)";
+            icon: @image-url("../../assets/icons/edit.svg");
+            enabled: !root.busy;
+            tab-focusable: !root.compact;
+            compact: true;
+            textual: true;
+            height: 28px;
+            clicked => { root.open-tool(PreviewTool.transform); }
+        }
+        OksydButton {
+            accessible-id: "clipboard-details-toggle";
+            accessible-name: (root.info ? @tr("Back") : @tr("Item details")) + " (Ctrl+I)";
+            icon: root.info ? @image-url("../../assets/icons/close.svg") : @image-url("../../assets/icons/info.svg");
+            compact: true; textual: true;
+            selected: root.info;
+            height: 28px;
+            clicked => { root.info = !root.info; }
+        }
+    }
+}

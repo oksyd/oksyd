@@ -1,14 +1,17 @@
+import { ClipboardComposer } from "../components/clipboard-composer.slint";
+import { ClipboardPins, ClipboardReview, ClipboardReviewDialog } from "../dialogs/clipboard-review.slint";
 import { OksydTheme } from "../theme.slint";
 import { OksydWindow } from "../components/window.slint";
-import { ApplicationActionItem, ApplicationItem, ClipboardFilter, ClipboardItem, PasskeyItem, TotpItem } from "../models.slint";
+import { ApplicationActionItem, ApplicationItem, ClipboardClearPreview, ClipboardClearResult, ClipboardFilter, ClipboardItem, ClipboardStorageStatus, PasskeyItem, TotpItem, ClipboardPrivacyState, ClipboardPrivacyAction, ClipboardNotice } from "../models.slint";
 import { ApplicationsView } from "../views/applications.slint";
 import { ClipboardView } from "../views/clipboard.slint";
 import { TotpView } from "../views/totp.slint";
-import { ClipboardStorageStatus, SettingsView, ShortcutTarget } from "../views/settings.slint";
+import { SettingsView, ShortcutTarget } from "../views/settings.slint";
 import { PasskeysView } from "../views/passkeys.slint";
 import { PasskeyManagerDialog } from "../dialogs/passkey-manager.slint";
 import { ApplicationInspector } from "../views/application-inspector.slint";
 import { ShortcutPanel, ShortcutContext } from "../dialogs/shortcuts.slint";
+import { ClipboardDialog, ClipboardPrompt } from "../dialogs/clipboard.slint";
 import { ConfigImportDialog } from "../dialogs/config-backup.slint";
 import { TotpBackupDialog, TotpBulkDeleteDialog, TotpDeleteDialog, TotpFormDialog } from "../dialogs/totp.slint";
 import { WorkspaceHeader, OksydButton } from "../components/core.slint";
@@ -110,7 +113,34 @@ export component MainWindow inherits OksydWindow {
     in-out property <int> shell-timeout-seconds: 30;
     in-out property <int> clipboard-clear-preference: 1;
     in-out property <bool> clipboard-history-enabled: false;
-    in-out property <bool> clipboard-persistent;
+    in property <bool> clipboard-persistent;
+    in property <bool> clipboard-pinned-only;
+    in property <bool> clipboard-record-images: true;
+    in property <bool> clipboard-images-in-memory;
+    in property <bool> clipboard-protect-remote: true;
+    in property <ClipboardPrivacyState> privacy;
+    in property <ClipboardNotice> clipboard-notice;
+    callback privacy-action(ClipboardPrivacyAction) -> bool;
+    callback privacy-active-changed(bool);
+    callback clipboard-session-changed(bool, bool);
+    callback clipboard-policy-applied();
+    private property <bool> mode-active: root.privacy.active;
+    changed mode-active => { root.privacy-active-changed(root.privacy.active); }
+    private property <ClipboardPrompt> clipboard-prompt;
+    private property <int> clipboard-choice;
+    public function open-clipboard-preferences(clear: bool) {
+        if root.close-blocked || root.modal-visible { return; }
+        if clear {
+            root.clipboard-prompt = ClipboardPrompt.clear;
+        } else {
+            root.settings-section = 2;
+            root.active-page = 2;
+        }
+    }
+    function dismiss-clipboard-prompt() {
+        root.clipboard-prompt = ClipboardPrompt.none;
+        root.restore-main-focus();
+    }
     in-out property <int> clipboard-retention: 1;
     in-out property <int> clipboard-limit: 1;
     in property <ClipboardStorageStatus> clipboard-storage-status;
@@ -124,14 +154,16 @@ export component MainWindow inherits OksydWindow {
     in-out property <string> clipboard-query;
     in-out property <int> clipboard-selection;
     out property <ClipboardFilter> clipboard-filter: clipboard-view.category;
-    in-out property <bool> clipboard-confirming;
     out property <bool> clipboard-visible: root.active-page == 3 && root.presented
         && root.clipboard-history-enabled;
+    public function reset-clipboard-view() { root.clear-clipboard-view(); }
     function clear-clipboard-view() {
+        ClipboardComposer.cancel();
+        ClipboardReview.cancel();
+        clipboard-view.conceal();
         clipboard-view.reset-filter();
         root.clipboard-query = "";
         root.clipboard-selection = 0;
-        root.clipboard-confirming = false;
         root.clipboard-items = [];
         root.clipboard-pinned-count = 0;
     }
@@ -139,6 +171,8 @@ export component MainWindow inherits OksydWindow {
         if root.clipboard-visible { root.refresh-clipboard(false); }
         else { root.clear-clipboard-view(); }
     }
+    public function save-list-scroll() -> int { return clipboard-view.save-list-scroll(); }
+    public function restore-list-scroll(before: int, after: int) { clipboard-view.restore-list-scroll(before, after); }
     public function reveal-clipboard-selection() {
         clipboard-view.reveal-selection();
     }
@@ -174,6 +208,7 @@ export component MainWindow inherits OksydWindow {
     in-out property <string> totp-issuer;
     in-out property <string> totp-saved-issuer;
     in-out property <string> totp-secret;
+    in-out property <bool> totp-qr-removable;
     in-out property <string> totp-form-error;
     in-out property <int> totp-algorithm: 0;
     in-out property <int> totp-saved-algorithm: 0;
@@ -239,13 +274,14 @@ export component MainWindow inherits OksydWindow {
         || root.passkey-manager-password-visible;
     private property <bool> vault-open: root.show-passkey-manager && root.passkey-manager-unlocked;
     private property <bool> vault-dialog: root.show-passkey-manager && root.passkey-manager-mode >= 2;
-    out property <bool> modal-visible: root.vault-dialog
+    out property <bool> modal-visible: ClipboardReview.open || root.vault-dialog
         || root.show-totp-form
         || root.show-totp-backup
         || root.show-delete-confirmation
         || root.show-bulk-totp-delete
         || (root.show-application-details && (!root.inline-inspector || root.application-details-dirty))
         || root.show-shortcuts
+        || root.clipboard-prompt != ClipboardPrompt.none
         || root.show-config-import;
 
     callback open-launcher();
@@ -273,6 +309,7 @@ export component MainWindow inherits OksydWindow {
     callback import-totp-uri(string);
     callback scan-totp-qr-clipboard();
     callback scan-totp-qr-file();
+    callback finish-totp-qr(bool);
     callback delete-totp(string);
     callback backup-totp(int, string);
     callback cancel-totp-backup();
@@ -287,7 +324,12 @@ export component MainWindow inherits OksydWindow {
     callback set-shell-timeout(int);
     callback set-clipboard-clear(int);
     callback set-clipboard-history(bool);
-    callback set-clipboard-persistent(bool);
+    callback set-clipboard-scope(int, bool);
+    callback set-clipboard-record-images(bool);
+    callback set-clipboard-images-in-memory(bool, bool);
+    callback set-clipboard-protect-remote(bool);
+    pure callback preview-clipboard-clear(int, bool) -> ClipboardClearPreview;
+    pure callback count-pruned(bool, int) -> int;
     callback set-clipboard-retention(int);
     callback set-clipboard-limit(int);
     callback retry-clipboard-storage();
@@ -295,12 +337,11 @@ export component MainWindow inherits OksydWindow {
     callback refresh-clipboard(bool);
     callback copy-clipboard-item(string);
     callback pin-clipboard-item(string);
-    callback remove-clipboard-item(string);
+    pin-clipboard-item(id) => { ClipboardPins.toggle(id); }
     callback edit-clipboard-item(string);
-    callback clear-unpinned();
     pure callback clipboard-preview-text(string) -> string;
     pure callback clipboard-preview-image(string) -> image;
-    callback clear-clipboard-history();
+    callback clear-clipboard-history(int, bool, bool, string) -> ClipboardClearResult;
     callback set-file-search(bool);
     callback choose-file-search-roots();
     callback clear-file-search-roots();
@@ -410,7 +451,13 @@ export component MainWindow inherits OksydWindow {
         root.restore-main-focus();
     }
 
+    public function reset-totp-qr() {
+        root.finish-totp-qr(false);
+        root.totp-qr-removable = false;
+    }
+
     public function close-totp-form() {
+        root.reset-totp-qr();
         root.totp-edit-id = "";
         root.totp-name = "";
         root.totp-issuer = "";
@@ -429,6 +476,7 @@ export component MainWindow inherits OksydWindow {
     }
 
     public function open-new-totp-form() {
+        root.reset-totp-qr();
         root.totp-edit-id = "";
         root.totp-name = "";
         root.totp-saved-name = "";
@@ -453,6 +501,7 @@ export component MainWindow inherits OksydWindow {
         digits: int,
         period: int,
     ) {
+        root.reset-totp-qr();
         root.totp-edit-id = id;
         root.totp-name = name;
         root.totp-saved-name = name;
@@ -512,7 +561,9 @@ export component MainWindow inherits OksydWindow {
     }
 
     public function prepare-for-hide() {
+        ClipboardReview.cancel();
         root.presented = false;
+        root.clipboard-prompt = ClipboardPrompt.none;
         root.clear-clipboard-view();
         root.conceal-totp();
         if root.has-vault-state {
@@ -582,7 +633,19 @@ export component MainWindow inherits OksydWindow {
         height: parent.height;
         opacity: root.entrance-progress;
 
+        capture-key-released(event) => {
+            if event.text == Key.F8 { clipboard-view.conceal(); }
+            return reject;
+        }
         capture-key-pressed(event) => {
+            if ClipboardReview.open { return reject; }
+            if root.clipboard-prompt != ClipboardPrompt.none && event.text == Key.Escape {
+                root.dismiss-clipboard-prompt();
+                return accept;
+            }
+            if root.active-page == 3 && !root.modal-visible && clipboard-view.privacy-key(event) == accept {
+                return accept;
+            }
             if root.settings-recording-shortcut && event.text != Key.Escape {
                 return reject;
             }
@@ -655,10 +718,6 @@ export component MainWindow inherits OksydWindow {
                         return accept;
                     }
                     root.close-totp-form();
-                    return accept;
-                }
-                if root.clipboard-confirming && root.active-page == 3 {
-                    root.clipboard-confirming = false;
                     return accept;
                 }
                 if root.show-application-details && !root.busy {
@@ -902,20 +961,22 @@ export component MainWindow inherits OksydWindow {
 
             clipboard-view := ClipboardView {
                 visible: root.active-page == 3;
+                privacy: root.privacy;
+                clipboard-notice: root.clipboard-notice;
+                privacy-action(id) => { root.privacy-action(id); }
                 items: root.clipboard-items;
                 pinned-count: root.clipboard-pinned-count;
                 history-enabled: root.clipboard-history-enabled;
+                storage-status: root.clipboard-storage-status;
+                retry-storage => { root.retry-clipboard-storage(); }
                 busy: root.busy;
                 query <=> root.clipboard-query;
                 selection <=> root.clipboard-selection;
-                confirming <=> root.clipboard-confirming;
                 enable-history => { root.set-clipboard-history(true); }
                 filter => { root.refresh-clipboard(false); }
                 copy(id) => { root.copy-clipboard-item(id); }
                 pin(id) => { root.pin-clipboard-item(id); }
-                remove(id) => { root.remove-clipboard-item(id); }
                 edit(id) => { root.edit-clipboard-item(id); }
-                clear-unpinned => { root.clear-unpinned(); }
                 preview-image(id) => { return root.clipboard-preview-image(id); }
                 preview-text(id) => { return root.clipboard-preview-text(id); }
             }
@@ -996,7 +1057,18 @@ export component MainWindow inherits OksydWindow {
                 shell-timeout-seconds: root.shell-timeout-seconds;
                 clipboard-clear-preference: root.clipboard-clear-preference;
                 clipboard-history-enabled <=> root.clipboard-history-enabled;
-                clipboard-persistent <=> root.clipboard-persistent;
+                clipboard-persistent: root.clipboard-persistent;
+                clipboard-pinned-only: root.clipboard-pinned-only;
+                clipboard-record-images: root.clipboard-record-images;
+                clipboard-images-in-memory: root.clipboard-images-in-memory;
+                clipboard-protect-remote: root.clipboard-protect-remote;
+                clipboard-prompt(prompt, choice) => {
+                    root.clipboard-choice = choice;
+                    root.clipboard-prompt = prompt;
+                }
+                privacy: root.privacy;
+                privacy-action(action) => { root.privacy-action(action); }
+                count-pruned(retention, index) => { return root.count-pruned(retention, index); }
                 clipboard-retention: root.clipboard-retention;
                 clipboard-limit: root.clipboard-limit;
                 clipboard-storage-status: root.clipboard-storage-status;
@@ -1039,13 +1111,12 @@ export component MainWindow inherits OksydWindow {
                 set-clipboard-history(enabled) => {
                     root.set-clipboard-history(enabled);
                 }
-                set-clipboard-persistent(enabled) => { root.set-clipboard-persistent(enabled); }
+                set-clipboard-record-images(enabled) => { root.set-clipboard-record-images(enabled); }
+                set-clipboard-protect-remote(enabled) => { root.set-clipboard-protect-remote(enabled); }
                 set-clipboard-retention(index) => { root.set-clipboard-retention(index); }
                 set-clipboard-limit(index) => { root.set-clipboard-limit(index); }
                 retry-clipboard-storage => { root.retry-clipboard-storage(); }
-                clear-clipboard-history => {
-                    root.clear-clipboard-history();
-                }
+
                 set-file-search(enabled) => {
                     root.set-file-search(enabled);
                 }
@@ -1207,6 +1278,8 @@ export component MainWindow inherits OksydWindow {
         if root.show-totp-form: TotpFormDialog {
             busy: root.busy;
             dirty: root.totp-form-dirty;
+            qr-removable: root.totp-qr-removable;
+            exclude-qr => { root.finish-totp-qr(true); }
             totp-edit-id <=> root.totp-edit-id;
             totp-name <=> root.totp-name;
             totp-issuer <=> root.totp-issuer;
@@ -1219,6 +1292,7 @@ export component MainWindow inherits OksydWindow {
                 root.save-totp(id, name, issuer, secret, algorithm, digits, period, copy-after);
             }
             import-totp-uri(uri) => {
+                root.reset-totp-qr();
                 root.import-totp-uri(uri);
             }
             scan-qr-clipboard => { root.scan-totp-qr-clipboard(); }
@@ -1272,6 +1346,31 @@ export component MainWindow inherits OksydWindow {
             }
         }
 
+        if root.clipboard-prompt != ClipboardPrompt.none: ClipboardDialog {
+            prompt: root.clipboard-prompt;
+            persistent: root.clipboard-persistent;
+            storage-status: root.clipboard-storage-status;
+            choice: root.clipboard-choice;
+            count-pruned(retention, index) => { return root.count-pruned(retention, index); }
+            preview-clear(range, pins) => { return root.preview-clipboard-clear(range, pins); }
+            dismiss => { root.dismiss-clipboard-prompt(); }
+            clear(range, include, system, identity) => {
+                let result = root.clear-clipboard-history(range, include, system, identity);
+                if result == ClipboardClearResult.cleared { root.dismiss-clipboard-prompt(); }
+                return result;
+            }
+            confirm(include) => {
+                let prompt = root.clipboard-prompt;
+                root.dismiss-clipboard-prompt();
+                if prompt == ClipboardPrompt.disable { root.set-clipboard-history(false); }
+                else if prompt == ClipboardPrompt.retention { root.set-clipboard-retention(root.clipboard-choice); }
+                else if prompt == ClipboardPrompt.limit { root.set-clipboard-limit(root.clipboard-choice); }
+                else if prompt == ClipboardPrompt.images { root.set-clipboard-images-in-memory(!root.clipboard-images-in-memory, include); }
+                else { root.set-clipboard-scope(root.clipboard-choice, include); }
+            }
+            images-in-memory: root.clipboard-images-in-memory;
+        }
+
         if root.show-config-import: ConfigImportDialog {
             favorites: root.config-import-favorites;
             application-preferences: root.config-import-application-preferences;
@@ -1314,4 +1413,7 @@ export component MainWindow inherits OksydWindow {
         duration: OksydTheme.entrance;
         easing: ease-out;
     }
+    private property <bool> review-open: ClipboardReview.open;
+    changed review-open => { if !root.review-open && root.presented { root.restore-main-focus(); } }
+    if root.review-open: ClipboardReviewDialog { }
 }

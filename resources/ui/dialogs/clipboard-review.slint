@@ -1,0 +1,193 @@
+import { ClipboardNames, ClipboardNameDialog } from "clipboard-name.slint";
+import { ClipboardCleanup, RemovalScope } from "../components/clipboard-cleanup.slint";
+import { OksydTheme } from "../theme.slint";
+import { ModalFocusSentinel, OksydButton, OksydDialog } from "../components/core.slint";
+
+export enum UnpinEffect { none, remove-self, remove-other, remove-other-and-saved, remove-saved }
+export struct UnpinRequest {
+    id: string,
+    effect: UnpinEffect,
+    displaced-id: string,
+}
+
+export global ClipboardPins {
+    callback change(UnpinRequest) -> UnpinRequest;
+    out property <UnpinRequest> request;
+    out property <bool> open: self.request.effect != UnpinEffect.none;
+    out property <bool> revised;
+
+    public function toggle(id: string) {
+        if ClipboardReview.open || id == "" { return; }
+        self.request = self.change({ id: id, effect: UnpinEffect.none, displaced-id: "" });
+    }
+    public function cancel() {
+        self.request = { id: "", effect: UnpinEffect.none, displaced-id: "" };
+        self.revised = false;
+    }
+    public function confirm() {
+        if !self.open { return; }
+        // The policy or the oldest unpinned item may have changed while
+        // the dialog was open. Never extend consent to a different removal.
+        let next = self.change(self.request);
+        if next.effect == UnpinEffect.none {
+            self.cancel();
+        } else {
+            self.request = next;
+            self.revised = true;
+        }
+    }
+}
+
+// Each clipboard surface closes its current dialog on hide or privacy changes.
+export global ClipboardReview {
+    out property <bool> open: ClipboardPins.open || ClipboardCleanup.open || ClipboardNames.open;
+    in-out property <bool> focused;
+    changed open => { if !self.open { self.focused = false; } }
+    public function cancel() {
+        ClipboardPins.cancel();
+        ClipboardCleanup.cancel();
+        ClipboardNames.cancel();
+        self.focused = false;
+    }
+}
+
+component DestructiveReview inherits Rectangle {
+    private property <bool> removing: ClipboardCleanup.open;
+    private property <bool> single: ClipboardCleanup.scope == RemovalScope.item;
+    private property <bool> unavailable: root.removing && ClipboardCleanup.count == 0;
+    private property <string> removal-heading: root.unavailable ? @tr("No items to remove")
+        : root.single ? (ClipboardCleanup.reviewed.image-count > 0 ? @tr("Remove this image from history?") : @tr("Remove this text from history?"))
+        : ClipboardCleanup.scope == RemovalScope.matches ? @tr("Clear unpinned matches?") : @tr("Clear unpinned items?");
+    private property <string> removal-detail: root.unavailable ? @tr("The selection is no longer available.")
+        : ClipboardCleanup.reviewed.awaiting-restore ? @tr("Only loaded items will be removed. Unloaded items and the system clipboard will stay unchanged.")
+        : root.single ? @tr("Any saved copy will also be removed. The system clipboard will stay unchanged.")
+        : @tr("Only the listed items and their saved copies will be removed. The system clipboard will stay unchanged.");
+    function submit() {
+        if root.removing { ClipboardCleanup.confirm(); } else { ClipboardPins.confirm(); }
+        if ClipboardReview.open { cancel.focus(); }
+    }
+    private property <UnpinEffect> effect: ClipboardPins.request.effect;
+    private property <string> heading: root.removing ? root.removal-heading : ClipboardPins.revised
+        ? @tr("History changed. Unpin this item?") : @tr("Unpin this item?");
+    private property <string> detail: root.removing ? root.removal-detail : root.effect == UnpinEffect.remove-self
+        ? @tr("This item is outside your history limits. Unpinning will remove it immediately.")
+        : root.effect == UnpinEffect.remove-other-and-saved
+        ? @tr("This item will stay in memory. Its encrypted copy and the oldest unpinned item will be removed.")
+        : root.effect == UnpinEffect.remove-other
+        ? @tr("Your unpinned history is full. The oldest unpinned item will be removed to make room.")
+        : @tr("Unpinning will delete the encrypted copy on this device. The item will stay in memory.");
+    private property <bool> buttons-focused: cancel.focused || apply.focused;
+    changed buttons-focused => { ClipboardReview.focused = ClipboardReview.open && root.buttons-focused; }
+
+    background: OksydTheme.scrim;
+    TouchArea { clicked => { ClipboardReview.cancel(); } }
+    FocusScope {
+        focus-on-click: false;
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                ClipboardReview.cancel();
+                return accept;
+            }
+            if root.removing && event.modifiers.control && event.text == "\n" {
+                if !event.repeat { root.submit(); }
+                return accept;
+            }
+            if event.text == Key.Tab || (!event.repeat && (event.text == " " || event.text == "\n")) {
+                return reject;
+            }
+            return accept;
+        }
+        OksydDialog {
+            init => {
+                cancel.focus();
+                ClipboardReview.focused = root.buttons-focused;
+            }
+            accessible-id: root.removing ? "clipboard-remove-dialog" : "clipboard-unpin-dialog";
+            accessible-name: root.heading;
+            accessible-description: root.detail;
+            width: min(420px, parent.width - 28px);
+            height: min(parent.height - 28px, body.preferred-height);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            ModalFocusSentinel { entered => { if root.unavailable { cancel.focus(); } else { apply.focus(); } } }
+            body := VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text {
+                    text: root.heading;
+                    color: OksydTheme.on-surface;
+                    font-size: 18px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if root.removing && root.single && !root.unavailable && ClipboardCleanup.reviewed.copied-at != "": Text {
+                    accessible-id: "clipboard-removal-time";
+                    accessible-role: text;
+                    text: @tr("Copied at") + "  " + ClipboardCleanup.reviewed.copied-at;
+                    color: OksydTheme.on-surface;
+                    font-size: 14px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if root.removing && !root.single && !root.unavailable: Text {
+                    accessible-role: text;
+                    accessible-id: "clipboard-removal-count";
+                    text: (ClipboardCleanup.reviewed.text-count > 0 ? @tr("{n} text item" | "{n} text items" % ClipboardCleanup.reviewed.text-count) : "")
+                        + (ClipboardCleanup.reviewed.text-count > 0 && ClipboardCleanup.reviewed.image-count > 0 ? "  ·  " : "")
+                        + (ClipboardCleanup.reviewed.image-count > 0 ? @tr("{n} image" | "{n} images" % ClipboardCleanup.reviewed.image-count) : "")
+                        + (ClipboardCleanup.reviewed.pins > 0 ? "  ·  "
+                            + @tr("{n} pinned item protected" | "{n} pinned items protected" % ClipboardCleanup.reviewed.pins) : "");
+                    color: OksydTheme.primary;
+                    font-size: 14px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.detail;
+                    color: OksydTheme.on-surface-variant;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                if root.removing && !root.unavailable && ClipboardCleanup.warning != "": Text {
+                    accessible-role: text;
+                    accessible-id: "clipboard-unpinned-revised";
+                    text: ClipboardCleanup.warning;
+                    color: OksydTheme.error;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { horizontal-stretch: 1; }
+                    cancel := OksydButton {
+                        accessible-id: root.removing ? "clipboard-remove-cancel" : "clipboard-unpin-cancel";
+                        text: root.unavailable ? @tr("Close") : @tr("Cancel");
+                        clicked => { ClipboardReview.cancel(); }
+                    }
+                    apply := OksydButton {
+                        accessible-id: root.removing ? "clipboard-confirm-clear" : "clipboard-unpin-confirm";
+                        visible: !root.unavailable;
+                        enabled: !root.unavailable;
+                        accessible-name: self.text + (root.removing ? " (Ctrl+Enter)" : "");
+                        text: root.removing ? (root.single ? @tr("Remove")
+                            : @tr("Remove {n} item" | "Remove {n} items" % ClipboardCleanup.count))
+                            : root.effect == UnpinEffect.remove-saved ? @tr("Unpin and delete copy")
+                            : root.effect == UnpinEffect.remove-other || root.effect == UnpinEffect.remove-other-and-saved ? @tr("Unpin and replace")
+                            : @tr("Unpin and remove");
+                        destructive: true;
+                        clicked => { root.submit(); }
+                    }
+                }
+            }
+            ModalFocusSentinel { entered => { cancel.focus(); } }
+        }
+    }
+}
+
+export component ClipboardReviewDialog inherits Rectangle {
+    if ClipboardNames.open: ClipboardNameDialog {
+        init => { ClipboardReview.focused = self.focused; }
+        changed focused => { ClipboardReview.focused = ClipboardNames.open && self.focused; }
+    }
+    if !ClipboardNames.open: DestructiveReview { }
+}

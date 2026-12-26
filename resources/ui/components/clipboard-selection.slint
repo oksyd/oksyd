@@ -1,0 +1,72 @@
+import { ClipboardComposer, ComposeStatus } from "clipboard-composer.slint";
+import { OksydTheme } from "../theme.slint";
+import { OksydButton } from "core.slint";
+
+// A composition always copies. It never inherits paste-on-Enter from the palette.
+export global ComposeKeys {
+    public pure function shortcut(event: KeyEvent) -> bool {
+        return event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
+            && (event.text == "j" || event.text == "J");
+    }
+    public function reorder(event: KeyEvent, id: string) -> EventResult {
+        if !event.modifiers.control || !event.modifiers.shift
+            || (event.text != Key.UpArrow && event.text != Key.DownArrow) { return reject; }
+        let index = ClipboardComposer.position(id) - 1;
+        let delta = event.text == Key.UpArrow ? -1 : 1;
+        if index >= 0 && index + delta >= 0 && index + delta < ClipboardComposer.entries.length {
+            ClipboardComposer.move-item(index, delta);
+        }
+        return accept;
+    }
+    public function submit(timed: bool) {
+        if ClipboardComposer.status == ComposeStatus.ready || ClipboardComposer.status == ComposeStatus.failed {
+            ClipboardComposer.submit(timed);
+        }
+    }
+}
+
+export component StartComposition inherits OksydButton {
+    in property <string> item-id;
+    accessible-id: "clipboard-compose-start";
+    accessible-name: @tr("Combine text") + " (Ctrl+J)";
+    compact: true;
+    textual: true;
+    icon: @image-url("../../assets/icons/combine.svg");
+    clicked => { ClipboardComposer.toggle(root.item-id); }
+}
+
+export component CompositionFooter inherits HorizontalLayout {
+    in property <bool> enabled;
+    callback review();
+    spacing: 6px;
+    cross-axis-alignment: center;
+    OksydButton {
+        tab-focusable: false;
+        textual: true;
+        enabled: root.enabled;
+        text: @tr("Cancel");
+        accessible-id: "clipboard-compose-exit";
+        clicked => { ClipboardComposer.cancel(); }
+    }
+    Text {
+        horizontal-stretch: 1;
+        text: @tr("{n} selected" | "{n} selected" % ClipboardComposer.entries.length);
+        accessible-id: "clipboard-compose-selected";
+        accessible-role: text;
+        font-size: 13px;
+        color: OksydTheme.on-surface;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+    OksydButton {
+        tab-focusable: false;
+        enabled: root.enabled;
+        primary: true;
+        text: @tr("Review selection");
+        icon: @image-url("../../assets/icons/enter.svg");
+        show-icon-and-text: true;
+        accessible-id: "clipboard-compose-review-open";
+        clicked => { root.review(); }
+    }
+}

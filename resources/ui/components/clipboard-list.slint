@@ -1,0 +1,465 @@
+import { ClipboardNames } from "../dialogs/clipboard-name.slint";
+import { ClipboardCleanup, RemovalScope } from "clipboard-cleanup.slint";
+import { ClipboardComposer } from "clipboard-composer.slint";
+import { ScrollView } from "std-widgets.slint";
+import { ClipboardFilter, ClipboardItem } from "../models.slint";
+import { OksydTheme } from "../theme.slint";
+import { CollectionRow, OksydButton, SectionLabel } from "core.slint";
+import { ClipboardInspector } from "clipboard-preview.slint";
+
+// Search changes only the displayed excerpt. All actions still address the
+// entire original item by id. Concealed rows never bind a title or excerpt.
+export global ClipboardLabels {
+    public pure function kind(item: ClipboardItem, hidden: bool) -> string {
+        return item.is-image ? @tr("Image") : hidden ? @tr("Text") : item.is-link ? @tr("Link")
+            : item.is-command ? @tr("Command") : @tr("Text");
+    }
+    public pure function title(item: ClipboardItem) -> string {
+        return item.label != "" ? item.label : item.snippet != "" ? item.snippet : item.title;
+    }
+    public pure function detail(item: ClipboardItem) -> string {
+        if item.label != "" { return item.snippet != "" ? item.snippet : item.title; }
+        return item.snippet != "" ? item.title : ClipboardLabels.kind(item, false) + " · " + item.age;
+    }
+}
+
+component HistoryRow inherits CollectionRow {
+    in property <ClipboardItem> item;
+    in property <bool> concealed;
+    in property <bool> composing;
+    private property <int> position: root.composing ? ClipboardComposer.position(root.item.id) : 0;
+    private property <bool> show-thumbnail: !root.concealed && root.item.is-image;
+    private property <string> kind: ClipboardLabels.kind(root.item, root.concealed);
+    accessible-id: "clip-" + root.item.id;
+    accessible-label: root.concealed ? root.kind : ClipboardLabels.title(root.item);
+    accessible-description: root.concealed ? root.item.age
+        : root.position > 0 ? @tr("Position {}", root.position) : ClipboardLabels.detail(root.item);
+    accessible-item-selected: root.composing ? root.position > 0 : root.selected;
+    opacity: root.composing && root.item.is-image ? 0.55 : 1;
+    Rectangle {
+        x: root.show-thumbnail ? 10px : 15px;
+        width: root.show-thumbnail ? 44px : 34px;
+        height: root.show-thumbnail ? 30px : 34px;
+        border-radius: root.show-thumbnail ? 5px : 9px;
+        background: root.position > 0 ? OksydTheme.primary : root.show-thumbnail ? transparent
+            : !root.composing && !root.concealed && root.item.is-command ? OksydTheme.terminal-surface
+            : root.selected ? OksydTheme.surface : OksydTheme.surface-container-high;
+        clip: true;
+        if root.position > 0: Text {
+            text: root.position;
+            color: OksydTheme.on-primary;
+            font-size: 14px;
+            font-weight: 650;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.position == 0: Image {
+            width: root.show-thumbnail ? parent.width : 19px;
+            height: root.show-thumbnail ? parent.height : 19px;
+            source: root.concealed ? @image-url("../../assets/icons/lock.svg")
+                : root.show-thumbnail ? root.item.thumbnail
+                : root.composing ? @image-url("../../assets/icons/plus.svg")
+                : root.item.is-command ? @image-url("../../assets/icons/terminal.svg")
+                : root.item.is-link ? @image-url("../../assets/icons/link.svg")
+                : @image-url("../../assets/icons/text.svg");
+            image-fit: root.show-thumbnail ? cover : contain;
+            colorize: root.show-thumbnail ? transparent : !root.composing && !root.concealed && root.item.is-command ? OksydTheme.terminal-on-surface
+                : OksydTheme.on-surface-variant;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        x: 65px;
+        width: parent.width - self.x - (root.item.pinned ? 36px : 10px);
+        spacing: 3px;
+        Text {
+            text: root.concealed || (root.show-thumbnail && root.item.label == "") ? root.kind : ClipboardLabels.title(root.item);
+            font-size: 14.5px;
+            font-weight: root.selected ? 600 : 500;
+            color: root.selected ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+            overflow: elide;
+        }
+        Text {
+            text: root.concealed ? root.item.age
+                : root.show-thumbnail ? root.item.title + " · " + root.item.age : ClipboardLabels.detail(root.item);
+            color: root.selected ? OksydTheme.on-primary-container : OksydTheme.muted;
+            font-size: 13px;
+            overflow: elide;
+        }
+    }
+    if root.item.pinned: Image {
+        x: parent.width - 28px;
+        width: 16px;
+        height: 16px;
+        source: @image-url("../../assets/icons/pin.svg");
+        colorize: OksydTheme.muted;
+    }
+}
+
+component ClipRow inherits Rectangle {
+    in property <ClipboardItem> item;
+    in property <bool> current;
+    callback choose();
+    callback pin();
+    callback remove();
+    callback edit();
+    height: OksydTheme.row-height + 2px;
+    border-radius: OksydTheme.corner + 2px;
+    private property <bool> actions: self.current || hit.has-hover || tools.has-hover;
+    background: hit.pressed ? OksydTheme.surface-container-highest
+        : root.current ? OksydTheme.primary-container
+        : root.actions || hit.has-hover ? OksydTheme.surface-container : transparent;
+    accessible-role: list-item;
+    accessible-id: "clip-" + root.item.id;
+    accessible-label: ClipboardLabels.title(root.item);
+    accessible-description: ClipboardLabels.detail(root.item);
+    accessible-action-default => { root.choose(); }
+
+    hit := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.choose(); }
+    }
+    Rectangle {
+        x: 12px; y: (parent.height - self.height) / 2;
+        width: 36px; height: 36px;
+        border-radius: 9px;
+        background: root.current ? OksydTheme.surface : OksydTheme.surface-container;
+        clip: true;
+        Image {
+            width: root.item.is-image ? parent.width : 20px;
+            height: self.width;
+            source: root.item.is-image ? root.item.thumbnail
+                : root.item.is-link ? @image-url("../../assets/icons/link.svg")
+                : root.item.is-command ? @image-url("../../assets/icons/terminal.svg")
+                : @image-url("../../assets/icons/text.svg");
+            image-fit: root.item.is-image ? cover : contain;
+            colorize: root.item.is-image ? transparent : OksydTheme.on-surface-variant;
+        }
+    }
+    VerticalLayout {
+        x: 60px;
+        width: max(1px, parent.width - self.x - 12px - (root.actions ? tools.width : 0px));
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: ClipboardLabels.title(root.item);
+            font-size: 14px;
+            font-weight: root.current ? 600 : 500;
+            color: root.current ? OksydTheme.on-primary-container : OksydTheme.on-surface;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            if root.item.pinned: Image {
+                width: 14px; height: 14px;
+                source: @image-url("../../assets/icons/pin.svg");
+                colorize: OksydTheme.primary;
+            }
+            Text {
+                text: ClipboardLabels.detail(root.item);
+                color: OksydTheme.on-surface-variant;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    tools := TouchArea {
+        x: parent.width - self.width - 4px;
+        y: (parent.height - self.height) / 2;
+        width: 35px + (root.item.is-image ? 35px : 0px) + (root.item.pinned ? 0px : 35px);
+        height: OksydTheme.control-height;
+        enabled: root.actions;
+        visible: root.actions;
+        HorizontalLayout {
+            if root.item.is-image: OksydButton {
+                compact: true; textual: true; tab-focusable: false;
+                icon: @image-url("../../assets/icons/edit.svg");
+                accessible-id: "clip-edit-" + root.item.id;
+                accessible-name: @tr("Edit image");
+                clicked => { root.edit(); }
+            }
+            OksydButton {
+                compact: true; textual: true; tab-focusable: false;
+                icon: @image-url("../../assets/icons/pin.svg");
+                accented: root.item.pinned;
+                accessible-id: "clip-pin-" + root.item.id;
+                accessible-name: root.item.pinned ? @tr("Unpin") : @tr("Pin");
+                clicked => { root.pin(); }
+            }
+            if !root.item.pinned: OksydButton {
+                compact: true; textual: true; tab-focusable: false;
+                icon: @image-url("../../assets/icons/delete.svg");
+                accessible-id: "clip-remove-" + root.item.id;
+                accessible-name: @tr("Remove from history");
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}
+
+// Search keeps a position, never a second copy of the history.
+struct ListPosition { id: string, y: length }
+
+export component ClipboardList inherits Rectangle {
+    in property <[ClipboardItem]> items;
+    in property <bool> inline-actions: true;
+    in property <bool> previews-hidden;
+    private property <bool> composing: !root.previews-hidden && ClipboardComposer.active;
+    in property <string> query;
+    in property <ClipboardFilter> category;
+    private property <bool> filtered: root.query != "" || root.category != ClipboardFilter.all;
+    // Whitespace alone matches the entire history. Never offer it as a narrower cleanup.
+    private property <bool> can-clear: !root.previews-hidden && !root.composing
+        && root.items.length > root.pinned-count && (root.category != ClipboardFilter.all
+            || root.query == "" || !ClipboardCleanup.blank(root.query));
+    public function request-removal(id: string) {
+        if !root.busy && !root.previews-hidden && !root.composing {
+            ClipboardCleanup.request(RemovalScope.item, id);
+        }
+    }
+    function request-clear() {
+        if !root.busy && root.can-clear {
+            ClipboardCleanup.request(root.filtered ? RemovalScope.matches : RemovalScope.unpinned, "");
+        }
+    }
+    in property <bool> compact;
+    callback copy(string);
+    in property <int> pinned-count;
+    in property <bool> busy;
+    in-out property <int> selection;
+    callback choose(int);
+    callback pin(string);
+    callback edit(string);
+    // History models are emptied when their window closes. Refresh only
+    // relative labels while browsing, without another clipboard read.
+    Timer {
+        running: root.items.length > 0;
+        interval: 20s;
+        triggered => { ClipboardInspector.refresh-ages(root.items); }
+    }
+    private property <length> scroll-y;
+    private property <length> row-step: root.inline-actions ? OksydTheme.row-height + 2px + OksydTheme.row-gap
+        : root.compact ? 64px : 76px;
+    private property <length> group-height: 32px;
+    private property <length> list-height: root.items.length * root.row-step
+        + (root.pinned-count > 0 ? root.group-height : 0px)
+        + (root.pinned-count < root.items.length ? root.group-height : 0px);
+
+    pure function row-top-with-pins(index: int, pins: int) -> length {
+        return index * root.row-step + root.group-height
+            + (pins > 0 && index >= pins ? root.group-height : 0px);
+    }
+    pure function row-top(index: int) -> length {
+        return root.row-top-with-pins(index, root.pinned-count);
+    }
+    pure function clamped(y: length) -> length {
+        return max(min(0px, list.visible-height - root.list-height), min(0px, y));
+    }
+
+    // The search field has already changed when it asks for a refresh.
+    // Keep the two places Esc can return to, local to this list.
+    private property <ListPosition> all-position;
+    private property <ListPosition> category-position;
+    private property <ClipboardFilter> previous-category;
+    private property <bool> had-query;
+    callback filter();
+    pure function position() -> ListPosition {
+        return {id: root.current.id, y: root.row-top(root.selection) + root.scroll-y};
+    }
+    public function reset-positions() {
+        root.all-position = {id: "", y: 0px};
+        root.category-position = {id: "", y: 0px};
+        root.previous-category = ClipboardFilter.all;
+        root.had-query = false;
+    }
+    public function refilter() {
+        if root.category != root.previous-category {
+            root.category-position = {id: "", y: 0px};
+        }
+        if !root.had-query && root.previous-category == ClipboardFilter.all && root.filtered {
+            root.all-position = root.position();
+        } else if !root.had-query && root.query != "" && root.previous-category == root.category {
+            root.category-position = root.position();
+        }
+        root.previous-category = root.category;
+        root.had-query = root.query != "";
+        let place = root.filtered ? root.category-position : root.all-position;
+        root.selection = 0;
+        root.filter();
+        if !root.filtered { root.reset-positions(); }
+        if root.query == "" && place.id != "" {
+            let index = ClipboardInspector.index-of(place.id, root.items);
+            if index >= 0 {
+                root.selection = index;
+                root.scroll-y = root.clamped(place.y - root.row-top(index));
+                if !root.in-view { root.reveal-selection(); }
+            }
+        }
+    }
+
+    // Rust follows the first visible item's id between these two calls.
+    // Stay at the top when already there, so incoming clips remain visible.
+    private property <length> saved-y;
+    private property <int> saved-pins;
+    private property <bool> saved-visible;
+    private property <length> selection-top: root.row-top(root.selection) + root.scroll-y;
+    private property <bool> in-view: root.selection-top >= 0px
+        && root.selection-top + root.row-step - 4px <= list.visible-height;
+    out property <bool> selection-above: root.selection-top + root.row-step / 2 < 0px;
+    out property <bool> selection-away: root.selection-above || root.selection-top + root.row-step / 2 > list.visible-height;
+
+    public function save-scroll() -> int {
+        root.saved-visible = root.in-view;
+        root.saved-y = root.scroll-y;
+        root.saved-pins = root.pinned-count;
+        if root.scroll-y >= 0px || root.items.length == 0 { return -1; }
+        let y = -root.scroll-y - root.group-height;
+        if root.pinned-count > 0 && y >= root.pinned-count * root.row-step {
+            return min(root.items.length - 1, max(root.pinned-count, floor((y - root.group-height) / root.row-step)));
+        }
+        return min(root.items.length - 1, max(0, floor(y / root.row-step)));
+    }
+    public function restore-scroll(before: int, after: int) {
+        let offset = before < 0 || after < 0 ? 0px
+            : root.row-top-with-pins(before, root.saved-pins) - root.row-top(after);
+        let next = root.clamped(root.saved-y + offset);
+        if next != root.scroll-y { root.scroll-y = next; }
+        // A new clip may push a previously visible selection past the bottom.
+        // Respect an intentional scroll away from it.
+        if root.saved-visible && !root.in-view { root.reveal-selection(); }
+    }
+
+    public function reveal-selection() {
+        let row = root.row-top(root.selection);
+        let show-heading = (root.selection == 0 || root.selection == root.pinned-count)
+            && list.visible-height >= root.row-step + root.group-height;
+        let top = row - (show-heading ? root.group-height : 0px);
+        let bottom = row + root.row-step;
+        root.scroll-y = root.clamped(max(-top, min(root.scroll-y, list.visible-height - bottom)));
+    }
+    function jump-recent() {
+        root.step((root.pinned-count < root.items.length ? root.pinned-count : 0) - root.selection);
+    }
+    function step(delta: int) {
+        root.selection = max(0, min(root.items.length - 1, root.selection + delta));
+        root.reveal-selection();
+    }
+
+    private property <ClipboardItem> current: root.items[root.selection];
+    out property <bool> pin-protected: pin-notice.running;
+    changed selection => { pin-notice.stop(); }
+    changed previews-hidden => { pin-notice.stop(); root.reset-positions(); }
+    pin-notice := Timer {
+        running: false;
+        interval: 3s;
+        triggered => { self.stop(); }
+    }
+    public function handle-key(event: KeyEvent) -> EventResult {
+        if root.busy || root.selection < 0 || root.selection >= root.items.length { return reject; }
+        if event.modifiers.alt && event.text == Key.UpArrow {
+            root.jump-recent();
+        } else if root.query == "" && (event.text == Key.Home || event.text == Key.End) {
+            root.step(event.text == Key.Home ? -root.items.length : root.items.length);
+        } else if event.text == Key.DownArrow || event.text == Key.UpArrow {
+            root.step(event.text == Key.DownArrow ? 1 : -1);
+        } else if event.text == Key.PageUp || event.text == Key.PageDown {
+            let rows = max(1, floor(list.visible-height / root.row-step));
+            root.step(event.text == Key.PageDown ? rows : -rows);
+        } else if root.previews-hidden || root.composing { return reject; }
+        else if event.text == Key.F2 {
+            if !event.repeat { ClipboardNames.edit(root.current.id); }
+        } else if event.modifiers.control && (event.text == "p" || event.text == "P") {
+            if !event.repeat { pin-notice.stop(); root.pin(root.current.id); }
+        } else if event.modifiers.control && (event.text == "e" || event.text == "E") && root.current.is-image {
+            if !event.repeat { root.edit(root.current.id); }
+        } else if event.text == Key.Delete && event.modifiers.control && event.modifiers.shift {
+            if !event.repeat { root.request-clear(); }
+        } else if event.text == Key.Delete && (root.query == "" || event.modifiers.shift) {
+            if root.current.pinned { pin-notice.restart(); }
+            else if !event.repeat { root.request-removal(root.current.id); }
+        } else { return reject; }
+        return accept;
+    }
+
+    clip: true;
+    list := ScrollView {
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, root.list-height);
+        content-y <=> root.scroll-y;
+        changed visible-height => { root.scroll-y = root.clamped(root.scroll-y); }
+
+        if root.pinned-count > 0: SectionLabel {
+            font-size: 13px;
+            color: OksydTheme.muted;
+            height: root.group-height;
+            x: root.inline-actions ? 12px : 6px;
+            y: 0px;
+            width: parent.width - 24px;
+            text: @tr("Pinned") + "  " + root.pinned-count;
+        }
+        if root.pinned-count >= 3 && root.pinned-count < root.items.length: OksydButton {
+            x: parent.width - self.width - 4px;
+            y: 0px;
+            width: self.min-width;
+            height: 30px;
+            textual: true;
+            accented: true;
+            tab-focusable: !root.inline-actions;
+            accessible-id: "clipboard-jump-recent";
+            text: @tr("Go to recent");
+            enabled: !root.busy;
+            clicked => { root.jump-recent(); }
+        }
+        if root.pinned-count < root.items.length: SectionLabel {
+            font-size: 13px;
+            color: OksydTheme.muted;
+            height: root.group-height;
+            x: root.inline-actions ? 12px : 6px;
+            y: root.row-top(root.pinned-count) - root.group-height;
+            width: parent.width - 24px;
+            text: @tr("Recent") + "  " + (root.items.length - root.pinned-count);
+        }
+        if root.can-clear: OksydButton {
+            width: self.min-width;
+            x: parent.width - self.width - 4px;
+            y: root.row-top(root.pinned-count) - root.group-height;
+            height: 30px;
+            textual: true;
+            tab-focusable: !root.inline-actions;
+            text: root.filtered ? @tr("Clear matches…") : @tr("Clear…");
+            accessible-id: root.filtered ? "clipboard-clear-matches" : "clipboard-clear-unpinned";
+            accessible-name: (root.filtered ? @tr("Clear matches…") : @tr("Clear unpinned")) + " (Ctrl+Shift+Delete)";
+            enabled: !root.busy;
+            clicked => { root.request-clear(); }
+        }
+        for item[index] in root.items: Rectangle {
+            x: 2px;
+            y: root.row-top(index);
+            width: parent.width - (root.inline-actions ? 4px : 12px);
+            height: root.row-step - 4px;
+            if !root.inline-actions || root.previews-hidden || root.composing: HistoryRow {
+                composing: root.composing;
+                concealed: root.previews-hidden;
+                item: item;
+                enabled: !root.busy && (!root.composing || !item.is-image);
+                selected: index == root.selection;
+                picked => {
+                    if root.composing {
+                        root.selection = index;
+                        ClipboardComposer.toggle(item.id);
+                    } else { root.choose(index); }
+                }
+                activated => { if !root.previews-hidden && !root.composing { root.copy(item.id); } }
+            }
+            if root.inline-actions && !root.previews-hidden && !root.composing: ClipRow {
+                item: item;
+                current: index == root.selection;
+                choose => { if !root.busy { root.choose(index); } }
+                pin => { if !root.busy { root.pin(item.id); } }
+                remove => { root.request-removal(item.id); }
+                edit => { if !root.busy { root.edit(item.id); } }
+            }
+        }
+    }
+}

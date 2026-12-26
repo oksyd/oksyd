@@ -146,6 +146,8 @@ export component OksydButton inherits Rectangle {
 // A short list of choices or actions. The native popup owns focus and closes
 // on outside clicks, so it cannot be clipped by a scroll view.
 export component MenuButton inherits OksydButton {
+    out property <bool> menu-open: popup.is-open;
+    public function close-menu() { if popup.is-open { popup.close(); } }
     in property <[string]> entries;
     in property <int> current: -1;
     in property <length> menu-width: 192px;
@@ -315,6 +317,12 @@ export component ModalFocusSentinel inherits FocusScope {
 
 export component OksydSwitch inherits Rectangle {
     in-out property <bool> checked;
+    // A controlled switch waits for validation or confirmation by its owner.
+    in property <bool> controlled;
+    function toggle() {
+        if !root.controlled { root.checked = !root.checked; }
+        root.toggled();
+    }
     in property <bool> enabled: true;
     in property <string> accessible-name;
     callback toggled();
@@ -335,8 +343,7 @@ export component OksydSwitch inherits Rectangle {
     accessible-checked: root.checked;
     accessible-action-default => {
         if root.enabled {
-            root.checked = !root.checked;
-            root.toggled();
+            root.toggle();
         }
     }
 
@@ -361,8 +368,7 @@ export component OksydSwitch inherits Rectangle {
         height: 34px;
         enabled: root.enabled;
         clicked => {
-            root.checked = !root.checked;
-            root.toggled();
+            root.toggle();
         }
     }
 
@@ -372,8 +378,7 @@ export component OksydSwitch inherits Rectangle {
         enabled: root.enabled;
         key-pressed(event) => {
             if event.text == " " || event.text == "\n" {
-                root.checked = !root.checked;
-                root.toggled();
+                root.toggle();
                 return accept;
             }
             return reject;

@@ -1,8 +1,17 @@
-import { ClipboardList, ClipPreview } from "../views/clipboard.slint";
-import { ClipboardItem } from "../models.slint";
+import { ClipboardTextTools } from "../components/clipboard-text-tools.slint";
+import { ClipboardComposer, ComposeReview } from "../components/clipboard-composer.slint";
+import { ComposeKeys, CompositionFooter, StartComposition } from "../components/clipboard-selection.slint";
+import { ClipboardTimer, TemporaryCopyButton, TemporaryStatus } from "../components/clipboard-temporary.slint";
+import { ClipboardPins, ClipboardReview, ClipboardReviewDialog } from "../dialogs/clipboard-review.slint";
+import { ClipboardSearch } from "../components/clipboard-search.slint";
+import { ClipPreview } from "../components/clipboard-preview.slint";
+import { ClipboardList, ClipboardLabels } from "../components/clipboard-list.slint";
+import { ClipboardPrivacy, ClipboardPrivacyStatus, ClipboardPeek } from "../components/clipboard-privacy.slint";
+import { ClipboardStorageAlert, ClipboardStorageHint } from "../components/clipboard-feedback.slint";
+import { PasteLimit, ClipboardFilter, ClipboardItem, ClipboardStorageStatus, ClipboardPrivacyState, ClipboardPrivacyAction, ClipboardNotice } from "../models.slint";
 import { OksydTheme } from "../theme.slint";
 import { OksydWindow } from "../components/window.slint";
-import { OksydButton, OksydTextField } from "../components/core.slint";
+import { KeyHint, OksydButton } from "../components/core.slint";
 
 export component ClipboardWindow inherits OksydWindow {
     title: @tr("Clipboard history");
@@ -19,39 +28,95 @@ export component ClipboardWindow inherits OksydWindow {
     in property <[ClipboardItem]> items;
     in property <int> pinned-count;
     in property <bool> history-enabled;
+    in property <ClipboardStorageStatus> storage-status;
+    in property <ClipboardPrivacyState> privacy;
+    in property <ClipboardNotice> clipboard-notice;
+    callback privacy-action(ClipboardPrivacyAction);
     in property <bool> can-paste;
     in property <bool> busy;
     in-out property <string> query;
     in-out property <string> error-message;
     in-out property <int> selection: 0;
     in-out property <bool> expanded: false;
-    in-out property <bool> confirming: false;
     out property <bool> selected: root.selection >= 0 && root.selection < root.items.length;
     private property <ClipboardItem> current: root.items[root.selection];
-    private property <bool> paste: root.can-paste && !root.current.is-image;
-    private property <bool> focused: search.has-focus;
+    private property <bool> composing: root.history-enabled && !root.masked && ClipboardComposer.active;
+    private property <bool> away: root.selected && !root.expanded && !root.masked && !root.composing && list.selection-away;
+    changed expanded => {
+        if !root.expanded && root.away { list.reveal-selection(); }
+    }
+    private property <bool> review;
+    private property <bool> reviewing: root.composing && root.review;
+    changed composing => {
+        root.review = false;
+        root.expanded = false;
+        if root.presented { root.focus-content(); }
+    }
+    changed reviewing => { if root.presented { root.focus-content(); } }
+    pure callback paste-limit(string) -> PasteLimit;
+    private property <PasteLimit> limit: root.can-paste && root.selected && !root.masked && !root.current.is-image
+        ? root.paste-limit(root.current.id) : PasteLimit.unavailable;
+    private property <bool> paste: root.limit == PasteLimit.none;
+    private property <string> copy-reason: root.limit == PasteLimit.multiline ? @tr("Multiple lines · copy only")
+        : root.limit == PasteLimit.controls ? @tr("Control characters · copy only") : "";
+    private property <bool> masked: root.privacy.active || root.privacy.hidden;
+    private property <bool> focused: preview.tool-focused || ClipboardReview.focused || search.focused || panel-keys.has-focus || peek.focused || privacy-button.menu-open;
     private property <bool> presented: false;
     pure callback preview-image(string) -> image;
     pure callback preview-text(string) -> string;
     callback filter(string);
     callback choose(string, bool);
     callback pin(string);
-    callback remove(string);
+    pin(id) => { ClipboardPins.toggle(id); }
     callback edit(string);
-    callback clear-unpinned();
     callback enable-history();
     callback dismiss();
+    callback retry-storage();
     callback refresh();
+    private property <bool> storage-alert: root.history-enabled && !root.masked
+        && root.storage-status != ClipboardStorageStatus.ready;
+    callback observed(ClipboardNotice);
+    out property <ClipboardFilter> category: search.category;
+
+    function focus-content() {
+        if root.masked || !root.history-enabled || root.reviewing { panel-keys.focus(); }
+        else { search.focus(); }
+    }
+    private property <bool> mode-active: root.privacy.active;
+    changed mode-active => { peek.conceal(); }
+    changed masked => {
+        if root.masked { ClipboardComposer.cancel(); }
+        ClipboardReview.cancel();
+        root.expanded = false;
+        peek.conceal();
+        if root.masked && search.filtering {
+            search.reset-filter();
+            root.query = "";
+            root.filter("");
+        }
+        if root.presented { root.focus-content(); }
+    }
+    changed history-enabled => {
+        if !root.history-enabled { ClipboardReview.cancel(); ClipboardComposer.cancel(); list.reset-positions(); }
+        if root.presented { root.focus-content(); }
+    }
 
     public function prepare-for-show() {
         dismiss-on-blur.stop();
         root.presented = true;
-        search.focus();
+        ClipboardTimer.refresh();
+        root.focus-content();
         list.reveal-selection();
     }
 
     public function prepare-for-hide() {
+        preview.close-tools();
+        ClipboardComposer.cancel();
+        ClipboardReview.cancel();
         root.presented = false;
+        search.reset-filter();
+        list.reset-positions();
+        peek.conceal();
         dismiss-on-blur.stop();
     }
 
@@ -70,17 +135,110 @@ export component ClipboardWindow inherits OksydWindow {
         }
     }
 
+    public function save-list-scroll() -> int { return list.save-scroll(); }
+    public function restore-list-scroll(before: int, after: int) { list.restore-scroll(before, after); }
     public function reveal-selection() { list.reveal-selection(); }
     function accept-current(copy-only: bool) {
-        if root.busy { return; }
+        if preview.tools-open || root.busy { return; }
         if !root.history-enabled {
             root.enable-history();
-        } else if root.confirming {
-            root.confirming = false;
-            root.clear-unpinned();
-        } else if root.selected {
+        } else if root.composing {
+            if root.reviewing { ComposeKeys.submit(false); }
+            else { root.review = true; }
+        } else if root.selected && !root.masked {
             root.choose(root.current.id, !copy-only && root.paste);
         }
+    }
+
+    function handle-key(event: KeyEvent) -> EventResult {
+        if ClipboardReview.open { return accept; }
+        if preview.tools-open { return preview.handle-key(event); }
+        if root.away && (event.text == "\n" || (!root.current.is-image && ClipboardTimer.timed(event))) {
+            if !root.busy && !event.repeat { list.reveal-selection(); }
+            return accept;
+        }
+        if root.composing && !root.busy {
+            if event.text == Key.Escape || event.text == Key.Tab {
+                if !event.repeat {
+                    if root.reviewing || event.text == Key.Tab { root.review = !root.review; }
+                    else { ClipboardComposer.cancel(); }
+                }
+                return accept;
+            }
+            if ClipboardTimer.timed(event) {
+                if !event.repeat {
+                    if root.reviewing { ComposeKeys.submit(true); }
+                    else { root.review = true; }
+                }
+                return accept;
+            }
+            if root.selected && ComposeKeys.reorder(event, root.current.id) == accept { return accept; }
+            if root.reviewing {
+                if event.modifiers.alt && (event.text == Key.PageUp || event.text == Key.PageDown) {
+                    review-panel.scroll-preview(event.text == Key.PageDown ? 1 : -1);
+                    return accept;
+                }
+                if event.text == "\n" && !event.repeat { ComposeKeys.submit(false); }
+                if event.text == Key.LeftArrow || event.text == Key.RightArrow {
+                    ClipboardComposer.change-separator(clamp(ClipboardComposer.separator
+                        + (event.text == Key.LeftArrow ? -1 : 1), 0, 4));
+                }
+                return accept;
+            }
+        }
+        if root.selected && !root.masked && !root.busy && ComposeKeys.shortcut(event) {
+            if !event.repeat && !root.current.is-image { ClipboardComposer.toggle(root.current.id); }
+            return accept;
+        }
+        if root.selected && !root.masked && !root.busy && !root.composing {
+            if !root.current.is-image && (ClipboardTextTools.find-key(event) || ClipboardTextTools.format-key(event)) {
+                root.expanded = true;
+                return preview.handle-key(event);
+            }
+            if !root.current.is-image && ClipboardTimer.shortcut(event, root.current.id) == accept { return accept; }
+            if !root.expanded && event.text == Key.F3 && root.query != "" && !root.current.is-image {
+                root.expanded = true;
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "i" || event.text == "I") { root.expanded = true; }
+            if root.expanded && preview.handle-key(event) == accept { return accept; }
+        }
+        if event.text == Key.Escape {
+            if peek.revealed { peek.conceal(); }
+            else if root.expanded { root.expanded = false; }
+            else if search.filtering && !root.masked && !root.busy { search.clear(false); }
+            else { root.dismiss(); }
+            return accept;
+        }
+        if root.busy { return accept; }
+        if root.history-enabled && event.modifiers.shift && event.text == Key.F10 {
+            peek.conceal();
+            privacy-button.show-menu();
+            return accept;
+        }
+        if root.masked && root.history-enabled {
+            if event.text == Key.F8 && !event.repeat { peek.reveal(); }
+            if list.handle-key(event) == accept { peek.conceal(); }
+            return accept;
+        }
+        if search.enabled && event.modifiers.control && (event.text == "f" || event.text == "F") {
+            root.expanded = false;
+            search.select-all();
+            return accept;
+        }
+        if search.enabled && event.modifiers.alt && event.text == Key.DownArrow {
+            search.show-menu();
+            return accept;
+        }
+        if event.text == "\n" {
+            if !event.repeat { root.accept-current(event.modifiers.control); }
+            return accept;
+        }
+        if event.text == Key.Tab {
+            if root.selected { root.expanded = !root.expanded; }
+            return accept;
+        }
+        return list.handle-key(event);
     }
 
     VerticalLayout {
@@ -100,29 +258,52 @@ export component ClipboardWindow inherits OksydWindow {
                 HorizontalLayout {
                     padding-left: 4px;
                     spacing: 10px;
-                    Image {
+                    if !root.history-enabled || root.width > 455px: Image {
                         width: 21px;
                         source: @image-url("../../assets/icons/clipboard.svg");
                         colorize: OksydTheme.primary;
                         image-fit: contain;
                     }
-                    Text {
-                        text: @tr("Clipboard history");
-                        color: OksydTheme.on-surface;
-                        vertical-alignment: center;
-                        font-size: 17px;
-                        font-weight: 650;
-                        overflow: elide;
+                    Rectangle {
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        horizontal-stretch: 1;
+                        full-title := Text {
+                            x: 0px;
+                            width: parent.width;
+                            overflow: elide;
+                            text: preview.formatting ? @tr("Clean up and copy") : preview.tools-open ? @tr("Copy excerpt") : root.composing ? @tr("Combine text") : @tr("Clipboard history");
+                            color: OksydTheme.on-surface;
+                            vertical-alignment: center;
+                            font-size: root.width < 420px ? 15px : 17px;
+                            font-weight: 650;
+                            visible: self.preferred-width <= parent.width;
+                        }
+                        if !full-title.visible: Text {
+                            x: 0px;
+                            width: parent.width;
+                            text: @tr("History");
+                            color: full-title.color;
+                            vertical-alignment: center;
+                            font-size: full-title.font-size;
+                            font-weight: full-title.font-weight;
+                            overflow: elide;
+                        }
                     }
                 }
             }
-            if root.history-enabled && root.items.length > root.pinned-count && root.query == "" && !root.confirming: OksydButton {
-                accessible-name: @tr("Clear unpinned");
-                compact: true;
-                icon: @image-url("../../assets/icons/delete.svg");
-                textual: true; tab-focusable: false;
+            if root.selected && !root.current.is-image && !root.masked && !root.composing && !preview.tools-open: StartComposition {
+                item-id: root.current.id;
                 enabled: !root.busy;
-                clicked => { root.confirming = true; }
+                tab-focusable: false;
+            }
+            privacy-button := ClipboardPrivacy {
+                visible: root.history-enabled;
+                width: root.history-enabled ? self.preferred-width : 0px;
+                enabled: !root.busy && root.history-enabled;
+                tab-focusable: false;
+                privacy: root.privacy;
+                action(id) => { peek.conceal(); root.privacy-action(id); }
             }
             OksydButton {
                 compact: true; textual: true; tab-focusable: false;
@@ -131,153 +312,227 @@ export component ClipboardWindow inherits OksydWindow {
                 clicked => { root.dismiss(); }
             }
         }
-        search := OksydTextField {
+        if root.history-enabled && (root.masked || root.privacy.paused): ClipboardPrivacyStatus {
+            tab-focusable: false;
+            privacy: root.privacy;
+            action(id) => { peek.conceal(); root.privacy-action(id); }
+        }
+        if root.storage-alert && !root.reviewing && !preview.tools-open: ClipboardStorageAlert {
+            status: root.storage-status;
+            enabled: !root.busy;
+            tab-focusable: false;
+            retry => { root.retry-storage(); }
+        }
+        if !root.reviewing && !preview.tools-open && !root.masked && ClipboardTimer.remaining > 0: TemporaryStatus {
+            tab-focusable: false;
+            enabled: !root.busy;
+        }
+        search := ClipboardSearch {
+            selection: root.selection;
+            count: root.items.length;
             compact: true;
-            clearable: true;
-            automation-id: "clipboard-panel-search";
-            opacity: root.history-enabled && !root.confirming ? 1 : 0;
-            read-only: root.busy || !root.history-enabled || root.confirming;
-            text <=> root.query;
-            placeholder-text: @tr("Search clipboard");
-            edited(text) => {
+            visible: root.history-enabled && !root.masked && !root.reviewing && !preview.tools-open;
+            height: self.visible ? OksydTheme.input-height : 0px;
+            enabled: self.visible && !root.busy;
+            query <=> root.query;
+            filter => {
                 root.expanded = false;
-                root.selection = 0;
                 root.error-message = "";
-                root.filter(text);
+                list.refilter();
             }
-            accepted(text) => { root.accept-current(false); }
-            key-pressed(event) => {
-                if event.text == Key.Escape {
-                    if root.confirming { root.confirming = false; }
-                    else if root.expanded { root.expanded = false; }
-                    else { root.dismiss(); }
-                    return accept;
-                }
-                if root.busy { return accept; }
-                if event.text == "\n" {
-                    root.accept-current(event.modifiers.control);
-                    return accept;
-                }
-                if event.text == Key.Tab {
-                    if !root.confirming && root.selected { root.expanded = !root.expanded; }
-                    return accept;
-                }
-                if root.confirming || !root.selected { return reject; }
-                if event.text == Key.DownArrow || event.text == Key.UpArrow {
-                    list.step(event.text == Key.DownArrow ? 1 : -1);
-                    return accept;
-                }
-                if event.modifiers.control && (event.text == "p" || event.text == "P") {
-                    root.pin(root.current.id);
-                    return accept;
-                }
-                if event.modifiers.control && (event.text == "e" || event.text == "E") && root.current.is-image {
-                    root.edit(root.current.id);
-                    return accept;
-                }
-                if event.text == Key.Delete && (root.query == "" || event.modifiers.shift) {
-                    root.remove(root.current.id);
-                    return accept;
-                }
-                return reject;
-            }
+            accepted => { if root.away { list.reveal-selection(); } else { root.accept-current(false); } }
+            key-pressed(event) => { return root.handle-key(event); }
         }
 
         Rectangle {
             vertical-stretch: 1;
             clip: true;
-            if root.confirming || !root.selected: VerticalLayout {
+            review-panel := ComposeReview {
+                x: 0px; y: 0px; width: parent.width; height: parent.height;
+                visible: root.reviewing;
+                compact: true;
+                enabled: !root.busy;
+                back => { root.review = false; }
+            }
+            if !root.reviewing && !root.selected: VerticalLayout {
                 alignment: center;
                 spacing: 16px;
                 Text {
-                    text: root.confirming ? @tr("Clear unpinned items?")
-                        : !root.history-enabled ? @tr("Clipboard history is off")
-                        : root.query != "" ? @tr("No matches") : @tr("Clipboard is empty");
+                    text: !root.history-enabled ? @tr("Clipboard history is off")
+                        : search.filtering ? @tr("No matches")
+                        : root.storage-alert ? @tr("No items loaded") : @tr("Clipboard is empty");
                     font-size: 15px;
                     font-weight: 600;
                     color: OksydTheme.on-surface;
                     horizontal-alignment: center;
                 }
                 if !root.history-enabled: Text {
-                    text: @tr("Text and images stay in memory by default.");
+                    text: @tr("Recording starts with the next clipboard change.");
                     color: OksydTheme.on-surface-variant;
                     font-size: 13px;
                     wrap: word-wrap;
                     horizontal-alignment: center;
                 }
-                if root.confirming || !root.history-enabled: HorizontalLayout {
+                if search.enabled && search.filtering: HorizontalLayout {
                     alignment: center;
-                    spacing: 10px;
-                    if root.confirming: OksydButton {
-                        text: @tr("Cancel");
-                        tab-focusable: false;
-                        clicked => { root.confirming = false; }
-                    }
                     OksydButton {
-                        text: root.confirming ? @tr("Clear") : @tr("Enable history");
+                        accessible-id: "clipboard-reset-search";
+                        text: @tr("Clear search and filters");
                         tab-focusable: false;
-                        primary: !root.confirming;
-                        destructive: root.confirming;
+                        clicked => { search.clear(true); }
+                    }
+                }
+                if !root.history-enabled: HorizontalLayout {
+                    alignment: center;
+                    OksydButton {
+                        text: @tr("Enable history");
+                        tab-focusable: false;
+                        primary: true;
                         clicked => { root.accept-current(false); }
                     }
                 }
             }
             list := ClipboardList {
-                visible: root.selected && !root.expanded && !root.confirming;
+                visible: !root.reviewing && root.selected && (root.masked ? !peek.revealed : !root.expanded);
+                previews-hidden: root.masked;
                 items: root.items;
                 pinned-count: root.pinned-count;
+                query: root.query;
+                category: root.category;
                 selection <=> root.selection;
+                filter => { root.filter(root.query); }
                 busy: root.busy;
                 choose(index) => {
                     root.selection = index;
-                    root.accept-current(false);
+                    if !root.masked { root.accept-current(false); }
                 }
                 pin(id) => { root.pin(id); }
-                remove(id) => { root.remove(id); }
                 edit(id) => { root.edit(id); }
             }
-            if root.selected && root.expanded && !root.confirming: ClipPreview {
-                is-image: root.current.is-image;
-                image: self.is-image ? root.preview-image(root.current.id) : @image-url("");
-                text: self.is-image ? "" : root.preview-text(root.current.id);
+            preview := ClipPreview {
+                busy: root.busy;
+                compact: true;
+                tools-closed => { if root.presented { root.focus-content(); } }
+                visible: !root.composing && root.selected && (root.masked ? peek.revealed : root.expanded);
+                item: root.current;
+                query: root.query;
+                temporary: root.masked;
+                image: self.visible && root.current.is-image ? root.preview-image(root.current.id) : @image-url("");
+                text: self.visible && !root.current.is-image ? root.preview-text(root.current.id) : "";
             }
         }
-        Rectangle { height: 1px; background: OksydTheme.divider; }
-        HorizontalLayout {
-            height: 36px;
-            cross-axis-alignment: center;
-            spacing: 8px;
-            if root.selected && !root.confirming && root.error-message == "": OksydButton {
-                text: root.expanded ? @tr("Back") : @tr("Preview");
-                textual: true;
-                tab-focusable: false;
-                clicked => { root.expanded = !root.expanded; }
+        if !root.reviewing && !preview.tools-open: Rectangle { height: 1px; background: OksydTheme.divider; }
+        panel-keys := FocusScope {
+            height: root.reviewing || preview.tools-open ? 0px : 36px;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => { return root.handle-key(event); }
+            capture-key-released(event) => {
+                if event.text == Key.F8 { peek.conceal(); return accept; }
+                return reject;
             }
-            Text {
-                horizontal-stretch: 1;
-                text: root.error-message != "" ? root.error-message
-                    : root.selected && !root.confirming ? "Tab" : "";
-                font-size: 12px;
-                color: root.error-message != "" ? OksydTheme.error : OksydTheme.on-surface-variant;
-                vertical-alignment: center;
-                overflow: elide;
+            if root.masked && root.error-message != "": ClipboardStorageHint {
+                error-message: root.error-message;
             }
-            if root.selected && root.expanded && !root.confirming && root.current.is-image: OksydButton {
-                compact: true; textual: true; tab-focusable: false;
-                icon: @image-url("../../assets/icons/edit.svg");
-                accessible-name: @tr("Edit image");
+            peek := ClipboardPeek {
+                visible: root.masked && root.selected && root.history-enabled && root.error-message == "";
+                enabled: self.visible && !root.busy && root.presented;
+                item-id: root.current.id;
+            }
+            if root.composing && !root.reviewing: CompositionFooter {
                 enabled: !root.busy;
-                clicked => { root.edit(root.current.id); }
+                review => { root.review = true; }
             }
-            if root.selected && !root.confirming: OksydButton {
-                text: root.paste ? @tr("Paste") : @tr("Copy");
-                primary: true;
-                show-icon-and-text: true;
-                icon: @image-url("../../assets/icons/enter.svg");
-                tab-focusable: false;
-                enabled: !root.busy;
-                clicked => { root.accept-current(false); }
+            if root.away: HorizontalLayout {
+                spacing: 10px;
+                cross-axis-alignment: center;
+                Image {
+                    width: 16px; height: 16px;
+                    source: list.selection-above ? @image-url("../../assets/icons/chevron-up.svg")
+                        : @image-url("../../assets/icons/chevron.svg");
+                    colorize: OksydTheme.muted;
+                }
+                Text {
+                    text: ClipboardLabels.title(root.current);
+                    color: OksydTheme.on-surface-variant;
+                    font-size: 13px;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                OksydButton {
+                    accessible-id: "clipboard-return-selection";
+                    accessible-name: self.text + " (Enter)";
+                    text: @tr("Show selection");
+                    icon: @image-url("../../assets/icons/enter.svg");
+                    show-icon-and-text: true;
+                    enabled: !root.busy;
+                    tab-focusable: false;
+                    clicked => { list.reveal-selection(); }
+                }
+            }
+            if !root.away && !root.masked && !root.composing && !preview.tools-open: HorizontalLayout {
+                private property <bool> show-key: root.selected && root.error-message == ""
+                    && root.copy-reason == "" && root.clipboard-notice == ClipboardNotice.none && !list.pin-protected && !root.storage-alert;
+                cross-axis-alignment: center;
+                spacing: 8px;
+                if root.selected && root.error-message == "": OksydButton {
+                    text: root.expanded ? @tr("Back") : @tr("Preview");
+                    textual: true;
+                    tab-focusable: false;
+                    clicked => { root.expanded = !root.expanded; }
+                }
+                if self.show-key && root.width >= (root.paste ? 522px : root.current.is-image && !root.expanded ? 420px : 476px): KeyHint {
+                    text: "Tab";
+                    subdued: true;
+                }
+                ClipboardStorageHint {
+                    horizontal-stretch: 1;
+                    horizontal-alignment: center;
+                    saved: root.current.saved;
+                    can-save: root.current.can-save;
+                    notice: root.clipboard-notice;
+                    pin-protected: list.pin-protected && root.current.pinned;
+                    status: root.storage-status;
+                    show-hint: root.selected;
+                    copy-reason: root.copy-reason;
+                    error-message: root.error-message;
+                }
+                if root.selected && root.expanded && root.current.is-image: OksydButton {
+                    compact: true; textual: true; tab-focusable: false;
+                    icon: @image-url("../../assets/icons/edit.svg");
+                    accessible-name: @tr("Edit image");
+                    enabled: !root.busy;
+                    clicked => { root.edit(root.current.id); }
+                }
+                if root.selected && !root.current.is-image: TemporaryCopyButton {
+                    item-id: root.current.id;
+                    tab-focusable: false;
+                    enabled: !root.busy;
+                }
+                if root.selected && root.paste: OksydButton {
+                    compact: true;
+                    textual: true;
+                    tab-focusable: false;
+                    accessible-id: "clipboard-copy-only";
+                    accessible-name: @tr("Copy only (Ctrl+Enter)");
+                    icon: @image-url("../../assets/icons/copy.svg");
+                    enabled: !root.busy;
+                    clicked => { root.accept-current(true); }
+                }
+                if root.selected: OksydButton {
+                    accessible-id: "clipboard-accept";
+                    text: root.paste ? @tr("Paste") : @tr("Copy");
+                    primary: true;
+                    show-icon-and-text: true;
+                    icon: @image-url("../../assets/icons/enter.svg");
+                    tab-focusable: false;
+                    enabled: !root.busy;
+                    clicked => { root.accept-current(false); }
+                }
             }
         }
     }
+    private property <bool> review-open: ClipboardReview.open;
+    changed review-open => { if !root.review-open && root.presented { root.focus-content(); } }
+    if root.review-open: ClipboardReviewDialog { }
 }

@@ -180,14 +180,13 @@ mod tests {
     #[test]
     fn failed_search_allows_a_fresh_request_without_inheriting_enter()
     -> Result<(), Box<dyn std::error::Error>> {
-        use super::{I18n, LauncherWindow, Request, Work};
-        use slint::ComponentHandle;
+        use super::{LauncherWindow, Request, Work};
 
         let _runtime = slint_snapshot::SnapshotRuntime::new()?;
         let launcher = LauncherWindow::new()?;
         let request = || Request {
             work: Work::Calculator("1+1".into()),
-            labels: super::super::search_labels(&launcher.global::<I18n>()),
+            labels: super::super::search_labels(&launcher),
             selected_id: None,
         };
         let mut jobs = SearchJobs::default();

@@ -1,0 +1,90 @@
+import { OksydTheme } from "../theme.slint";
+import { ClipboardFilter } from "../models.slint";
+import { MenuButton, OksydTextField } from "core.slint";
+
+// The palette and the workspace keep independent queries and filters.
+export component ClipboardSearch inherits Rectangle {
+    in-out property <string> query;
+    in property <bool> enabled;
+    in property <bool> compact;
+    in property <int> selection;
+    in property <int> count;
+    out property <bool> focused: field.has-focus || menu.menu-open;
+    private property <int> index;
+    private property <[ClipboardFilter]> categories: [ClipboardFilter.all, ClipboardFilter.text,
+        ClipboardFilter.images, ClipboardFilter.links, ClipboardFilter.commands, ClipboardFilter.pinned, ClipboardFilter.named];
+    out property <ClipboardFilter> category: root.categories[root.index];
+    out property <bool> filtering: root.query != "" || root.index != 0;
+    callback filter();
+    callback accepted();
+    callback key-pressed(KeyEvent) -> EventResult;
+    forward-focus: field;
+
+    changed enabled => { if !root.enabled { menu.close-menu(); } }
+    public function select-all() {
+        field.focus();
+        field.select-all();
+    }
+    public function reset-filter() { root.index = 0; }
+    public function clear(all: bool) {
+        if all || root.query == "" { root.reset-filter(); }
+        root.query = "";
+        root.filter();
+        field.focus();
+    }
+    public function show-menu() {
+        if root.enabled && !menu.menu-open { menu.clicked(); }
+    }
+
+    field := OksydTextField {
+        x: 0px;
+        width: max(120px, parent.width - menu.width - 6px);
+        height: parent.height;
+        compact: root.compact;
+        clearable: true;
+        trailing-inset: counter.visible ? counter.preferred-width + 12px : 0px;
+        automation-id: root.compact ? "clipboard-panel-search" : "clipboard-search";
+        enabled: root.enabled;
+        text <=> root.query;
+        placeholder-text: @tr("Search clipboard");
+        edited => { if root.enabled { root.filter(); } }
+        accepted => { if root.enabled { root.accepted(); } }
+        key-pressed(event) => { return root.key-pressed(event); }
+    }
+    counter := Text {
+        visible: root.query != "" && root.count > 1 && root.enabled && field.width >= 200px;
+        text: "\{root.selection + 1} / \{root.count}";
+        accessible-id: "clipboard-search-position";
+        accessible-role: text;
+        x: field.width - self.preferred-width - 12px;
+        y: 0px;
+        height: root.height;
+        vertical-alignment: center;
+        font-size: 12px;
+        color: OksydTheme.muted;
+    }
+    menu := MenuButton {
+        width: self.min-width;
+        x: parent.width - self.width;
+        icon: self.selected ? @image-url("") : @image-url("../../assets/icons/filter.svg");
+        accessible-name: @tr("Filter") + " · " + self.entries[root.index];
+        accessible-id: root.compact ? "clipboard-panel-filter" : "clipboard-filter";
+        enabled: root.enabled;
+        tab-focusable: !root.compact;
+        current: root.index;
+        selected: root.index != 0;
+        entries: [@tr("All"), @tr("Text"), @tr("Image"), @tr("Link"), @tr("Command"), @tr("Pinned"), @tr("Named")];
+        text: self.selected ? self.entries[root.index] : "";
+        compact: !self.selected;
+        textual: true;
+        chosen(index) => {
+            if root.enabled {
+                if root.index != index {
+                    root.index = index;
+                    root.filter();
+                }
+                field.focus();
+            }
+        }
+    }
+}

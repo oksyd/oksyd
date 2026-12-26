@@ -101,6 +101,10 @@ export global I18n {
     pure callback shell-timed-out(int) -> string;
     pure callback shell-output-copied() -> string;
     pure callback shell-output-copy-failed() -> string;
+    pure callback paste-copy-only() -> string;
+    pure callback paste-clipboard-changed() -> string;
+    pure callback clear-unconfirmed() -> string;
+    pure callback paste-unconfirmed() -> string;
     pure callback result-copied() -> string;
     pure callback result-copy-failed() -> string;
     pure callback result-location-opened() -> string;
@@ -139,6 +143,10 @@ export global I18n {
     pure callback search-shell-description() -> string;
     pure callback search-calculator-badge() -> string;
     pure callback search-calculator-description() -> string;
+    pure callback search-clipboard-privacy(bool) -> string;
+    pure callback search-clipboard-privacy-description() -> string;
+    pure callback clipboard-range-cleared() -> string;
+    pure callback clipboard-cleanup-pending() -> string;
     pure callback search-clipboard-badge() -> string;
     pure callback search-clipboard-text() -> string;
     pure callback search-clipboard-image() -> string;
@@ -147,8 +155,9 @@ export global I18n {
     pure callback search-clipboard-edit() -> string;
     pure callback search-clipboard-remove() -> string;
     pure callback search-captured-just-now() -> string;
-    pure callback search-captured-today() -> string;
-    pure callback search-captured-older() -> string;
+    pure callback search-captured-minutes(string) -> string;
+    pure callback search-captured-hours(string) -> string;
+    pure callback search-captured-days(string) -> string;
     pure callback search-file() -> string;
     pure callback search-folder() -> string;
     pure callback search-modified-today() -> string;
@@ -364,6 +373,10 @@ export global I18n {
     shell-timed-out(seconds) => { return @tr("Command stopped after {} seconds", seconds); }
     shell-output-copied() => { return @tr("Shell output copied"); }
     shell-output-copy-failed() => { return @tr("Couldn't copy the shell output"); }
+    paste-copy-only() => { return @tr("Copied without pasting. Check the clipboard and target field."); }
+    paste-clipboard-changed() => { return @tr("Paste canceled. Check the current clipboard contents."); }
+    clear-unconfirmed() => { return @tr("Clearing couldn’t be confirmed. Check the clipboard."); }
+    paste-unconfirmed() => { return @tr("Paste not confirmed. Check the target before pasting again."); }
     result-copied() => { return @tr("Copied"); }
     result-copy-failed() => { return @tr("Couldn't copy the result"); }
     result-location-opened() => { return @tr("Location opened"); }
@@ -371,7 +384,7 @@ export global I18n {
     favorite-updated() => { return @tr("Favorites updated"); }
     favorite-update-failed() => { return @tr("Couldn't update favorites"); }
     clipboard-history-cleared() => { return @tr("Clipboard history cleared"); }
-    clipboard-keyring-pending() => { return @tr("Waiting for the system keyring. Clipboard changes are in memory only."); }
+    clipboard-keyring-pending() => { return @tr("Waiting for the keyring. Eligible items will be saved automatically when it responds."); }
     clipboard-storage-failed() => { return @tr("Clipboard storage unavailable. Changes are in memory only."); }
     clipboard-item-removed() => { return @tr("Clipboard item removed"); }
     file-search-dialog-title() => { return @tr("Choose folders to search"); }
@@ -410,6 +423,12 @@ export global I18n {
     }
     search-calculator-badge() => { return @tr("CALC"); }
     search-calculator-description() => { return @tr("Press Enter to copy the result"); }
+    search-clipboard-privacy(active) => {
+        return active ? @tr("Exit clipboard privacy mode") : @tr("Enable clipboard privacy mode");
+    }
+    search-clipboard-privacy-description() => { return @tr("Pause recording and hide previews, or restore previous settings."); }
+    clipboard-range-cleared() => { return @tr("Matching history items removed"); }
+    clipboard-cleanup-pending() => { return @tr("History updated. Local cleanup is pending."); }
     search-clipboard-badge() => { return @tr("CLIP"); }
     search-clipboard-text() => { return @tr("Text"); }
     search-clipboard-image() => { return @tr("Image"); }
@@ -418,8 +437,9 @@ export global I18n {
     search-clipboard-edit() => { return @tr("Edit image"); }
     search-clipboard-remove() => { return @tr("Remove from history"); }
     search-captured-just-now() => { return @tr("Just now"); }
-    search-captured-today() => { return @tr("Earlier today"); }
-    search-captured-older() => { return @tr("Older"); }
+    search-captured-minutes(value) => { return @tr("{} min ago", value); }
+    search-captured-hours(value) => { return @tr("{} h ago", value); }
+    search-captured-days(value) => { return @tr("{} d ago", value); }
     search-file() => { return @tr("FILE"); }
     search-folder() => { return @tr("FOLDER"); }
     search-modified-today() => { return @tr("Modified today"); }

@@ -1,3 +1,4 @@
+import { ClipboardTimer } from "../components/clipboard-temporary.slint";
 import { OksydTheme } from "../theme.slint";
 import { ScrollView } from "std-widgets.slint";
 import { KeyHint, ModalFocusSentinel, OksydButton, OksydDialog } from "../components/core.slint";
@@ -6,6 +7,7 @@ component ShortcutRow inherits Rectangle {
     in property <string> action;
     in property <string> first;
     in property <string> second;
+    in property <string> third;
     height: 32px;
 
     HorizontalLayout {
@@ -23,6 +25,7 @@ component ShortcutRow inherits Rectangle {
 
         KeyHint { text: root.first; }
         if root.second != "": KeyHint { text: root.second; }
+        if root.third != "": KeyHint { text: root.third; }
     }
 }
 
@@ -181,20 +184,101 @@ export component ShortcutPanel inherits Rectangle {
                         first: "Ctrl";
                         second: "N";
                     }
-                    if root.context == ShortcutContext.clipboard: ShortcutRow {
-                        action: @tr("Pin or unpin result");
+                    if root.context == ShortcutContext.clipboard || root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Name clipboard item");
+                        first: "F2";
+                        second: "";
+                    }
+                    if root.context == ShortcutContext.clipboard || root.context == ShortcutContext.launcher: ShortcutRow {
+                        action: @tr("Copy text for {} seconds", ClipboardTimer.seconds);
                         first: "Ctrl";
-                        second: "P";
+                        second: "Shift";
+                        third: "C";
                     }
                     if root.context == ShortcutContext.clipboard: ShortcutRow {
-                        action: @tr("Edit image");
+                        action: @tr("Add or remove text from selection");
+                        first: "Ctrl";
+                        second: "J";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Reorder selected text");
+                        first: "Ctrl";
+                        second: "Shift";
+                        third: "↑ ↓";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Copy combined text");
+                        first: "Ctrl";
+                        second: "Enter";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Clean up text or edit image");
                         first: "Ctrl";
                         second: "E";
                     }
                     if root.context == ShortcutContext.clipboard: ShortcutRow {
-                        action: @tr("Remove from history");
+                        action: @tr("Compare with original");
+                        first: "Alt";
+                        second: "O";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Find and copy an excerpt");
+                        first: "Ctrl";
+                        second: "G";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Match, line or paragraph");
+                        first: "Alt";
+                        second: "1 2 3";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Review removal of one item");
                         first: "Shift";
                         second: "Delete";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Review unpinned results");
+                        first: "Ctrl";
+                        second: "Shift";
+                        third: "Delete";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Item details");
+                        first: "Ctrl";
+                        second: "I";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Next match");
+                        first: "F3";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Previous match");
+                        first: "Shift";
+                        second: "F3";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Go to recent");
+                        first: "Alt";
+                        second: "↑";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Filter");
+                        first: "Alt";
+                        second: "↓";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("More privacy options");
+                        first: "Shift";
+                        second: "F10";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Hold to view");
+                        first: "F8";
+                    }
+                    if root.context == ShortcutContext.clipboard: ShortcutRow {
+                        action: @tr("Pin or unpin result");
+                        first: "Ctrl";
+                        second: "P";
                     }
                     if root.workspace: ShortcutRow {
                         action: @tr("Switch pages");

@@ -1,5 +1,8 @@
 use anyhow::{Context, Result};
-use ksni::{TrayMethods, menu::StandardItem};
+use ksni::{
+    TrayMethods,
+    menu::{CheckmarkItem, StandardItem},
+};
 use slint::ComponentHandle;
 use std::sync::{
     Arc,
@@ -8,7 +11,7 @@ use std::sync::{
 
 use crate::{
     i18n::{NativeText, native_text},
-    ui::{I18n, LauncherWindow, MainWindow, runtime},
+    ui::{ClipboardPrivacyAction, I18n, LauncherWindow, MainWindow, runtime},
 };
 
 pub struct TrayService {
@@ -28,10 +31,18 @@ impl TrayService {
         let tray = OksydTray {
             main: main.as_weak(),
             launcher: launcher.as_weak(),
+            privacy_active: main.get_privacy().active,
             watcher_offline: Arc::clone(&watcher_offline),
         };
         let handle = async_io::block_on(tray.assume_sni_available(true).spawn())
             .context("failed to register the Ubuntu system tray icon")?;
+        let privacy_tray = handle.clone();
+        main.on_privacy_active_changed(move |active| {
+            let tray = privacy_tray.clone();
+            let _ = slint::spawn_local(async move {
+                let _ = tray.update(|tray| tray.privacy_active = active).await;
+            });
+        });
         apply_connection(
             main,
             if watcher_offline.load(Ordering::Acquire) {
@@ -72,6 +83,7 @@ impl Drop for TrayService {
 struct OksydTray {
     main: slint::Weak<MainWindow>,
     launcher: slint::Weak<LauncherWindow>,
+    privacy_active: bool,
     watcher_offline: Arc<AtomicBool>,
 }
 
@@ -118,6 +130,23 @@ impl ksni::Tray for OksydTray {
                 icon_name: "system-search-symbolic".into(),
                 activate: Box::new(|tray| {
                     runtime::queue_show_launcher(&tray.launcher);
+                }),
+                ..Default::default()
+            }
+            .into(),
+            ksni::MenuItem::Separator,
+            CheckmarkItem::<Self> {
+                label: native_text(NativeText::ClipboardPrivacy).into(),
+                checked: self.privacy_active,
+                activate: Box::new(|tray| {
+                    let checked = tray.privacy_active;
+                    let _ = tray.main.upgrade_in_event_loop(move |main| {
+                        // A session change may have already enabled protection
+                        // while this click was waiting in the event queue.
+                        if main.get_privacy().active == checked {
+                            main.invoke_privacy_action(ClipboardPrivacyAction::Toggle);
+                        }
+                    });
                 }),
                 ..Default::default()
             }

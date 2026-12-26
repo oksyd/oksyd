@@ -11,10 +11,12 @@ mod preferences;
 mod webauthn;
 
 pub use native::{NativeText, native_text};
+pub(crate) use preferences::{
+    ClipboardClear, ClipboardPause, ClipboardPolicy, ClipboardPrivacy, PortablePreferences,
+};
 pub use preferences::{
     ClipboardClearPreference, HotkeyPreference, Preferences, ShortcutPreferences, ThemePreference,
 };
-pub(crate) use preferences::{ClipboardPolicy, PortablePreferences};
 pub use webauthn::ActiveWebAuthnMessages;
 
 const LANGUAGE_ENGLISH: u8 = 1;
@@ -166,8 +168,9 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        ClipboardClearPreference, ClipboardPolicy, HotkeyPreference, LanguagePreference,
-        Preferences, ThemePreference, UiLanguage, resolve_locale_values,
+        ClipboardClearPreference, ClipboardPause, ClipboardPolicy, ClipboardPrivacy,
+        HotkeyPreference, LanguagePreference, Preferences, ThemePreference, UiLanguage,
+        resolve_locale_values,
     };
 
     #[test]
@@ -234,22 +237,85 @@ mod tests {
     fn clipboard_policy_options_use_stable_indices_and_bounded_values() {
         let policy = ClipboardPolicy::default();
         assert!(!policy.persistent);
-        assert_eq!(policy.retention_days(), 7);
+        assert!(!policy.pinned_only);
+        assert!(policy.record_images);
+        assert!(!policy.images_in_memory);
+        assert!(policy.protect_remote);
+        assert_eq!(policy.retention_seconds(), 7 * 86_400);
         assert_eq!(policy.max_items(), 40);
         for (index, days) in [(0, 1), (1, 7), (2, 30), (3, 90)] {
             let selected = policy.with_retention(index).unwrap();
-            assert_eq!(selected.retention_days(), days);
+            assert_eq!(selected.retention_seconds(), days * 86_400);
             assert_eq!(selected.retention_index(), index);
         }
+        let hour = policy.with_retention(4).unwrap();
+        assert_eq!(hour.retention_seconds(), 3_600);
+        assert_eq!(hour.retention_index(), 4);
         for (index, limit) in [(0, 20), (1, 40), (2, 100)] {
             let selected = policy.with_limit(index).unwrap();
             assert_eq!(selected.max_items(), limit);
             assert_eq!(selected.limit_index(), index);
         }
         assert_eq!(policy.with_retention(-1), None);
-        assert_eq!(policy.with_retention(4), None);
+        assert_eq!(policy.with_retention(5), None);
         assert_eq!(policy.with_limit(-1), None);
         assert_eq!(policy.with_limit(3), None);
+    }
+
+    #[test]
+    fn clipboard_privacy_is_local_and_keeps_absolute_deadlines_across_restarts() {
+        use std::time::{Duration, SystemTime};
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        std::fs::write(&path, br#"{"version":8,"language":"system"}"#).unwrap();
+        let mut prefs = Preferences::load_from(path.clone()).unwrap();
+        assert_eq!(prefs.clipboard_privacy(), ClipboardPrivacy::default());
+        let before = prefs.portable();
+        let deadline = SystemTime::now() + Duration::from_mins(12);
+        for pause in [ClipboardPause::Until(deadline), ClipboardPause::Manual] {
+            let choices = ClipboardPrivacy {
+                mode: true,
+                hidden: true,
+                pause,
+            };
+            prefs.save_clipboard_privacy(choices).unwrap();
+            assert!(
+                serde_json::to_value(prefs.portable())
+                    .unwrap()
+                    .get("clipboard_privacy")
+                    .is_none()
+            );
+            prefs.replace_portable(before.clone()).unwrap();
+            prefs = Preferences::load_from(path.clone()).unwrap();
+            assert_eq!(prefs.clipboard_privacy(), choices);
+        }
+    }
+
+    #[test]
+    fn a_failed_privacy_write_keeps_the_stronger_choice_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        std::fs::create_dir(&path).unwrap();
+        let mut prefs = Preferences::test_defaults(path.clone());
+        let choices = ClipboardPrivacy {
+            mode: true,
+            hidden: true,
+            pause: ClipboardPause::Manual,
+        };
+        assert!(prefs.save_clipboard_privacy(choices).is_err());
+        assert!(
+            prefs
+                .save_clipboard_privacy(ClipboardPrivacy::default())
+                .is_err()
+        );
+        assert_eq!(prefs.clipboard_privacy(), choices);
+        std::fs::remove_dir(&path).unwrap();
+        prefs.save_clipboard_history(true).unwrap();
+        assert_eq!(
+            Preferences::load_from(path).unwrap().clipboard_privacy(),
+            choices
+        );
     }
 
     #[test]
@@ -265,6 +331,10 @@ mod tests {
             .with_limit(2)
             .unwrap();
         policy.persistent = true;
+        policy.pinned_only = true;
+        policy.record_images = false;
+        policy.images_in_memory = true;
+        policy.protect_remote = false;
         assert!(prefs.save_clipboard_policy(policy).is_err());
         assert_eq!(prefs.clipboard_policy(), ClipboardPolicy::default());
         prefs.save_clipboard_history(true).unwrap();
@@ -290,9 +360,88 @@ mod tests {
         assert_eq!(prefs.clipboard_policy(), policy);
         prefs.replace_portable(history_on).unwrap();
         let restored = Preferences::load_from(path).unwrap();
-        assert!(restored.clipboard_history());
+        assert!(!restored.clipboard_history());
         assert!(restored.clipboard_erase_pending());
         assert_eq!(restored.clipboard_policy(), policy);
+    }
+
+    #[test]
+    fn importing_a_disabled_history_does_not_clear_in_memory_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut prefs = Preferences::load_from(dir.path().join("preferences.json")).unwrap();
+        let history_off = prefs.portable();
+        prefs.save_clipboard_history(true).unwrap();
+        prefs.replace_portable(history_off).unwrap();
+        assert!(prefs.clipboard_history());
+        assert_eq!(prefs.clipboard_policy(), ClipboardPolicy::default());
+    }
+
+    #[test]
+    fn legacy_encrypted_history_preserves_its_scope_and_image_support() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        std::fs::write(
+            &path,
+            br#"{"version":7,"language":"system","clipboard_history":true,"clipboard_policy":{"persistent":true,"retention":"thirty_days","limit":"twenty"}}"#,
+        )
+        .unwrap();
+        let mut prefs = Preferences::load_from(path.clone()).unwrap();
+        let mut policy = prefs.clipboard_policy();
+        assert!(policy.persistent && policy.record_images && policy.protect_remote);
+        assert!(!policy.images_in_memory && !policy.pinned_only);
+        assert_eq!(policy.retention_index(), 2);
+        assert_eq!(policy.max_items(), 20);
+        policy = policy.with_retention(4).unwrap();
+        prefs.save_clipboard_policy(policy).unwrap();
+        assert_eq!(
+            Preferences::load_from(path).unwrap().clipboard_policy(),
+            policy
+        );
+    }
+
+    #[test]
+    fn pending_clipboard_clear_survives_restart_and_stale_acks() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("preferences.json");
+        let mut prefs = Preferences::load_from(path.clone()).unwrap();
+        prefs.save_clipboard_history(true).unwrap();
+        let mut policy = prefs.clipboard_policy();
+        policy.persistent = true;
+        prefs.save_clipboard_policy(policy).unwrap();
+        let first = prefs
+            .save_clipboard_clear_pending(Some(86_400), false, 200_000)
+            .unwrap()
+            .unwrap();
+        let second = prefs
+            .save_clipboard_clear_pending(Some(3_600), true, 200_001)
+            .unwrap()
+            .unwrap();
+        assert!(second.removes(first.requested_at - 7_200, false));
+        assert!(!second.removes(first.requested_at - 7_200, true));
+        assert!(second.removes(second.requested_at, true));
+        let mut prefs = Preferences::load_from(path.clone()).unwrap();
+        prefs.acknowledge_clipboard_cleanup(Some(first.id)).unwrap();
+        assert_eq!(prefs.clipboard_pending_clear().unwrap().id, second.id);
+        prefs
+            .acknowledge_clipboard_cleanup(Some(second.id))
+            .unwrap();
+        assert!(
+            Preferences::load_from(path)
+                .unwrap()
+                .clipboard_pending_clear()
+                .is_none()
+        );
+        prefs.save_clipboard_erase_pending(true).unwrap();
+        assert!(
+            prefs
+                .save_clipboard_clear_pending(None, false, 200_002)
+                .unwrap()
+                .is_none()
+        );
+        prefs
+            .acknowledge_clipboard_cleanup(Some(second.id))
+            .unwrap();
+        assert!(prefs.clipboard_erase_pending());
     }
 
     #[test]

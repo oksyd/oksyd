@@ -47,7 +47,8 @@ pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow, dependencies: D
     wire_reveal(main, repository);
     wire_copy_cancellation(main, launcher, state, windows);
     wire_import_preview(main, launcher);
-    wire_qr_import(main, launcher);
+    let history = Arc::clone(&state.lock_recover().clipboard);
+    wire_qr_import(main, launcher, windows, &history);
     wire_backup(main, state, repository);
     wire_management(main, windows, state, repository);
     let windows_main = windows.clone();
@@ -744,52 +745,88 @@ fn wire_import_preview(main: &MainWindow, launcher: &LauncherWindow) {
     });
 }
 
-#[derive(Clone, Copy)]
 enum QrImageSource {
-    Clipboard,
+    Clipboard(Arc<clipboard::ClipboardHistory>),
     File,
 }
 
-enum QrImportTarget {
-    Main(slint::Weak<MainWindow>),
-    Launcher(slint::Weak<LauncherWindow>),
+type ExcludeQr = Box<dyn FnOnce() + Send>;
+
+struct ScannedQr {
+    uri: Zeroizing<String>,
+    exclude: Option<ExcludeQr>,
 }
 
-fn wire_qr_import(main: &MainWindow, launcher: &LauncherWindow) {
-    let main_weak = main.as_weak();
+// The form keeps a single-use command for this image, never its bytes.
+// Dismissing the form or replacing the secret discards the command.
+#[derive(Clone, Default)]
+struct QrAction {
+    pending: Rc<Cell<Option<ExcludeQr>>>,
+}
+
+impl QrAction {
+    fn offer(&self, exclude: Option<ExcludeQr>) -> bool {
+        let available = exclude.is_some();
+        self.pending.set(exclude);
+        available
+    }
+
+    fn handler(&self, windows: &UiHandles) -> impl Fn(bool) + 'static {
+        let pending = Rc::clone(&self.pending);
+        let windows = windows.clone();
+        move |exclude| {
+            if let Some(remove) = pending.take()
+                && exclude
+            {
+                remove();
+                if let Some(panel) = windows.clipboard.upgrade() {
+                    panel.invoke_refresh();
+                }
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+enum QrImportTarget {
+    Main(slint::Weak<MainWindow>, QrAction),
+    Launcher(slint::Weak<LauncherWindow>, QrAction),
+}
+
+fn wire_qr_import(
+    main: &MainWindow,
+    launcher: &LauncherWindow,
+    windows: &UiHandles,
+    history: &Arc<clipboard::ClipboardHistory>,
+) {
+    let action = QrAction::default();
+    main.on_finish_totp_qr(action.handler(windows));
+    let images = Arc::clone(history);
+    let file = QrImportTarget::Main(main.as_weak(), action);
+    let paste = file.clone();
     main.on_scan_totp_qr_clipboard(move || {
-        start_qr_import(
-            QrImportTarget::Main(main_weak.clone()),
-            QrImageSource::Clipboard,
-        );
+        start_qr_import(paste.clone(), QrImageSource::Clipboard(Arc::clone(&images)));
     });
-    let main_weak = main.as_weak();
-    main.on_scan_totp_qr_file(move || {
-        start_qr_import(QrImportTarget::Main(main_weak.clone()), QrImageSource::File);
-    });
-    let launcher_weak = launcher.as_weak();
+    main.on_scan_totp_qr_file(move || start_qr_import(file.clone(), QrImageSource::File));
+    let action = QrAction::default();
+    launcher.on_finish_totp_qr(action.handler(windows));
+    let images = Arc::clone(history);
+    let file = QrImportTarget::Launcher(launcher.as_weak(), action);
+    let paste = file.clone();
     launcher.on_scan_totp_qr_clipboard(move || {
-        start_qr_import(
-            QrImportTarget::Launcher(launcher_weak.clone()),
-            QrImageSource::Clipboard,
-        );
+        start_qr_import(paste.clone(), QrImageSource::Clipboard(Arc::clone(&images)));
     });
-    let launcher_weak = launcher.as_weak();
-    launcher.on_scan_totp_qr_file(move || {
-        start_qr_import(
-            QrImportTarget::Launcher(launcher_weak.clone()),
-            QrImageSource::File,
-        );
-    });
+    launcher.on_scan_totp_qr_file(move || start_qr_import(file.clone(), QrImageSource::File));
 }
 
 fn start_qr_import(target: QrImportTarget, source: QrImageSource) {
     let labels = match &target {
-        QrImportTarget::Main(weak) => {
+        QrImportTarget::Main(weak, _) => {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
             ui.set_totp_form_error("".into());
+            ui.invoke_reset_totp_qr();
             ui.set_busy(true);
             let messages = ui.global::<I18n>();
             (
@@ -798,11 +835,13 @@ fn start_qr_import(target: QrImportTarget, source: QrImageSource) {
                 messages.invoke_image_open_filter().to_string(),
             )
         }
-        QrImportTarget::Launcher(weak) => {
+        QrImportTarget::Launcher(weak, _) => {
             let Some(ui) = weak.upgrade() else {
                 return;
             };
             ui.set_totp_form_error("".into());
+            ui.invoke_reset_totp_qr();
+            ui.set_totp_secret_visible(false);
             ui.set_busy(true);
             let messages = ui.global::<I18n>();
             (
@@ -816,16 +855,16 @@ fn start_qr_import(target: QrImportTarget, source: QrImageSource) {
         "oksyd-totp-qr",
         move || load_totp_qr(source, &labels),
         move |result| match target {
-            QrImportTarget::Main(weak) => {
+            QrImportTarget::Main(weak, action) => {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_busy(false);
-                    finish_qr_import_main(&ui, result);
+                    finish_qr_import_main(&ui, &action, result);
                 }
             }
-            QrImportTarget::Launcher(weak) => {
+            QrImportTarget::Launcher(weak, action) => {
                 if let Some(ui) = weak.upgrade() {
                     ui.set_busy(false);
-                    finish_qr_import_launcher(&ui, result);
+                    finish_qr_import_launcher(&ui, &action, result);
                 }
             }
         },
@@ -835,15 +874,15 @@ fn start_qr_import(target: QrImportTarget, source: QrImageSource) {
 fn load_totp_qr(
     source: QrImageSource,
     labels: &(String, String, String),
-) -> Result<Option<Zeroizing<String>>> {
-    let document = match source {
-        QrImageSource::Clipboard => {
+) -> Result<Option<ScannedQr>> {
+    let (document, exclude) = match source {
+        QrImageSource::Clipboard(history) => {
             let image = clipboard::current_image()?;
-            Some(ScreenshotDocument::from_rgba(
-                image.width,
-                image.height,
-                &image.bytes,
-            )?)
+            let document = ScreenshotDocument::from_rgba(image.width, image.height, &image.bytes)?;
+            let exclude = history
+                .is_enabled()
+                .then(|| Box::new(history.prepare_image_removal(&image)) as ExcludeQr);
+            (document, exclude)
         }
         QrImageSource::File => {
             let options = FileDialogOptions {
@@ -855,13 +894,11 @@ fn load_totp_qr(
                 globs: &["*.png", "*.jpg", "*.jpeg", "*.PNG", "*.JPG", "*.JPEG"],
                 suggested_name: None,
             };
-            pollster::block_on(choose_file(&options))?
-                .map(|path| ScreenshotDocument::open(&path))
-                .transpose()?
+            let Some(path) = pollster::block_on(choose_file(&options))? else {
+                return Ok(None);
+            };
+            (ScreenshotDocument::open(&path)?, None)
         }
-    };
-    let Some(document) = document else {
-        return Ok(None);
     };
     let payload = ScreenshotEditorDocument::new(document)
         .scan_qr(Selection::FULL)
@@ -869,13 +906,20 @@ fn load_totp_qr(
         .map(Zeroizing::new)
         .find(|payload| parse_provisioning_uri(payload).is_ok())
         .context("the image does not contain a valid TOTP QR code")?;
-    Ok(Some(payload))
+    Ok(Some(ScannedQr {
+        uri: payload,
+        exclude,
+    }))
 }
 
-fn finish_qr_import_main(main: &MainWindow, result: Result<Option<Zeroizing<String>>>) {
+fn finish_qr_import_main(main: &MainWindow, action: &QrAction, result: Result<Option<ScannedQr>>) {
     match result {
-        Ok(Some(uri)) => {
+        Ok(Some(ScannedQr { uri, exclude })) => {
+            if !main.get_show_totp_form() {
+                return;
+            }
             apply_provisioning_to_main(main, &uri);
+            main.set_totp_qr_removable(action.offer(exclude));
             main.set_totp_form_error("".into());
         }
         Ok(None) => {}
@@ -890,10 +934,18 @@ fn finish_qr_import_main(main: &MainWindow, result: Result<Option<Zeroizing<Stri
     }
 }
 
-fn finish_qr_import_launcher(launcher: &LauncherWindow, result: Result<Option<Zeroizing<String>>>) {
+fn finish_qr_import_launcher(
+    launcher: &LauncherWindow,
+    action: &QrAction,
+    result: Result<Option<ScannedQr>>,
+) {
     match result {
-        Ok(Some(uri)) => {
+        Ok(Some(ScannedQr { uri, exclude })) => {
+            if !launcher.get_show_totp_form() {
+                return;
+            }
             apply_provisioning_to_launcher(launcher, &uri);
+            launcher.set_totp_qr_removable(action.offer(exclude));
             launcher.set_totp_form_error("".into());
         }
         Ok(None) => {}
@@ -1271,6 +1323,7 @@ fn report_save_failure(windows: &UiHandles, origin: FormOrigin, editing: bool, c
             if let Some(main) = windows.main.upgrade() {
                 if clear_secret {
                     main.set_totp_secret("".into());
+                    main.invoke_reset_totp_qr();
                 }
                 let messages = main.global::<I18n>();
                 let message = if editing {
@@ -1285,6 +1338,7 @@ fn report_save_failure(windows: &UiHandles, origin: FormOrigin, editing: bool, c
             if let Some(launcher) = windows.launcher.upgrade() {
                 if clear_secret {
                     launcher.set_totp_secret("".into());
+                    launcher.invoke_reset_totp_qr();
                     launcher.set_totp_secret_visible(false);
                 }
                 let message = launcher.global::<I18n>().invoke_totp_add_failed();
@@ -1486,7 +1540,7 @@ pub(super) fn copy(
                 }
                 code = repository.current_code_with_validity(&id)?;
             }
-            clipboard.copy_code(code.value, clear_after, || !token.is_cancelled())?;
+            clipboard.copy_code(&code.value, clear_after, || !token.is_cancelled())?;
             if !token.is_cancelled()
                 && let Some(ticket) = ticket
             {
@@ -1597,10 +1651,13 @@ mod tests {
         main.set_totp_secret("example".into());
         launcher.set_totp_secret("example".into());
         launcher.set_totp_secret_visible(true);
-        start_qr_import(QrImportTarget::Main(main.as_weak()), QrImageSource::File);
         start_qr_import(
-            QrImportTarget::Launcher(launcher.as_weak()),
-            QrImageSource::Clipboard,
+            QrImportTarget::Main(main.as_weak(), super::QrAction::default()),
+            QrImageSource::File,
+        );
+        start_qr_import(
+            QrImportTarget::Launcher(launcher.as_weak(), super::QrAction::default()),
+            QrImageSource::Clipboard(std::sync::Arc::default()),
         );
         assert!(!main.get_busy());
         assert!(!launcher.get_busy());
@@ -1609,6 +1666,66 @@ mod tests {
         assert!(!launcher.get_totp_secret_visible());
         assert!(!main.get_totp_form_error().is_empty());
         assert!(!launcher.get_totp_form_error().is_empty());
+    }
+
+    #[test]
+    fn excluding_a_scanned_qr_is_optional_single_use_and_scoped_to_the_form() {
+        use super::{
+            LauncherWindow, MainWindow, QrAction, ScannedQr, UiHandles, finish_qr_import_launcher,
+            finish_qr_import_main,
+        };
+        use slint::ComponentHandle;
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering::Relaxed},
+        };
+        use zeroize::Zeroizing;
+
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let launcher = LauncherWindow::new().unwrap();
+        let windows = UiHandles {
+            main: main.as_weak(),
+            launcher: launcher.as_weak(),
+            clipboard: slint::Weak::default(),
+            screenshot_editor: slint::Weak::default(),
+        };
+        let workspace = QrAction::default();
+        let quick = QrAction::default();
+        main.on_finish_totp_qr(workspace.handler(&windows));
+        launcher.on_finish_totp_qr(quick.handler(&windows));
+        let excluded = Arc::new(AtomicUsize::new(0));
+        let scan = |count| {
+            let excluded = Arc::clone(&excluded);
+            ScannedQr {
+                uri: Zeroizing::new("otpauth://totp/test?secret=JBSWY3DPEHPK3PXP".into()),
+                exclude: Some(Box::new(move || {
+                    excluded.fetch_add(count, Relaxed);
+                })),
+            }
+        };
+        main.invoke_open_new_totp_form();
+        launcher.invoke_open_totp_form("".into());
+        finish_qr_import_main(&main, &workspace, Ok(Some(scan(1))));
+        finish_qr_import_launcher(&launcher, &quick, Ok(Some(scan(2))));
+        assert!(main.get_totp_qr_removable());
+        assert!(launcher.get_totp_qr_removable());
+        assert_eq!(excluded.load(Relaxed), 0);
+        main.invoke_close_totp_form();
+        finish_qr_import_main(&main, &workspace, Ok(Some(scan(4))));
+        assert!(main.get_totp_secret().is_empty());
+        main.invoke_finish_totp_qr(true);
+        assert!(!main.get_totp_qr_removable());
+        assert_eq!(excluded.load(Relaxed), 0);
+        launcher.invoke_finish_totp_qr(true);
+        launcher.invoke_finish_totp_qr(true);
+        assert_eq!(excluded.load(Relaxed), 2);
+        let file = ScannedQr {
+            exclude: None,
+            ..scan(3)
+        };
+        finish_qr_import_launcher(&launcher, &quick, Ok(Some(file)));
+        assert!(!launcher.get_totp_qr_removable());
     }
 
     #[test]

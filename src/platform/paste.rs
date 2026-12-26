@@ -17,32 +17,66 @@ use futures_util::{
 };
 use zbus::{Connection, connection::Builder, proxy::CacheProperties};
 
+pub(crate) use super::PasteOutcome;
+use crate::{process::CancellationToken, providers::clipboard::has_line_break};
+#[cfg(target_os = "linux")]
+mod feedback;
+#[cfg(target_os = "linux")]
+pub(crate) use feedback::notify_fallback;
+#[cfg(not(target_os = "linux"))]
+pub(crate) fn notify_fallback(_: &str) {}
+
 pub(crate) struct PasteTarget {
     connection: Connection,
     window: ObjectRefOwned,
     field: ObjectRefOwned,
     caret: i32,
+    multiline: bool,
 }
 
 impl PasteTarget {
     pub(crate) fn focused() -> Option<Self> {
-        bounded(Duration::from_millis(140), locate())
+        async_io::block_on(bounded(Duration::from_millis(140), locate()))
     }
 
-    pub(crate) fn paste(self, expected: &str) {
-        // Never retry PasteText: a missing response does not mean the
-        // application failed to paste. A failed preflight is copy-only.
-        let _ = bounded(
-            Duration::from_millis(400),
-            self.paste_once(|| {
-                arboard::Clipboard::new()
-                    .and_then(|mut clipboard| clipboard.get_text())
-                    .is_ok_and(|current| current == expected)
-            }),
-        );
+    pub(crate) const fn allows_multiline(&self) -> bool {
+        self.multiline
     }
 
-    async fn paste_once(self, clipboard_unchanged: impl FnOnce() -> bool) -> Option<()> {
+    pub(crate) fn paste(self, expected: &str, pending: &CancellationToken) -> PasteOutcome {
+        async_io::block_on(self.paste_once(expected, pending, || {
+            arboard::Clipboard::new()
+                .and_then(|mut clipboard| clipboard.get_text())
+                .is_ok_and(|current| current == expected)
+        }))
+    }
+
+    async fn paste_once(
+        self,
+        expected: &str,
+        pending: &CancellationToken,
+        clipboard_unchanged: impl FnOnce() -> bool,
+    ) -> PasteOutcome {
+        let multiline = has_line_break(expected);
+        if multiline && !self.allows_multiline() {
+            return PasteOutcome::CopyOnly;
+        }
+        let mut dispatched = false;
+        let attempt = self.checked_paste(multiline, pending, clipboard_unchanged, &mut dispatched);
+        match bounded(Duration::from_millis(400), attempt).await {
+            Some(outcome) => outcome,
+            None if dispatched => PasteOutcome::Unconfirmed,
+            None => PasteOutcome::CopyOnly,
+        }
+    }
+
+    async fn checked_paste(
+        self,
+        multiline: bool,
+        pending: &CancellationToken,
+        clipboard_unchanged: impl FnOnce() -> bool,
+        dispatched: &mut bool,
+    ) -> Option<PasteOutcome> {
         let window = self
             .window
             .as_accessible_proxy(&self.connection)
@@ -54,20 +88,42 @@ impl PasteTarget {
             .await
             .ok()?;
         for _ in 0..8 {
-            if active(&window).await && editable(&field).await {
+            if pending.is_cancelled() {
+                return None;
+            }
+            if active(&window).await
+                && let Some(state) = editable_state(&field).await
+            {
+                if multiline && !supports_multiline(state) {
+                    return None;
+                }
                 let interfaces = field.proxies().await.ok()?;
                 let text = interfaces.text().await.ok()?;
                 let target = interfaces.editable_text().await.ok()?;
-                if active_window(&self.connection).await? != self.window
-                    || !clipboard_unchanged()
-                    || !active(&window).await
-                    || !editable(&field).await
+                if active_window(&self.connection).await? != self.window {
+                    return None;
+                }
+                if !clipboard_unchanged() {
+                    return Some(PasteOutcome::ClipboardChanged);
+                }
+                if !active(&window).await
                     || selection_count(&text).await? != 0
                     || text.caret_offset().await.ok()? != self.caret
                 {
                     return None;
                 }
-                return target.paste_text(self.caret).await.ok()?.then_some(());
+                let state = editable_state(&field).await?;
+                if pending.is_cancelled() || (multiline && !supports_multiline(state)) {
+                    return None;
+                }
+                // A lost reply or timeout can follow a successful paste.
+                // Mark dispatch before awaiting the call and never retry it.
+                *dispatched = true;
+                return target
+                    .paste_text(self.caret)
+                    .await
+                    .ok()?
+                    .then_some(PasteOutcome::Pasted);
             }
             Timer::after(Duration::from_millis(20)).await;
         }
@@ -75,13 +131,11 @@ impl PasteTarget {
     }
 }
 
-fn bounded<T>(limit: Duration, task: impl Future<Output = Option<T>>) -> Option<T> {
-    async_io::block_on(async {
-        match select(Box::pin(task), Box::pin(Timer::after(limit))).await {
-            Either::Left((value, _)) => value,
-            Either::Right(_) => None,
-        }
-    })
+async fn bounded<T>(limit: Duration, task: impl Future<Output = Option<T>>) -> Option<T> {
+    match select(Box::pin(task), Timer::after(limit)).await {
+        Either::Left((value, _)) => value,
+        Either::Right(_) => None,
+    }
 }
 
 async fn locate() -> Option<PasteTarget> {
@@ -112,24 +166,23 @@ async fn locate() -> Option<PasteTarget> {
 async fn on_bus(connection: Connection) -> Option<PasteTarget> {
     let window = active_window(&connection).await?;
     let field = focused_field(&connection, &window).await?;
-    let caret = {
+    let (caret, multiline) = {
         let control = field.as_accessible_proxy(&connection).await.ok()?;
-        if !editable(&control).await {
-            return None;
-        }
+        let state = editable_state(&control).await?;
         let interfaces = control.proxies().await.ok()?;
         interfaces.editable_text().await.ok()?;
         let text = interfaces.text().await.ok()?;
         if selection_count(&text).await? != 0 {
             return None;
         }
-        text.caret_offset().await.ok()?
+        (text.caret_offset().await.ok()?, supports_multiline(state))
     };
     (caret >= 0).then_some(PasteTarget {
         connection,
         window,
         field,
         caret,
+        multiline,
     })
 }
 
@@ -202,25 +255,36 @@ async fn focused_field(connection: &Connection, window: &ObjectRefOwned) -> Opti
     }
     // Some GTK applications expose Accessible but not Collection.
     // Inspect only state and object paths in the original active window.
+    // Match Collection's uniqueness rule. A partial walk cannot establish
+    // that there is only one destination, even if we already saw one.
     let mut pending = vec![window.clone()];
-    for _ in 0..128 {
-        let object = pending.pop()?;
+    let mut candidate = None;
+    let mut remaining = 128;
+    while let Some(object) = pending.pop() {
+        remaining -= 1;
         if object.name() != window.name() {
             continue;
         }
         let proxy = object.as_accessible_proxy(connection).await.ok()?;
         let state = proxy.get_state().await.ok()?;
-        if state.contains(State::Focused) {
-            return Some(object.clone());
-        }
-        if state.contains(State::Defunct) || state.contains(State::ManagesDescendants) {
+        if state.contains(State::Defunct) {
             continue;
         }
-        if let Ok(children) = proxy.get_children().await {
-            pending.extend(children.into_iter().take(128).rev());
+        if state.contains(State::Focused | State::Editable) {
+            if candidate.is_some() {
+                return None;
+            }
+            candidate = Some(object.clone());
+        }
+        if !state.contains(State::ManagesDescendants) {
+            let children = proxy.get_children().await.ok()?;
+            if children.len() + pending.len() > remaining {
+                return None;
+            }
+            pending.extend(children.into_iter().rev());
         }
     }
-    None
+    candidate
 }
 
 async fn active(window: &AccessibleProxy<'_>) -> bool {
@@ -230,14 +294,14 @@ async fn active(window: &AccessibleProxy<'_>) -> bool {
         .is_ok_and(|state| state.contains(State::Active) && !state.contains(State::Defunct))
 }
 
-async fn editable(field: &AccessibleProxy<'_>) -> bool {
-    let Ok(state) = field.get_state().await else {
-        return false;
-    };
-    field
-        .get_role()
-        .await
-        .is_ok_and(|role| safe_field(role, state))
+async fn editable_state(field: &AccessibleProxy<'_>) -> Option<StateSet> {
+    let state = field.get_state().await.ok()?;
+    safe_field(field.get_role().await.ok()?, state).then_some(state)
+}
+
+// Missing or contradictory flags never authorize a multiline paste.
+fn supports_multiline(state: StateSet) -> bool {
+    state.contains(State::MultiLine) && !state.contains(State::SingleLine)
 }
 
 fn safe_field(role: Role, state: StateSet) -> bool {

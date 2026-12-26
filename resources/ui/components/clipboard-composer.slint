@@ -1,0 +1,284 @@
+import { ScrollView } from "std-widgets.slint";
+import { OksydTheme } from "../theme.slint";
+import { OksydButton } from "core.slint";
+import { ClipboardTimer } from "clipboard-temporary.slint";
+
+export struct ComposerEntry { id: string, title: string, missing: bool }
+export enum ComposeStatus { incomplete, ready, missing, too-large, protected, failed }
+
+export global ClipboardComposer {
+    in property <bool> active;
+    in property <[ComposerEntry]> entries;
+    in property <int> separator;
+    in property <int> characters;
+    in property <string> preview;
+    in property <ComposeStatus> status;
+    callback toggle(string);
+    callback move-item(int, int);
+    callback change-separator(int);
+    callback submit(bool);
+    callback cancel();
+    callback refresh();
+    pure callback index-of(string, [ComposerEntry]) -> int;
+    public pure function position(id: string) -> int {
+        return self.index-of(id, self.entries);
+    }
+}
+
+export component ComposeReview inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <bool> compact: false;
+    callback back();
+    private property <bool> tight: root.height < 330px;
+    private property <length> row-step: root.tight ? 36px : 42px;
+    private property <bool> reviewing: root.visible && ClipboardComposer.active;
+    private property <bool> interactive: root.reviewing && root.enabled;
+    private property <[ComposerEntry]> entries: root.reviewing ? ClipboardComposer.entries : [];
+    private property <int> count: root.entries.length;
+    private property <ComposeStatus> status: root.reviewing ? ClipboardComposer.status : ComposeStatus.incomplete;
+    private property <bool> valid: root.reviewing && root.count >= 2
+        && (root.status == ComposeStatus.ready || root.status == ComposeStatus.failed);
+    private property <string> message: root.status == ComposeStatus.incomplete ? @tr("Select at least two text items.")
+        : root.status == ComposeStatus.missing ? @tr("Remove unavailable items to continue.")
+        : root.status == ComposeStatus.too-large ? @tr("The result is too long. Remove an item.")
+        : root.status == ComposeStatus.protected ? @tr("This combination may contain a secret. Change the selection.")
+        : root.status == ComposeStatus.failed ? @tr("Copy failed. Try again.") : "";
+    private property <string> result: root.valid ? ClipboardComposer.preview : "";
+    changed reviewing => { order.content-y = 0px; output.content-y = 0px; }
+    changed result => { output.content-y = 0px; }
+    changed status => { output.content-y = 0px; }
+    accessible-role: groupbox;
+    accessible-id: "clipboard-compose-review";
+    accessible-label: @tr("Combine text");
+
+    public function scroll-preview(delta: int) {
+        if !root.interactive || !root.valid { return; }
+        let page = max(1px, output.visible-height - 24px);
+        output.content-y = clamp(output.content-y - delta * page,
+            min(0px, output.visible-height - output.content-height), 0px);
+    }
+
+    function reveal(index: int) {
+        let top = index * root.row-step;
+        order.content-y = max(-top, min(order.content-y, order.visible-height - top - root.row-step));
+    }
+    function move(index: int, delta: int) {
+        ClipboardComposer.move-item(index, delta);
+        root.reveal(index + delta);
+    }
+
+    VerticalLayout {
+        spacing: root.tight ? 4px : 10px;
+        HorizontalLayout {
+            height: root.compact ? 34px : 26px;
+            spacing: 6px;
+            cross-axis-alignment: center;
+            if root.compact: OksydButton {
+                accessible-id: "clipboard-compose-back";
+                accessible-name: @tr("Back to selection");
+                text: @tr("Back");
+                textual: true;
+                accented: true;
+                enabled: root.interactive;
+                tab-focusable: false;
+                clicked => { root.back(); }
+            }
+            Text {
+                accessible-role: text;
+                accessible-id: "clipboard-compose-count";
+                text: @tr("{n} selected" | "{n} selected" % root.count);
+                font-size: root.compact ? 13px : 15px;
+                font-weight: 600;
+                color: OksydTheme.on-surface;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+            if root.valid && ClipboardComposer.characters > 0: Text {
+                accessible-role: text;
+                accessible-id: "clipboard-compose-characters";
+                text: ClipboardComposer.characters > 512
+                    ? @tr("Showing 512 of {} characters", ClipboardComposer.characters)
+                    : @tr("{n} character" | "{n} characters" % ClipboardComposer.characters);
+                font-size: 12px;
+                color: OksydTheme.muted;
+            }
+        }
+
+        // Only the ordered items scroll here. Keep the separator and both
+        // copy actions reachable even at the minimum palette height.
+        order := ScrollView {
+            height: max(0px, min(root.row-step * root.count, root.height * 0.44, root.height - (root.tight ? 178px : 218px)));
+            content-width: self.visible-width;
+            content-height: root.row-step * root.count;
+            changed content-height => {
+                self.content-y = clamp(self.content-y, min(0px, self.visible-height - self.content-height), 0px);
+            }
+            for entry[index] in root.entries: HorizontalLayout {
+                private property <bool> focused: up.focused || down.focused || remove.focused;
+                changed focused => { if self.focused { root.reveal(index); } }
+                x: 0px;
+                y: index * root.row-step;
+                width: parent.width;
+                height: root.row-step;
+                padding-right: 4px;
+                spacing: 3px;
+                cross-axis-alignment: center;
+                Rectangle {
+                    width: 24px;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: entry.missing ? OksydTheme.error-container : OksydTheme.primary-container;
+                    Text {
+                        text: index + 1;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        font-size: 12px;
+                        font-weight: 600;
+                        color: entry.missing ? OksydTheme.on-error-container : OksydTheme.on-primary-container;
+                    }
+                }
+                Text {
+                    accessible-role: text;
+                    accessible-id: "clipboard-compose-item-" + entry.id;
+                    accessible-label: (index + 1) + ". " + self.text;
+                    text: entry.missing ? @tr("No longer in history")
+                        : root.status == ComposeStatus.protected ? @tr("Text hidden") : entry.title;
+                    color: entry.missing ? OksydTheme.error : OksydTheme.on-surface;
+                    font-size: 14px;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                up := OksydButton {
+                    compact: true;
+                    textual: true;
+                    tab-focusable: !root.compact;
+                    accessible-id: "clipboard-compose-up-" + entry.id;
+                    accessible-name: @tr("Move item {} up", index + 1);
+                    icon: @image-url("../../assets/icons/chevron-up.svg");
+                    enabled: root.interactive && !entry.missing && index > 0;
+                    clicked => { root.move(index, -1); }
+                }
+                down := OksydButton {
+                    compact: true;
+                    textual: true;
+                    tab-focusable: !root.compact;
+                    accessible-id: "clipboard-compose-down-" + entry.id;
+                    accessible-name: @tr("Move item {} down", index + 1);
+                    icon: @image-url("../../assets/icons/chevron.svg");
+                    enabled: root.interactive && !entry.missing && index + 1 < root.count;
+                    clicked => { root.move(index, 1); }
+                }
+                remove := OksydButton {
+                    compact: true;
+                    textual: true;
+                    tab-focusable: !root.compact;
+                    accessible-id: "clipboard-compose-remove-" + entry.id;
+                    accessible-name: @tr("Remove item {} from selection", index + 1);
+                    icon: @image-url("../../assets/icons/close.svg");
+                    enabled: root.interactive;
+                    clicked => { ClipboardComposer.toggle(entry.id); }
+                }
+            }
+        }
+
+        Rectangle {
+            accessible-role: groupbox;
+            accessible-label: @tr("Separator");
+            height: 34px;
+            border-radius: OksydTheme.corner + 1px;
+            background: OksydTheme.surface-container-high;
+            HorizontalLayout {
+                padding: 3px;
+                spacing: 2px;
+                for option[i] in [@tr("New line"), @tr("Blank line"), @tr("Space"), @tr("None"), @tr("Comma")]: OksydButton {
+                    min-width: 0px;
+                    max-width: parent.width;
+                    height: 28px;
+                    horizontal-stretch: 1;
+                    textual: true;
+                    tab-focusable: !root.compact;
+                    accessible-id: "clipboard-compose-separator-" + i;
+                    accessible-name: i == 4 ? @tr("Comma and space") : option;
+                    accessible-role: radio-button;
+                    accessible-checkable: true;
+                    accessible-checked: self.selected;
+                    text: option;
+                    label-size: 12px;
+                    selected: ClipboardComposer.separator == i;
+                    background: self.selected ? OksydTheme.surface : self.engaged ? OksydTheme.surface-container-highest : transparent;
+                    enabled: root.interactive;
+                    clicked => { ClipboardComposer.change-separator(i); }
+                }
+            }
+        }
+
+        Rectangle {
+            vertical-stretch: 1;
+            border-radius: OksydTheme.corner;
+            background: OksydTheme.surface-container-low;
+            output := ScrollView {
+                x: 10px;
+                y: root.tight ? 5px : 10px;
+                width: max(1px, parent.width - 2 * self.x);
+                height: max(1px, parent.height - 2 * self.y);
+                content-width: self.visible-width;
+                content-height: body.preferred-height;
+                body := VerticalLayout {
+                    y: root.valid ? 0px : max(0px, (output.visible-height - self.height) / 2);
+                    width: parent.width;
+                    height: self.preferred-height;
+                    spacing: 4px;
+                    if root.reviewing && root.message != "": Text {
+                        accessible-role: text;
+                        accessible-id: "clipboard-compose-status";
+                        text: root.message;
+                        color: root.status == ComposeStatus.incomplete ? OksydTheme.muted : OksydTheme.error;
+                        wrap: word-wrap;
+                        horizontal-alignment: root.valid ? left : center;
+                        font-size: 13px;
+                    }
+                    if root.valid: Text {
+                        accessible-role: text;
+                        accessible-id: "clipboard-compose-preview";
+                        text: root.result;
+                        color: OksydTheme.on-surface;
+                        wrap: word-wrap;
+                        font-size: 14px;
+                    }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            height: OksydTheme.control-height;
+            spacing: 8px;
+            OksydButton {
+                accessible-id: "clipboard-compose-cancel";
+                text: @tr("Cancel");
+                tab-focusable: !root.compact;
+                enabled: root.interactive;
+                clicked => { ClipboardComposer.cancel(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            OksydButton {
+                accessible-id: "clipboard-compose-temporary";
+                accessible-name: @tr("Copy combined text for {} seconds", ClipboardTimer.seconds) + " (Ctrl+Shift+C)";
+                accessible-description: @tr("Only matching clipboard text is cleared. History stays unchanged.");
+                icon: @image-url("../../assets/icons/clock.svg");
+                compact: true;
+                textual: true;
+                tab-focusable: !root.compact;
+                enabled: root.interactive && root.valid;
+                clicked => { ClipboardComposer.submit(true); }
+            }
+            OksydButton {
+                accessible-id: "clipboard-compose-copy";
+                text: @tr("Combine and copy");
+                primary: true;
+                tab-focusable: !root.compact;
+                enabled: root.interactive && root.valid;
+                clicked => { ClipboardComposer.submit(false); }
+            }
+        }
+    }
+}

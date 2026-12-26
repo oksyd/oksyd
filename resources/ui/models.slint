@@ -8,18 +8,45 @@ export struct ResultItem {
     badge: string,
     glyph: string,
     icon: image,
-    preview-kind: int,
-    preview-text: string,
-    preview-image: image,
+    clipboard-id: string,
     secondary-action: string,
     secondary-glyph: string,
     pinnable: bool,
     pinned: bool,
 }
 
-export enum ClipboardFilter { all, text, images, links, commands, pinned }
+// All history surfaces consume one immutable snapshot of the effective state.
+export struct ClipboardPrivacyState {
+    active: bool,
+    paused: bool,
+    hidden: bool,
+    minutes: int,
+    remote: bool,
+}
+export enum ClipboardPrivacyAction { toggle, pause-timed, pause-manual, resume, toggle-previews, clear, settings }
+export enum PasteLimit { none, multiline, controls, unavailable }
+export enum ClipboardNotice { none, protected, too-large, unavailable, clear-unconfirmed }
+export enum ClipboardStorageStatus { ready, waiting-for-keyring, failed, retrying }
+export enum ClipboardFilter { all, text, images, links, commands, pinned, named }
+
+export enum ClipboardClearResult { changed, cleared, failed }
+
+export struct ClipboardClearPreview {
+    text-count: int,
+    image-count: int,
+    pins: int,
+    identity: string,
+    copied-at: string,
+    awaiting-restore: bool,
+}
 
 export struct ClipboardItem {
+    label: string,
+    can-save: bool,
+    saved: bool,
+    snippet: string,
+    captured-at: string,
+    retention: string,
     id: string,
     title: string,
     thumbnail: image,

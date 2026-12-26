@@ -1,0 +1,48 @@
+import { ClipboardClearPreview, ClipboardClearResult } from "../models.slint";
+
+// Each window owns one review. Never keep a row, preview text or a search
+// term in the dialog. The provider compares the reviewed IDs at commit.
+export enum RemovalScope { item, matches, unpinned }
+
+export global ClipboardCleanup {
+    pure callback blank(string) -> bool;
+    callback preview(RemovalScope, string) -> ClipboardClearPreview;
+    callback remove(RemovalScope, string, string) -> ClipboardClearResult;
+    out property <bool> open;
+    out property <RemovalScope> scope;
+    private property <string> id;
+    out property <ClipboardClearPreview> reviewed;
+    out property <int> count: self.reviewed.text-count + self.reviewed.image-count;
+    out property <string> warning;
+
+    public pure function message(result: ClipboardClearResult) -> string {
+        if result == ClipboardClearResult.changed { return @tr("History changed. Review the selection."); }
+        if result == ClipboardClearResult.failed { return @tr("Couldn’t save. Nothing was removed."); }
+        return "";
+    }
+
+    public function request(scope: RemovalScope, id: string) {
+        if self.open || (scope == RemovalScope.item) != (id != "") { return; }
+        self.scope = scope;
+        self.id = id;
+        self.reviewed = self.preview(scope, id);
+        self.warning = "";
+        self.open = true;
+    }
+    public function cancel() {
+        self.open = false;
+        self.id = "";
+        self.warning = "";
+        self.reviewed = { text-count: 0, image-count: 0, pins: 0, identity: "", copied-at: "", awaiting-restore: false };
+    }
+    public function confirm() {
+        if !self.open || self.count == 0 { return; }
+        let result = self.remove(self.scope, self.id, self.reviewed.identity);
+        if result == ClipboardClearResult.cleared {
+            self.cancel();
+        } else {
+            self.reviewed = self.preview(self.scope, self.id);
+            self.warning = self.message(result);
+        }
+    }
+}

@@ -1,0 +1,90 @@
+import { OksydButton } from "core.slint";
+import { OksydTheme } from "../theme.slint";
+
+// The desktop worker decides whether there is still a pending clear.
+// The three windows display the same deadline without reading the clipboard.
+export global ClipboardTimer {
+    in property <int> remaining;
+    in property <int> seconds: 60;
+    callback copy(string);
+    callback cancel();
+    callback clear-now();
+    callback refresh();
+
+    public pure function timed(event: KeyEvent) -> bool {
+        return event.modifiers.control && event.modifiers.shift
+            && (event.text == "c" || event.text == "C");
+    }
+    public function shortcut(event: KeyEvent, id: string) -> EventResult {
+        if id != "" && self.timed(event) {
+            if !event.repeat { self.copy(id); }
+            return accept;
+        }
+        return reject;
+    }
+}
+
+export component TemporaryCopyButton inherits OksydButton {
+    in property <string> item-id;
+    accessible-id: "clipboard-copy-temporary";
+    accessible-name: @tr("Copy text for {} seconds", ClipboardTimer.seconds) + " (Ctrl+Shift+C)";
+    accessible-description: @tr("Only matching clipboard text is cleared. History stays unchanged.");
+    compact: true;
+    textual: true;
+    icon: @image-url("../../assets/icons/clock.svg");
+    clicked => { ClipboardTimer.copy(root.item-id); }
+}
+
+export component TemporaryStatus inherits Rectangle {
+    in property <bool> tab-focusable: true;
+    in property <bool> enabled: true;
+    private property <bool> narrow: root.width < 350px;
+    height: 38px;
+    background: OksydTheme.surface-container;
+    border-radius: OksydTheme.corner;
+    HorizontalLayout {
+        padding-left: root.narrow ? 8px : 10px;
+        padding-right: 4px;
+        spacing: root.narrow ? 2px : 4px;
+        cross-axis-alignment: center;
+        if !root.narrow: Image {
+            width: 16px;
+            height: self.width;
+            source: @image-url("../../assets/icons/clock.svg");
+            colorize: OksydTheme.primary;
+        }
+        Text {
+            accessible-role: text;
+            accessible-id: "clipboard-temporary-remaining";
+            text: @tr("Clear matching text in {} s", ClipboardTimer.remaining);
+            color: OksydTheme.on-surface;
+            font-size: root.narrow ? 11px : 12px;
+            overflow: elide;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        OksydButton {
+            text: @tr("Keep");
+            label-size: root.narrow ? 12px : 13px;
+            accessible-name: @tr("Cancel automatic clearing");
+            accessible-id: "clipboard-keep-copy";
+            tab-focusable: root.tab-focusable;
+            textual: true;
+            enabled: root.enabled;
+            accented: true;
+            clicked => { ClipboardTimer.cancel(); }
+        }
+        OksydButton {
+            text: @tr("Clear now");
+            label-size: root.narrow ? 12px : 13px;
+            accessible-description: @tr("Only matching clipboard text is cleared. History stays unchanged.");
+            accessible-id: "clipboard-clear-temporary";
+            tab-focusable: root.tab-focusable;
+            textual: true;
+            enabled: root.enabled;
+            destructive: true;
+            clicked => { ClipboardTimer.clear-now(); }
+        }
+    }
+}

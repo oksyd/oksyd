@@ -1,9 +1,14 @@
+import { ClipboardTimer, TemporaryCopyButton, TemporaryStatus } from "../components/clipboard-temporary.slint";
+import { ClipboardNames } from "../dialogs/clipboard-name.slint";
+import { ClipboardReview, ClipboardReviewDialog } from "../dialogs/clipboard-review.slint";
+import { ClipboardFeedback } from "../components/clipboard-feedback.slint";
 import { ScrollView } from "std-widgets.slint";
 import { OksydTheme } from "../theme.slint";
 import { OksydWindow } from "../components/window.slint";
-import { LauncherActionItem, ResultItem, ResultKind } from "../models.slint";
+import { LauncherActionItem, ResultItem, ResultKind, ClipboardPrivacyState, ClipboardPrivacyAction, ClipboardNotice } from "../models.slint";
 import { BrandMark, EmptyState, KeyHint, LanguageOption, ModalFocusSentinel, OksydButton, OksydDialog, OksydTextField, ResultRow } from "../components/core.slint";
 import { ShortcutPanel, ShortcutContext } from "../dialogs/shortcuts.slint";
+import { TotpFormTitle } from "../dialogs/totp.slint";
 
 component FooterAction inherits Rectangle {
     in property <string> label;
@@ -47,6 +52,28 @@ export component LauncherWindow inherits OksydWindow {
     always-on-top: true;
 
     in-out property <string> query;
+    in property <ClipboardPrivacyState> privacy;
+    in property <ClipboardNotice> clipboard-notice;
+    callback privacy-action(ClipboardPrivacyAction);
+    callback refresh-clipboard-results();
+    pure callback clipboard-preview-text(string, string) -> string;
+    in property <bool> clipboard-history-enabled;
+    private property <bool> clipboard-query: root.query.starts-with(";");
+    private property <string> clipboard-message: root.clipboard-query && !root.clipboard-protected
+        && !root.show-shell-output && !root.busy && !root.indexing && !root.status-visible
+        && root.clipboard-history-enabled ? ClipboardFeedback.message(root.clipboard-notice) : "";
+    // The model may still belong to the previous search while a new query runs.
+    private property <bool> clipboard-protected: (root.privacy.active || root.privacy.hidden)
+        && (root.query.starts-with(";")
+            || (root.results.length > 0 && root.results[0].kind == ResultKind.clipboard));
+    changed clipboard-history-enabled => { if !root.clipboard-history-enabled { ClipboardReview.cancel(); } }
+    changed clipboard-protected => {
+        if root.clipboard-protected {
+            ClipboardReview.cancel();
+            root.action-mode = false;
+            root.selected-action-index = 0;
+        }
+    }
     in property <[ResultItem]> results;
     in property <bool> search-pending: false;
     in property <[LauncherActionItem]> result-actions;
@@ -67,6 +94,7 @@ export component LauncherWindow inherits OksydWindow {
     in-out property <string> totp-name;
     in-out property <string> totp-issuer;
     in-out property <string> totp-secret;
+    in-out property <bool> totp-qr-removable;
     in-out property <string> totp-form-error;
     in-out property <int> totp-algorithm: 0;
     in-out property <int> totp-digits: 6;
@@ -76,7 +104,7 @@ export component LauncherWindow inherits OksydWindow {
     in-out property <float> entrance-progress: 1;
     in-out property <bool> show-shortcuts: false;
     private property <bool> compact-height: root.height < 360px;
-    private property <bool> selected-result-valid: root.selected-index >= 0
+    private property <bool> selected-result-valid: !root.clipboard-protected && root.selected-index >= 0
         && root.selected-index < root.results.length;
     private property <length> results-viewport-y: 0px;
     private property <length> results-visible-height: 0px;
@@ -84,9 +112,12 @@ export component LauncherWindow inherits OksydWindow {
     private property <length> shell-output-content-height: 0px;
 
     private property <bool> can-activate: root.selected-result-valid && !root.busy && !root.show-shell-output;
-    private property <bool> feedback-visible: (!root.show-shell-output && (root.busy || root.indexing))
+    private property <bool> clipboard-selected: root.can-activate && !root.search-pending
+        && root.clipboard-query && root.results[root.selected-index].kind == ResultKind.clipboard;
+    private property <bool> temporary-available: root.clipboard-selected && root.results[root.selected-index].icon.width == 0;
+    private property <bool> feedback-visible: root.clipboard-message != "" || (!root.show-shell-output && (root.busy || root.indexing))
         || (!root.busy && !root.indexing && root.status-visible
-            && (!root.status-error || root.results.length > 0 || root.show-shell-output));
+            && (!root.status-error || root.results.length > 0 || root.clipboard-query || root.show-shell-output));
     private property <length> list-inset: 10px;
     private property <length> step: OksydTheme.row-height + OksydTheme.row-gap;
 
@@ -115,6 +146,7 @@ export component LauncherWindow inherits OksydWindow {
     callback import-totp-uri(string);
     callback scan-totp-qr-clipboard();
     callback scan-totp-qr-file();
+    callback finish-totp-qr(bool);
     callback cancel-shell();
 
     callback copy-shell-output(string);
@@ -134,7 +166,13 @@ export component LauncherWindow inherits OksydWindow {
         root.restore-search-focus();
     }
 
+    public function reset-totp-qr() {
+        root.finish-totp-qr(false);
+        root.totp-qr-removable = false;
+    }
+
     function reset-totp-draft() {
+        root.reset-totp-qr();
         root.totp-name = "";
         root.totp-issuer = "";
         root.totp-secret = "";
@@ -162,6 +200,7 @@ export component LauncherWindow inherits OksydWindow {
     }
 
     public function prepare-for-hide() {
+        ClipboardReview.cancel();
         root.cancel-search();
         root.show-shortcuts = false;
         root.show-totp-form = false;
@@ -247,6 +286,7 @@ export component LauncherWindow inherits OksydWindow {
         opacity: root.entrance-progress;
 
         capture-key-pressed(event) => {
+            if ClipboardReview.open { return reject; }
             if event.modifiers.control && event.text == "/" {
                 if root.show-shortcuts {
                     root.close-shortcuts();
@@ -295,7 +335,16 @@ export component LauncherWindow inherits OksydWindow {
                 }
                 return reject;
             }
-            if event.text == Key.Tab && !event.modifiers.shift && search-input.has-focus
+            if root.clipboard-selected && !root.action-mode && event.text == Key.F2 {
+                if !event.repeat { ClipboardNames.edit(root.results[root.selected-index].clipboard-id); }
+                return accept;
+            }
+            if root.temporary-available && !root.action-mode
+                && ClipboardTimer.shortcut(event, root.results[root.selected-index].clipboard-id) == accept { return accept; }
+            if root.clipboard-protected && search-input.has-focus && event.text == "\n" {
+                return accept;
+            }
+            if !root.clipboard-protected && event.text == Key.Tab && !event.modifiers.shift && search-input.has-focus
                     && !root.busy && root.result-actions.length == 0 && help-button.visible {
                 help-button.focus();
                 return accept;
@@ -400,7 +449,7 @@ export component LauncherWindow inherits OksydWindow {
                         root.selected-result-changed(0);
                     }
                     accepted(text) => {
-                        if !root.busy && !root.show-shell-output {
+                        if !root.busy && !root.show-shell-output && !root.clipboard-protected {
                             if root.search-pending {
                                 root.accept-search();
                             } else if root.selected-result-valid {
@@ -409,6 +458,7 @@ export component LauncherWindow inherits OksydWindow {
                         }
                     }
                     key-pressed(event) => {
+                        if root.clipboard-protected { return reject; }
                         if event.text == Key.DownArrow
                             || (event.modifiers.control && (event.text == "n" || event.text == "N")) {
                             if root.selected-index + 1 < root.results.length {
@@ -564,11 +614,39 @@ export component LauncherWindow inherits OksydWindow {
                 }
             }
 
-            if !root.show-shell-output: Rectangle {
+            if !root.show-shell-output && root.clipboard-protected: EmptyState {
+                vertical-stretch: 1;
+                icon: @image-url("../../assets/icons/hide.svg");
+                title: @tr("Clipboard previews are hidden");
+                action-id: "launcher-show-clipboard";
+                action-text: root.privacy.active ? @tr("Exit privacy mode") : @tr("Show previews");
+                show-action: true;
+                enabled: !root.busy;
+                action => { root.privacy-action(root.privacy.active ? ClipboardPrivacyAction.toggle : ClipboardPrivacyAction.toggle-previews); }
+            }
+            if !root.show-shell-output && !root.clipboard-protected && root.clipboard-query && root.results.length == 0: EmptyState {
+                vertical-stretch: 1;
+                icon: @image-url("../../assets/icons/clipboard.svg");
+                title: !root.clipboard-history-enabled ? @tr("Clipboard history is off")
+                    : root.query != ";" ? @tr("No matches") : @tr("Clipboard is empty");
+                detail: !root.clipboard-history-enabled ? @tr("Recording starts with the next clipboard change.")
+                    : root.privacy.paused ? @tr("Recording paused") : "";
+                action-id: "launcher-clipboard-empty";
+                action-text: !root.clipboard-history-enabled ? @tr("History settings")
+                    : root.query != ";" ? @tr("Clear search") : @tr("Resume recording");
+                show-action: !root.clipboard-history-enabled || root.query != ";" || root.privacy.paused;
+                enabled: !root.busy;
+                action => {
+                    if !root.clipboard-history-enabled { root.privacy-action(ClipboardPrivacyAction.settings); }
+                    else if root.query != ";" { root.query = ";"; root.query-edited(";"); search-input.focus(); }
+                    else { root.privacy-action(ClipboardPrivacyAction.resume); }
+                }
+            }
+            if !root.show-shell-output && !root.clipboard-protected && (!root.clipboard-query || root.results.length > 0): Rectangle {
                 vertical-stretch: 1;
                 clip: true;
 
-                if root.results.length == 0 && !root.search-pending: EmptyState {
+                if root.results.length == 0 && !root.search-pending && !root.clipboard-query: EmptyState {
                     icon: @image-url("../../assets/icons/search.svg");
                     title: root.status-error && root.status-text != "" ? root.status-text
                     : root.status-error ? @tr("oksyd couldn't complete this request")
@@ -578,6 +656,7 @@ export component LauncherWindow inherits OksydWindow {
                 }
 
                 results-scroll := ScrollView {
+                    visible: root.results.length > 0;
                     width: parent.width;
                     height: parent.height;
                     content-y <=> root.results-viewport-y;
@@ -622,9 +701,15 @@ export component LauncherWindow inherits OksydWindow {
                 }
             }
 
+            if root.clipboard-query && !root.clipboard-protected && !root.show-shell-output
+                    && !root.action-mode && ClipboardTimer.remaining > 0: TemporaryStatus {
+                enabled: !root.busy;
+            }
+
             if !root.show-shell-output && !root.compact-height
                     && root.selected-result-valid
-                    && root.results[root.selected-index].preview-kind > 0: Rectangle {
+                    && root.results[root.selected-index].kind == ResultKind.clipboard: Rectangle {
+                private property <ResultItem> selected: root.results[root.selected-index];
                 height: 92px;
                 vertical-stretch: 0;
                 border-radius: 12px;
@@ -633,12 +718,13 @@ export component LauncherWindow inherits OksydWindow {
                 background: OksydTheme.surface-container-low;
                 clip: true;
 
-                if root.results[root.selected-index].preview-kind == 1: Text {
+                if self.selected.icon.width == 0: Text {
                     x: 14px;
                     y: 10px;
                     width: parent.width - 28px;
                     height: parent.height - 20px;
-                    text: root.results[root.selected-index].preview-text;
+                    accessible-id: "launcher-clipboard-preview-text";
+                    text: root.clipboard-protected ? "" : root.clipboard-preview-text(parent.selected.clipboard-id, root.query);
                     color: OksydTheme.on-surface;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -646,18 +732,18 @@ export component LauncherWindow inherits OksydWindow {
                     vertical-alignment: top;
                 }
 
-                if root.results[root.selected-index].preview-kind == 2: Image {
+                if self.selected.icon.width > 0: Image {
                     x: 8px;
                     y: 8px;
                     width: parent.width - 16px;
                     height: parent.height - 16px;
-                    source: root.results[root.selected-index].preview-image;
+                    source: parent.selected.icon;
                     image-fit: contain;
                 }
             }
 
             Rectangle { height: 1px; background: OksydTheme.divider; }
-            if !root.show-shell-output && root.action-mode && root.result-actions.length > 0: Rectangle {
+            if !root.show-shell-output && !root.clipboard-protected && root.action-mode && root.result-actions.length > 0: Rectangle {
                 height: 48px;
                 vertical-stretch: 0;
                 background: OksydTheme.surface;
@@ -753,12 +839,16 @@ export component LauncherWindow inherits OksydWindow {
                     text: @tr("Workspace");
                     icon: @image-url("../../assets/icons/panel.svg");
                     textual: true;
-                    show-icon-and-text: true;
+                    compact: root.clipboard-query && root.width < 580px;
+                    show-icon-and-text: !self.compact;
                     enabled: !root.busy;
                     clicked => { root.open-main(); }
                 }
 
-                if !root.show-shell-output && !root.feedback-visible: OksydButton {
+                if root.temporary-available && !root.feedback-visible: TemporaryCopyButton {
+                    item-id: root.results[root.selected-index].clipboard-id;
+                }
+                if !root.show-shell-output && !root.feedback-visible && !root.clipboard-query: OksydButton {
                     icon: @image-url("../../assets/icons/plus.svg");
                     accessible-name: @tr("Add TOTP");
                     textual: true;
@@ -778,15 +868,16 @@ export component LauncherWindow inherits OksydWindow {
                 }
 
                 if root.feedback-visible: Text {
+                    accessible-id: "launcher-status";
+                    accessible-role: text;
                     horizontal-stretch: 1;
-                    text: root.status-text;
+                    text: root.clipboard-message != "" ? root.clipboard-message : root.status-text;
                     color: root.status-error ? OksydTheme.error : OksydTheme.on-surface-variant;
                     font-size: 12px;
                     overflow: elide;
                     vertical-alignment: center;
                 }
                 if !root.feedback-visible: Rectangle { horizontal-stretch: 1; }
-
                 if root.can-activate && !root.feedback-visible: FooterAction {
                     label: root.action-label(root.results[root.selected-index].kind);
                     hint: "↵";
@@ -861,11 +952,12 @@ export component LauncherWindow inherits OksydWindow {
                     padding: parent.height <= 320px ? 16px : 20px;
                     spacing: parent.height <= 320px ? 6px : 8px;
 
-                    Text {
-                        text: @tr("Add TOTP account");
-                        color: OksydTheme.on-surface;
-                        font-size: 18px;
-                        font-weight: 600;
+                    TotpFormTitle {
+                        title: @tr("Add TOTP account");
+                        title-size: 18px;
+                        busy: root.busy;
+                        removable: root.totp-qr-removable;
+                        exclude-qr => { root.finish-totp-qr(true); }
                     }
 
                     ScrollView {
@@ -955,6 +1047,7 @@ export component LauncherWindow inherits OksydWindow {
                                         automation-id: "launcher-totp-secret";
                                         edited(text) => {
                                             root.totp-form-error = "";
+                                            root.reset-totp-qr();
                                             root.import-totp-uri(text);
                                         }
                                         accepted(text) => {
@@ -1296,4 +1389,7 @@ export component LauncherWindow inherits OksydWindow {
         duration: OksydTheme.entrance;
         easing: ease-out;
     }
+    private property <bool> review-open: ClipboardReview.open;
+    changed review-open => { if !root.review-open { root.restore-search-focus(); } }
+    if root.review-open: ClipboardReviewDialog { }
 }

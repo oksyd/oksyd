@@ -1,0 +1,192 @@
+import { ClipboardPrivacyState, ClipboardPrivacyAction } from "../models.slint";
+import { OksydTheme } from "../theme.slint";
+import { KeyHint, MenuButton, OksydButton } from "core.slint";
+
+export component ClipboardPrivacy inherits Rectangle {
+    in property <ClipboardPrivacyState> privacy;
+    in property <bool> enabled: true;
+    in property <bool> tab-focusable: true;
+    out property <bool> menu-open: choices.menu-open;
+    callback action(ClipboardPrivacyAction);
+
+    height: OksydTheme.control-height;
+    preferred-width: toggle.min-width + choices.min-width + 5px;
+    border-radius: OksydTheme.corner;
+    border-width: 1px;
+    border-color: root.privacy.active ? OksydTheme.primary-container : OksydTheme.outline-variant;
+    background: root.privacy.active ? OksydTheme.primary-container : OksydTheme.surface;
+    // An open menu must never remap its highlighted command when a pause expires.
+    private property <bool> active: root.privacy.active;
+    private property <bool> paused: root.privacy.paused;
+    private property <bool> hidden: root.privacy.hidden;
+    changed active => { choices.close-menu(); }
+    changed paused => { choices.close-menu(); }
+    changed hidden => { choices.close-menu(); }
+    public function show-menu() {
+        if root.enabled && !root.menu-open { choices.clicked(); }
+    }
+
+    toggle := OksydButton {
+        x: 2px;
+        width: self.min-width;
+        height: parent.height - 4px;
+        textual: true;
+        accessible-id: "clipboard-privacy";
+        text: root.privacy.active ? @tr("Exit privacy mode") : @tr("Privacy mode");
+        icon: @image-url("../../assets/icons/lock.svg");
+        show-icon-and-text: true;
+        selected: root.privacy.active;
+        enabled: root.enabled;
+        tab-focusable: root.tab-focusable;
+        clicked => { root.action(ClipboardPrivacyAction.toggle); }
+    }
+    choices := MenuButton {
+        x: toggle.x + toggle.width + 1px;
+        width: self.min-width;
+        height: parent.height - 4px;
+        textual: true;
+        accessible-id: "clipboard-privacy-menu";
+        accessible-name: @tr("More privacy options");
+        icon: @image-url("../../assets/icons/chevron.svg");
+        compact: true;
+        selected: root.privacy.active;
+        enabled: root.enabled;
+        tab-focusable: root.tab-focusable;
+        menu-width: 260px;
+        private property <string> preview-label: root.privacy.hidden ? @tr("Show previews") : @tr("Hide previews");
+        private property <string> clear-label: @tr("Clear history…");
+        private property <string> settings-label: @tr("History settings");
+        entries: root.privacy.active ? [@tr("Exit privacy mode"), self.clear-label, self.settings-label]
+            : root.privacy.paused ? [@tr("Resume recording"), self.preview-label, self.clear-label, self.settings-label]
+            : [@tr("Pause recording for 15 minutes"), @tr("Pause until resumed"),
+                self.preview-label, self.clear-label, self.settings-label];
+        private property <[ClipboardPrivacyAction]> actions: root.privacy.active
+            ? [ClipboardPrivacyAction.toggle, ClipboardPrivacyAction.clear, ClipboardPrivacyAction.settings]
+            : root.privacy.paused
+                ? [ClipboardPrivacyAction.resume, ClipboardPrivacyAction.toggle-previews, ClipboardPrivacyAction.clear, ClipboardPrivacyAction.settings]
+                : [ClipboardPrivacyAction.pause-timed, ClipboardPrivacyAction.pause-manual, ClipboardPrivacyAction.toggle-previews,
+                    ClipboardPrivacyAction.clear, ClipboardPrivacyAction.settings];
+        divider-before: self.entries.length - 2;
+        chosen(index) => { root.action(self.actions[index]); }
+    }
+}
+
+export component ClipboardPrivacyStatus inherits Rectangle {
+    in property <string> action-id: "clipboard-privacy-resume";
+    in property <ClipboardPrivacyState> privacy;
+    in property <bool> tab-focusable: true;
+    callback action(ClipboardPrivacyAction);
+
+    height: 38px;
+    background: OksydTheme.primary-container;
+    border-radius: OksydTheme.corner;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        cross-axis-alignment: center;
+        spacing: 6px;
+        Image {
+            width: 17px;
+            height: self.width;
+            source: root.privacy.active || root.privacy.hidden ? @image-url("../../assets/icons/hide.svg")
+                : @image-url("../../assets/icons/clipboard.svg");
+            colorize: OksydTheme.primary;
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.privacy.remote ? @tr("Remote session · Privacy mode")
+                : root.privacy.active ? @tr("Recording paused · Previews hidden")
+                : (root.privacy.paused ? (root.privacy.minutes > 0 ? @tr("Resumes in {} min", root.privacy.minutes)
+                    : @tr("Recording paused")) : "")
+                + (root.privacy.paused && root.privacy.hidden ? "\n" : "")
+                + (root.privacy.hidden ? @tr("Previews hidden") : "");
+            font-size: 13px;
+            color: OksydTheme.on-primary-container;
+            overflow: elide;
+        }
+        if !root.privacy.active: OksydButton {
+            accessible-id: root.action-id;
+            text: root.privacy.paused ? @tr("Resume") : @tr("Show previews");
+            textual: true;
+            accented: true;
+            tab-focusable: root.tab-focusable;
+            clicked => { root.action(root.privacy.paused ? ClipboardPrivacyAction.resume : ClipboardPrivacyAction.toggle-previews); }
+        }
+    }
+}
+
+// Bind the hold to one item and one focus session. A key repeat after a
+// selection change must never reveal the next item.
+export component ClipboardPeek inherits HorizontalLayout {
+    in property <string> item-id;
+    in property <bool> enabled;
+    out property <bool> focused: keys.has-focus;
+    private property <string> held-id;
+    out property <bool> revealed: root.enabled && root.focused && root.held-id != "" && root.held-id == root.item-id;
+    forward-focus: keys;
+
+    public function reveal() {
+        if root.enabled {
+            keys.focus();
+            root.held-id = root.item-id;
+        }
+    }
+    public function conceal() { root.held-id = ""; }
+    changed enabled => { if !root.enabled { root.conceal(); } }
+    changed item-id => { root.conceal(); }
+
+    spacing: 9px;
+    cross-axis-alignment: center;
+    keys := FocusScope {
+        height: 34px;
+        width: label.preferred-width + 42px;
+        enabled: root.enabled;
+        focus-on-click: false;
+        focus-lost(_) => { root.conceal(); }
+        accessible-id: "clipboard-hold-preview";
+        accessible-role: button;
+        accessible-enabled: root.enabled;
+        accessible-label: @tr("Hold to view");
+        accessible-description: @tr("Hold F8 to view the selected item");
+        Rectangle {
+            border-radius: OksydTheme.corner;
+            background: root.revealed ? OksydTheme.primary-container
+                : hold.has-hover ? OksydTheme.surface-container-high : transparent;
+            border-width: keys.has-focus ? 1px : 0px;
+            border-color: OksydTheme.primary;
+            Image {
+                x: 8px;
+                width: 18px;
+                height: self.width;
+                source: @image-url("../../assets/icons/eye.svg");
+                colorize: OksydTheme.primary;
+            }
+            label := Text {
+                x: 32px;
+                text: @tr("Hold to view");
+                color: OksydTheme.primary;
+                font-size: 13px;
+                vertical-alignment: center;
+            }
+            hold := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        root.reveal();
+                    } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                        root.conceal();
+                    }
+                }
+            }
+        }
+    }
+    KeyHint { text: "F8"; }
+    Text {
+        horizontal-stretch: 1;
+        text: @tr("Release to hide");
+        font-size: 12px;
+        color: OksydTheme.muted;
+        overflow: elide;
+    }
+}

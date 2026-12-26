@@ -7,12 +7,12 @@ use std::{
 };
 
 use anyhow::Context;
-use slint::{ComponentHandle, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{
     i18n::Preferences,
     providers::{
-        clipboard::{ClipboardHistory, ClipboardImageData, ClipboardPreview},
+        clipboard::{ClipboardHistory, ClipboardPreview},
         files::{FileIndexEvent, FileIndexHealth, FileIndexWatcher},
         shell,
         totp::TotpRepository,
@@ -23,8 +23,9 @@ use crate::{
 };
 
 use super::{
-    CopyTarget, LaunchOrigin, State, UiHandles, applications, icons, screenshots,
-    set_launcher_status, totp,
+    CopyTarget, LaunchOrigin, State, UiHandles, applications,
+    clipboard::{PendingTransfer, Transfer, clipboard_image},
+    icons, screenshots, set_launcher_status, totp,
 };
 
 mod jobs;
@@ -52,7 +53,28 @@ pub(super) fn wire(launcher: &LauncherWindow, dependencies: Dependencies<'_>) {
         screenshot_session,
     } = dependencies;
     let shell_session = Arc::new(ShellSession::default());
-    wire_query(launcher, state, totp_repository, &shell_session);
+    let copies = PendingTransfer::default();
+    wire_query(launcher, state, totp_repository, &shell_session, &copies);
+    let timed = copies.clone();
+    let weak = launcher.as_weak();
+    let history = Arc::clone(clipboard_history);
+    launcher
+        .global::<crate::ui::ClipboardTimer>()
+        .on_copy(move |id| {
+            if let Ok(id) = id.parse() {
+                timed.copy_from_launcher(&weak, &history, id, Transfer::Temporary);
+            }
+        });
+    let previews = Arc::clone(clipboard_history);
+    launcher.on_clipboard_preview_text(move |id, query| {
+        if let Ok(id) = id.parse()
+            && let search::Query::Clipboard(term) = search::Query::parse(&query)
+            && let Some(ClipboardPreview::Text(text)) = previews.matching_preview(id, term)
+        {
+            return text.into();
+        }
+        SharedString::default()
+    });
     wire_file_index_updates(windows, state, totp_repository, file_index_watcher);
     wire_shell_cancellation(launcher, &shell_session);
     wire_shell_output_copy(launcher);
@@ -63,6 +85,7 @@ pub(super) fn wire(launcher: &LauncherWindow, dependencies: Dependencies<'_>) {
             state: Arc::clone(state),
             totp_repository: Arc::clone(totp_repository),
             clipboard_history: Arc::clone(clipboard_history),
+            copies: copies.clone(),
             preferences: Arc::clone(preferences),
             screenshot_session: Arc::clone(screenshot_session),
             shell_session,
@@ -72,8 +95,8 @@ pub(super) fn wire(launcher: &LauncherWindow, dependencies: Dependencies<'_>) {
         launcher,
         windows,
         state,
-        totp_repository,
         clipboard_history,
+        copies,
         screenshot_session,
     );
     wire_action_palette(launcher, state);
@@ -180,13 +203,31 @@ fn wire_query(
     state: &Arc<Mutex<State>>,
     totp_repository: &Arc<TotpRepository>,
     shell_session: &Arc<ShellSession>,
+    copies: &PendingTransfer,
 ) {
+    let current = Arc::clone(state);
+    let accounts = Arc::clone(totp_repository);
+    let weak = launcher.as_weak();
+    launcher.on_refresh_clipboard_results(move || {
+        let Some(launcher) = weak.upgrade() else {
+            return;
+        };
+        let query = launcher.get_query();
+        let stale_command = current.lock_recover().current_results.iter().any(|result| {
+            matches!(result.action, Action::SetClipboardPrivacy(enabled) if enabled == launcher.get_privacy().active)
+        });
+        if stale_command || matches!(search::Query::parse(&query), search::Query::Clipboard(_)) {
+            refresh(&launcher, &current, &accounts, &query);
+        }
+    });
     let cancel = state.clone();
     let shell = Arc::clone(shell_session);
+    let copies = copies.clone();
     let weak = launcher.as_weak();
     launcher.on_cancel_search(move || {
         // Dismissal, unlike pressing Stop, discards the result entirely.
         let dismissed_shell = shell.dismiss();
+        let dismissed_copy = copies.cancel();
         let mut state = cancel.lock_recover();
         state.search_jobs.cancel();
         state.query.clear();
@@ -194,8 +235,10 @@ fn wire_query(
         state.file_results_generation = None;
         drop(state);
         if let Some(launcher) = weak.upgrade() {
-            if dismissed_shell {
+            if dismissed_shell || dismissed_copy {
                 launcher.set_busy(false);
+            }
+            if dismissed_shell {
                 launcher.set_show_shell_output(false);
                 launcher.set_shell_output("".into());
             }
@@ -360,6 +403,7 @@ struct ActivationContext {
     state: Arc<Mutex<State>>,
     totp_repository: Arc<TotpRepository>,
     clipboard_history: Arc<ClipboardHistory>,
+    copies: PendingTransfer,
     preferences: Arc<Mutex<Preferences>>,
     screenshot_session: Arc<screenshots::Session>,
     shell_session: Arc<ShellSession>,
@@ -374,10 +418,25 @@ fn wire_activation(launcher: &LauncherWindow, context: ActivationContext) {
                 .result(index)
                 .map(|row| row.action.clone())
         });
-        if let Some(action) = action {
+        if let Some(action) = action
+            && !history_action_hidden(&context.windows, &action)
+        {
             execute_action(action, &context);
         }
     });
+}
+
+fn history_action_hidden(windows: &UiHandles, action: &Action) -> bool {
+    matches!(
+        action,
+        Action::CopyClipboard(_)
+            | Action::ToggleClipboardPin(_)
+            | Action::RemoveClipboard(_)
+            | Action::EditClipboardImage(_)
+    ) && windows
+        .launcher
+        .upgrade()
+        .is_none_or(|launcher| launcher.get_privacy().hidden)
 }
 
 fn execute_action(action: Action, context: &ActivationContext) {
@@ -396,8 +455,22 @@ fn execute_action(action: Action, context: &ActivationContext) {
             open_desktop_path(&context.windows.launcher, &context.state, path, true);
         }
         Action::CopyText(text) => copy_plain_text(&context.windows.launcher, text),
+        Action::SetClipboardPrivacy(enabled) => {
+            if let Some(main) = context.windows.main.upgrade()
+                && main.get_privacy().active != enabled
+                && main.invoke_privacy_action(crate::ui::ClipboardPrivacyAction::Toggle)
+                && let Some(launcher) = context.windows.launcher.upgrade()
+            {
+                launcher.invoke_dismiss();
+            }
+        }
         Action::CopyClipboard(id) => {
-            copy_clipboard_item(&context.windows.launcher, &context.clipboard_history, id);
+            context.copies.copy_from_launcher(
+                &context.windows.launcher,
+                &context.clipboard_history,
+                id,
+                Transfer::Copy,
+            );
         }
         Action::ToggleClipboardPin(_) | Action::RemoveClipboard(_) => {}
         Action::EditClipboardImage(id) => {
@@ -476,14 +549,13 @@ fn wire_secondary_actions(
     launcher: &LauncherWindow,
     windows: &UiHandles,
     state: &Arc<Mutex<State>>,
-    totp_repository: &Arc<TotpRepository>,
     clipboard_history: &Arc<ClipboardHistory>,
+    copies: PendingTransfer,
     screenshot_session: &Arc<screenshots::Session>,
 ) {
     let weak = launcher.as_weak();
     let windows = windows.clone();
     let state = Arc::clone(state);
-    let totp_repository = Arc::clone(totp_repository);
     let clipboard_history = Arc::clone(clipboard_history);
     let screenshot_session = Arc::clone(screenshot_session);
     launcher.on_activate_secondary(move |index, action_index| {
@@ -495,6 +567,12 @@ fn wire_secondary_actions(
                 .and_then(|result| result.secondary_actions.get(action_index))
                 .map(|secondary| secondary.action.clone())
         });
+        if action
+            .as_ref()
+            .is_some_and(|action| history_action_hidden(&windows, action))
+        {
+            return;
+        }
         match action {
             Some(Action::Launch { id, action_id }) => {
                 applications::launch(&windows, &state, &id, LaunchOrigin::Launcher, action_id);
@@ -515,34 +593,21 @@ fn wire_secondary_actions(
                 }
             }
             Some(Action::CopyText(text)) => copy_plain_text(&weak, text),
-            Some(Action::CopyClipboard(id)) => copy_clipboard_item(&weak, &clipboard_history, id),
+            Some(Action::CopyClipboard(id)) => {
+                copies.copy_from_launcher(&weak, &clipboard_history, id, Transfer::Copy);
+            }
             Some(Action::ToggleClipboardPin(id)) => {
-                let Some(_) = clipboard_history.toggle_pin(id) else {
-                    return;
-                };
-                if let Some(ui) = windows.clipboard.upgrade() {
-                    ui.invoke_refresh();
-                }
                 if let Some(launcher) = weak.upgrade() {
-                    let query = state.lock_recover().query.clone();
-                    refresh(&launcher, &state, &totp_repository, &query);
+                    launcher
+                        .global::<crate::ui::ClipboardPins>()
+                        .invoke_toggle(id.to_string().into());
                 }
             }
             Some(Action::RemoveClipboard(id)) => {
-                if !clipboard_history.remove(id) {
-                    return;
-                }
-                if let Some(ui) = windows.clipboard.upgrade() {
-                    ui.invoke_refresh();
-                }
                 if let Some(launcher) = weak.upgrade() {
-                    let query = state.lock_recover().query.clone();
-                    refresh(&launcher, &state, &totp_repository, &query);
-                    set_launcher_status(
-                        &launcher,
-                        launcher.global::<I18n>().invoke_clipboard_item_removed(),
-                        false,
-                    );
+                    launcher
+                        .global::<crate::ui::ClipboardCleanup>()
+                        .invoke_request(crate::ui::RemovalScope::Item, id.to_string().into());
                 }
             }
             Some(Action::EditClipboardImage(id)) => {
@@ -611,23 +676,6 @@ fn copy_plain_text(weak: &slint::Weak<LauncherWindow>, text: String) {
             }
             Err(error) => {
                 crate::diagnostics::error("launcher result copy", &format!("{error:#}"));
-                set_launcher_status(&launcher, messages.invoke_result_copy_failed(), true);
-            }
-        }
-    }
-}
-
-fn copy_clipboard_item(weak: &slint::Weak<LauncherWindow>, history: &ClipboardHistory, id: u64) {
-    let result = history.copy(id);
-    if let Some(launcher) = weak.upgrade() {
-        let messages = launcher.global::<I18n>();
-        match result {
-            Ok(()) => {
-                set_launcher_status(&launcher, messages.invoke_result_copied(), false);
-                crate::ui::runtime::hide_launcher(&launcher);
-            }
-            Err(error) => {
-                crate::diagnostics::error("clipboard history restore", &format!("{error:#}"));
                 set_launcher_status(&launcher, messages.invoke_result_copy_failed(), true);
             }
         }
@@ -703,7 +751,18 @@ fn refresh_impl(
     query_text: &str,
     preserve_selection: bool,
 ) {
-    let labels = search_labels(&launcher.global::<I18n>());
+    let query = search::Query::parse(query_text);
+    if launcher.get_privacy().hidden && matches!(query, search::Query::Clipboard(_)) {
+        // Never run a content query or retain its old action targets while masked.
+        let mut guard = state.lock_recover();
+        guard.search_jobs.cancel();
+        ";".clone_into(&mut guard.query);
+        drop(guard);
+        launcher.set_query(";".into());
+        present_results(launcher, state, Vec::new(), None, None);
+        return;
+    }
+    let labels = search_labels(launcher);
     if launcher.get_status_error()
         && launcher.get_status_text() == launcher.global::<I18n>().invoke_search_failed()
     {
@@ -711,13 +770,15 @@ fn refresh_impl(
     }
     let previous_index = launcher.get_selected_index();
     let mut guard = state.lock_recover();
+    let same_clipboard_query =
+        matches!(query, search::Query::Clipboard(_)) && guard.query == query_text;
     let selected_id = preserve_selection
         .then_some(previous_index)
         .and_then(|index| usize::try_from(index).ok())
         .and_then(|index| guard.current_results.get(index))
         .map(|result| result.id.clone());
     query_text.clone_into(&mut guard.query);
-    let work = match search::Query::parse(query_text) {
+    let work = match query {
         search::Query::Files(input) => Some(jobs::Work::Files {
             input: input.to_owned(),
             files: guard.files.read(),
@@ -764,7 +825,43 @@ fn refresh_impl(
             files: &files,
         },
     );
+    // A rename, deletion or result limit can displace the selected clip.
+    // Keep the old reading order instead of jumping to a newly copied item.
+    let selected_id = match selected_id {
+        Some(id) if same_clipboard_query && !results.iter().any(|row| row.id == id) => {
+            clipboard_neighbor(
+                &state.lock_recover().current_results,
+                previous_index,
+                &results,
+            )
+        }
+        id => id,
+    };
     present_results(launcher, state, results, selected_id.as_deref(), None);
+}
+
+fn clipboard_neighbor(
+    previous: &[search::LauncherResult],
+    index: i32,
+    results: &[search::LauncherResult],
+) -> Option<String> {
+    let clip = |row: &search::LauncherResult| match row.action {
+        Action::CopyClipboard(id) => Some((id, row.pinned)),
+        _ => None,
+    };
+    let positions = results
+        .iter()
+        .enumerate()
+        .filter_map(|(i, row)| Some((clip(row)?.0, i)))
+        .collect();
+    let (_, after) = super::clipboard::neighbor(
+        usize::try_from(index).ok()?,
+        previous.len(),
+        |i| clip(previous.get(i)?),
+        &positions,
+        results.partition_point(|item| item.pinned),
+    )?;
+    Some(results[after].id.clone())
 }
 
 fn present_results(
@@ -785,8 +882,21 @@ fn present_results(
     let ui_results = results
         .iter()
         .map(|result| {
-            let (icon, preview_kind, preview_text, preview_image) =
-                result_visuals(result, &clipboard);
+            // Only the selected row needs a text preview. Reuse the list
+            // thumbnail for image previews without loading full-size pixels.
+            let (icon, clipboard_id) = if let Action::CopyClipboard(id) = result.action {
+                let icon = clipboard
+                    .thumbnail(id)
+                    .as_ref()
+                    .and_then(clipboard_image)
+                    .unwrap_or_default();
+                (icon, SharedString::from(id.to_string()))
+            } else {
+                (
+                    icons::load(result.icon_path.as_deref()),
+                    SharedString::default(),
+                )
+            };
             ResultItem {
                 kind: result_kind(&result.action),
                 id: SharedString::from(&result.id),
@@ -795,9 +905,7 @@ fn present_results(
                 badge: SharedString::from(&result.badge),
                 glyph: SharedString::from(&result.glyph),
                 icon,
-                preview_kind,
-                preview_text: preview_text.into(),
-                preview_image,
+                clipboard_id,
                 secondary_action: result
                     .secondary_actions
                     .first()
@@ -844,7 +952,7 @@ fn result_kind(action: &Action) -> ResultKind {
         }
         Action::CopyText(_) => ResultKind::CopyText,
         Action::AddTotp => ResultKind::AddAccount,
-        Action::OpenWorkspace(_) => ResultKind::Workspace,
+        Action::OpenWorkspace(_) | Action::SetClipboardPrivacy(_) => ResultKind::Workspace,
         Action::Reindex => ResultKind::Refresh,
         Action::CaptureScreenshot(_, _) => ResultKind::Capture,
         Action::EditClipboardImage(_)
@@ -852,46 +960,6 @@ fn result_kind(action: &Action) -> ResultKind {
         | Action::OpenImageFile => ResultKind::EditImage,
         Action::Quit => ResultKind::Quit,
     }
-}
-
-fn result_visuals(
-    result: &search::LauncherResult,
-    clipboard: &ClipboardHistory,
-) -> (slint::Image, i32, String, slint::Image) {
-    let Action::CopyClipboard(id) = &result.action else {
-        return (
-            icons::load(result.icon_path.as_deref()),
-            0,
-            String::new(),
-            slint::Image::default(),
-        );
-    };
-    match clipboard.preview(*id) {
-        Some(ClipboardPreview::Text(text)) => {
-            (slint::Image::default(), 1, text, slint::Image::default())
-        }
-        Some(ClipboardPreview::Image(_)) => {
-            let image = clipboard
-                .thumbnail(*id)
-                .as_ref()
-                .and_then(clipboard_image)
-                .unwrap_or_default();
-            (image.clone(), 2, String::new(), image)
-        }
-        None => (
-            slint::Image::default(),
-            0,
-            String::new(),
-            slint::Image::default(),
-        ),
-    }
-}
-
-pub(super) fn clipboard_image(image: &ClipboardImageData) -> Option<slint::Image> {
-    let width = u32::try_from(image.width).ok()?;
-    let height = u32::try_from(image.height).ok()?;
-    let buffer = SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&image.bytes, width, height);
-    Some(slint::Image::from_rgba8(buffer))
 }
 
 fn retained_result_index<'a>(
@@ -904,12 +972,20 @@ fn retained_result_index<'a>(
         .and_then(|index| i32::try_from(index).ok())
 }
 
-fn search_labels(messages: &I18n<'_>) -> search::SearchLabels {
+fn search_labels(launcher: &LauncherWindow) -> search::SearchLabels {
+    let messages = launcher.global::<I18n>();
     search::SearchLabels {
         shell_command: messages.invoke_search_shell_command().to_string(),
         shell_description: messages.invoke_search_shell_description().to_string(),
         calculator_badge: messages.invoke_search_calculator_badge().to_string(),
         calculator_description: messages.invoke_search_calculator_description().to_string(),
+        clipboard_privacy_active: launcher.get_privacy().active,
+        clipboard_privacy: messages
+            .invoke_search_clipboard_privacy(launcher.get_privacy().active)
+            .to_string(),
+        clipboard_privacy_description: messages
+            .invoke_search_clipboard_privacy_description()
+            .to_string(),
         clipboard_badge: messages.invoke_search_clipboard_badge().to_string(),
         clipboard_text: messages.invoke_search_clipboard_text().to_string(),
         clipboard_image: messages.invoke_search_clipboard_image().to_string(),
@@ -917,9 +993,7 @@ fn search_labels(messages: &I18n<'_>) -> search::SearchLabels {
         clipboard_unpin: messages.invoke_search_clipboard_unpin().to_string(),
         clipboard_edit: messages.invoke_search_clipboard_edit().to_string(),
         clipboard_remove: messages.invoke_search_clipboard_remove().to_string(),
-        captured_just_now: messages.invoke_search_captured_just_now().to_string(),
-        captured_today: messages.invoke_search_captured_today().to_string(),
-        captured_older: messages.invoke_search_captured_older().to_string(),
+        clipboard_age: super::clipboard::age_labels(&messages),
         file: messages.invoke_search_file().to_string(),
         folder: messages.invoke_search_folder().to_string(),
         modified_today: messages.invoke_search_modified_today().to_string(),
@@ -1216,6 +1290,70 @@ mod tests {
             super::retained_result_index(None, result_ids.into_iter()),
             None
         );
+    }
+
+    #[test]
+    fn missing_clipboard_result_follows_old_neighbors_before_new_copies()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use crate::{
+            providers::{
+                clipboard::{ClipboardHistory, capture_text},
+                files::FileIndex,
+            },
+            search::{self, SearchSources},
+        };
+
+        let _runtime = slint_snapshot::SnapshotRuntime::new()?;
+        let launcher = super::LauncherWindow::new()?;
+        let labels = super::search_labels(&launcher);
+        let history = ClipboardHistory::default();
+        history.set_enabled(true);
+        let add = |text| {
+            capture_text(&history, text);
+            history.summaries()[0].id
+        };
+        let older = add("Note older");
+        let target = add("Original text");
+        history.rename(target, 0, "Note target").unwrap();
+        let newer = add("Note newer");
+        assert_eq!(history.toggle_pin(add("Note pinned")), Some(true));
+        let files = FileIndex::default();
+        let refresh = || {
+            search::query(
+                ";note",
+                &labels,
+                SearchSources {
+                    applications: &[],
+                    accounts: &[],
+                    usage: None,
+                    favorites: &std::collections::BTreeSet::new(),
+                    clipboard: &history,
+                    files: &files,
+                },
+            )
+        };
+        let previous = refresh();
+        assert_eq!(previous[2].title, "Note target");
+        add("Note just copied");
+        let retained = || {
+            super::retained_result_index(
+                Some(&previous[2].id),
+                refresh().iter().map(|row| row.id.as_str()),
+            )
+        };
+        assert_eq!(retained(), Some(3));
+        assert_eq!(history.toggle_pin(target), Some(true));
+        assert_eq!(retained(), Some(1));
+        assert_eq!(history.toggle_pin(target), Some(false));
+        history.rename(target, 1, "Different name").unwrap();
+        assert_eq!(retained(), None);
+        let fallback = || super::clipboard_neighbor(&previous, 2, &refresh());
+        assert_eq!(fallback(), Some(format!("clipboard:{older}")));
+        assert!(history.remove(older));
+        assert_eq!(fallback(), Some(format!("clipboard:{newer}")));
+        history.set_enabled(false);
+        assert_eq!(fallback(), None);
+        Ok(())
     }
 
     #[test]

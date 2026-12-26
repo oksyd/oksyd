@@ -18,7 +18,7 @@ use zeroize::Zeroizing;
 
 use super::{
     ClipboardContent, ClipboardImageData, ClipboardItem, MAX_ITEMS, MAX_TEXT_BYTES,
-    MAX_TOTAL_BYTES, total_bytes,
+    MAX_TOTAL_BYTES, labels::normalize_label, total_bytes,
 };
 use crate::persistence::{read_optional, write_private_atomically};
 
@@ -37,6 +37,10 @@ type HistoryKey = Zeroizing<Vec<u8>>;
 pub(super) struct Snapshot {
     pub(super) items: VecDeque<ClipboardItem>,
     pub(super) last_fingerprint: Option<[u8; 32]>,
+    // Prevent replay if the process exits between commit and acknowledgement.
+    pub(super) applied_clear: Option<[u8; 16]>,
+    // Decode-only signal to rewrite an archive made under older privacy rules.
+    pub(super) filtered_text: bool,
 }
 
 pub(super) struct Archive {
@@ -172,6 +176,8 @@ fn system_key(allow_creation: bool) -> Result<HistoryKey> {
 #[derive(Serialize, Deserialize)]
 struct Header {
     last_fingerprint: Option<[u8; 32]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    applied_clear: Option<[u8; 16]>,
     items: Vec<Record>,
 }
 
@@ -179,6 +185,8 @@ struct Header {
 struct Record {
     captured_at: u64,
     pinned: bool,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    label: String,
     length: usize,
     dimensions: Option<(usize, usize)>,
 }
@@ -192,12 +200,14 @@ impl Snapshot {
         );
         let header = Header {
             last_fingerprint: self.last_fingerprint,
+            applied_clear: self.applied_clear,
             items: self
                 .items
                 .iter()
                 .map(|item| Record {
                     captured_at: item.captured_at,
                     pinned: item.pinned,
+                    label: item.label.clone(),
                     length: item.content.byte_len(),
                     dimensions: match &item.content {
                         ClipboardContent::Text(_) => None,
@@ -239,6 +249,8 @@ impl Snapshot {
             "too many clipboard entries"
         );
         let mut items = VecDeque::<ClipboardItem>::with_capacity(header.items.len());
+        let mut last_fingerprint = header.last_fingerprint;
+        let mut filtered_text = false;
         for record in header.items {
             let data = payload
                 .split_off(..record.length)
@@ -246,6 +258,7 @@ impl Snapshot {
             let content = if let Some((width, height)) = record.dimensions {
                 ClipboardContent::Image(
                     ClipboardImageData::from_rgba(width, height, data)
+                        .ok()
                         .context("invalid clipboard image")?,
                 )
             } else {
@@ -255,7 +268,13 @@ impl Snapshot {
                 );
                 let text = std::str::from_utf8(data).context("invalid clipboard text")?;
                 // Privacy filters can become stricter after an update.
-                let Some(content) = ClipboardContent::from_text(text) else {
+                let Ok(content) = ClipboardContent::from_text(text) else {
+                    filtered_text = true;
+                    if last_fingerprint
+                        .is_some_and(|last| last == ClipboardContent::text_fingerprint(text))
+                    {
+                        last_fingerprint = None;
+                    }
                     continue;
                 };
                 content
@@ -265,13 +284,20 @@ impl Snapshot {
                 !items.iter().any(|item| item.fingerprint == fingerprint),
                 "duplicate clipboard entry"
             );
+            // A rejected name must not discard an otherwise usable clip.
+            // Rewrite normalized names under the same encrypted archive key.
+            let label = normalize_label(&record.label).unwrap_or_default();
+            filtered_text |= label != record.label;
             items.push_back(ClipboardItem {
                 id: 0, // Session IDs are assigned by the repository at restore time.
+                label,
+                label_version: 0,
                 fingerprint,
                 thumbnail: content.thumbnail(),
                 content,
                 pinned: record.pinned,
                 captured_at: record.captured_at,
+                archive_allowed: true,
             });
         }
         ensure!(
@@ -280,7 +306,9 @@ impl Snapshot {
         );
         Ok(Self {
             items,
-            last_fingerprint: header.last_fingerprint,
+            last_fingerprint,
+            applied_clear: header.applied_clear,
+            filtered_text,
         })
     }
 }
@@ -292,16 +320,20 @@ pub(super) fn open_for_test(path: PathBuf) -> Result<(Archive, Snapshot)> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::labels::MAX_LABEL_CHARS;
     use super::*;
 
     fn item(content: ClipboardContent, pinned: bool) -> ClipboardItem {
         ClipboardItem {
             id: 1,
+            label: String::new(),
+            label_version: 0,
             fingerprint: content.fingerprint(),
             thumbnail: content.thumbnail(),
             content,
             pinned,
             captured_at: 1_800_000_000,
+            archive_allowed: true,
         }
     }
 
@@ -354,21 +386,28 @@ mod tests {
         assert!(first.items.is_empty());
         let text = "Clipboard notes\nSecond line 📝";
         let image = ClipboardImageData::from_rgba(2, 1, &[1, 2, 3, 255, 10, 20, 30, 0]).unwrap();
-        let items = VecDeque::from([
+        let mut items = VecDeque::from([
             item(ClipboardContent::from_text(text).unwrap(), false),
             item(ClipboardContent::Image(image), true),
         ]);
+        items[0].label = "Meeting \"notes\"".into();
+        items[1].label = "界面草图 📌".into();
+        items[1].label_version = 3;
         let snapshot = Snapshot {
             items,
             last_fingerprint: Some([9; 32]),
+            applied_clear: Some([4; 16]),
+            filtered_text: false,
         };
         archive.save(&snapshot).unwrap();
         let ciphertext = fs::read(&path).unwrap();
-        assert!(
-            !ciphertext
-                .windows(text.len())
-                .any(|bytes| bytes == text.as_bytes())
-        );
+        for secret in [text, &snapshot.items[1].label] {
+            assert!(
+                !ciphertext
+                    .windows(secret.len())
+                    .any(|bytes| bytes == secret.as_bytes())
+            );
+        }
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
@@ -382,6 +421,7 @@ mod tests {
         drop(archive);
         let (_, restored) = open(path.clone()).unwrap();
         assert_eq!(restored.last_fingerprint, snapshot.last_fingerprint);
+        assert_eq!(restored.applied_clear, snapshot.applied_clear);
         assert_eq!(restored.items.len(), snapshot.items.len());
         for (actual, expected) in restored.items.iter().zip(&snapshot.items) {
             assert!(actual.content == expected.content);
@@ -389,10 +429,80 @@ mod tests {
             assert_eq!(actual.fingerprint, expected.fingerprint);
             assert_eq!(actual.captured_at, expected.captured_at);
             assert_eq!(actual.pinned, expected.pinned);
+            assert_eq!(actual.label, expected.label);
+            assert_eq!(actual.label_version, 0);
         }
         Archive::erase(&path).unwrap();
         Archive::erase(&path).unwrap();
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn old_records_and_full_length_names_fit_the_same_archive_format() {
+        let mut snapshot = Snapshot::default();
+        for index in 0..MAX_ITEMS {
+            let content = ClipboardContent::from_text(&format!("Note {index}")).unwrap();
+            snapshot.items.push_back(item(content, false));
+        }
+        let old = snapshot.encode().unwrap();
+        assert!(!std::str::from_utf8(&old).unwrap().contains("label"));
+        let unlabeled = Snapshot::decode(&old).unwrap();
+        assert!(unlabeled.items.iter().all(|row| row.label.is_empty()));
+        assert!(!unlabeled.filtered_text);
+
+        let longest = "📌".repeat(MAX_LABEL_CHARS.into());
+        for row in &mut snapshot.items {
+            row.label.clone_from(&longest);
+            row.label_version = u64::MAX;
+        }
+        let named = snapshot.encode().unwrap();
+        assert!(named.len() - old.len() <= 25_400);
+        assert!(
+            !std::str::from_utf8(&named)
+                .unwrap()
+                .contains("label_version")
+        );
+        let loaded = Snapshot::decode(&named).unwrap();
+        assert!(
+            loaded
+                .items
+                .iter()
+                .all(|row| row.label == longest && row.label_version == 0)
+        );
+        assert!(!loaded.filtered_text);
+    }
+
+    #[test]
+    fn invalid_labels_are_removed_without_losing_content_pins_or_suppression() {
+        let mut snapshot = Snapshot::default();
+        let labels = [
+            "123456",
+            "Two\nlines",
+            &"文".repeat(usize::from(MAX_LABEL_CHARS) + 1),
+            " Name ",
+        ];
+        for (index, label) in labels.into_iter().enumerate() {
+            let content = ClipboardContent::from_text(&format!("Note {index}")).unwrap();
+            let mut row = item(content, true);
+            row.label = label.into();
+            snapshot.items.push_back(row);
+        }
+        snapshot.last_fingerprint = Some(snapshot.items[0].fingerprint);
+        let restored = Snapshot::decode(&snapshot.encode().unwrap()).unwrap();
+        assert!(restored.filtered_text);
+        assert_eq!(restored.last_fingerprint, snapshot.last_fingerprint);
+        assert_eq!(restored.items.len(), labels.len());
+        for (row, original) in restored.items.iter().zip(&snapshot.items) {
+            assert!(row.pinned && row.content == original.content);
+        }
+        let names: Vec<_> = restored
+            .items
+            .iter()
+            .map(|row| row.label.as_str())
+            .collect();
+        assert_eq!(names, ["", "", "", "Name"]);
+        let rewritten = Snapshot::decode(&restored.encode().unwrap()).unwrap();
+        assert!(!rewritten.filtered_text);
     }
 
     #[test]
@@ -441,8 +551,11 @@ mod tests {
             .push_back(item(ClipboardContent::Text("123456".into()), true));
         let note = item(ClipboardContent::from_text("notes").unwrap(), false);
         snapshot.items.push_back(note.clone());
+        snapshot.last_fingerprint = Some(note.fingerprint);
         let encoded = snapshot.encode().unwrap();
         let restored = Snapshot::decode(&encoded).unwrap();
+        assert!(restored.filtered_text);
+        assert_eq!(restored.last_fingerprint, snapshot.last_fingerprint);
         assert_eq!(restored.items.len(), 1);
         assert!(restored.items[0].content == note.content);
         assert!(Snapshot::decode(&encoded[..encoded.len() - 1]).is_err());

@@ -1,3 +1,5 @@
+mod clipboard;
+
 use std::{
     cell::RefCell,
     path::PathBuf,
@@ -13,8 +15,8 @@ use crate::{
     config_backup::{self, PendingConfigBackup},
     favorites::FavoritesRepository,
     i18n::{
-        self, ClipboardClearPreference, ClipboardPolicy, HotkeyPreference, LanguagePreference,
-        Preferences, ShortcutPreferences, ThemePreference,
+        self, HotkeyPreference, LanguagePreference, Preferences, ShortcutPreferences,
+        ThemePreference,
     },
     platform::{
         file_dialog::{FileDialogKind, FileDialogOptions, choose_file},
@@ -493,7 +495,7 @@ pub(super) fn wire(main: &MainWindow, dependencies: Dependencies<'_>) {
         wire_native_hotkey(main, preferences, hotkey_change_hook);
     }
     wire_shell(main, preferences);
-    wire_clipboard(main, windows, state, totp_repository, preferences);
+    clipboard::wire(main, windows, state, preferences);
     wire_file_search(main, preferences, file_index_watcher);
     wire_usage(main, windows, state, totp_repository, preferences);
     wire_config_backup(
@@ -590,9 +592,7 @@ fn wire_diagnostics(main: &MainWindow) {
 }
 
 fn initialize_preferences(main: &MainWindow, preferences: &Mutex<Preferences>) {
-    let preferences = preferences
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let preferences = preferences.lock_recover().clone();
     main.set_language_preference(preferences.language().ui_index());
     main.set_theme_preference(preferences.theme().ui_index());
     let shell_executable = preferences
@@ -603,9 +603,7 @@ fn initialize_preferences(main: &MainWindow, preferences: &Mutex<Preferences>) {
     main.set_shell_timeout_seconds(
         i32::try_from(preferences.shell_timeout_seconds()).unwrap_or(30),
     );
-    main.set_clipboard_clear_preference(preferences.clipboard_clear().ui_index());
-    main.set_clipboard_history_enabled(preferences.clipboard_history());
-    display_clipboard_policy(main, preferences.clipboard_policy());
+    clipboard::display(main, &preferences);
     main.set_file_search_enabled(preferences.file_search_enabled());
     main.set_file_search_root_count(
         i32::try_from(preferences.file_search_roots().len()).unwrap_or(i32::MAX),
@@ -869,169 +867,6 @@ fn wire_shell(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
                     true,
                 );
             }
-        }
-    });
-}
-
-fn wire_clipboard_clear_time(main: &MainWindow, preferences: &Arc<Mutex<Preferences>>) {
-    let weak = main.as_weak();
-    let clear_preferences = Arc::clone(preferences);
-    main.on_set_clipboard_clear(move |index| {
-        let Some(clear) = ClipboardClearPreference::from_ui_index(index) else {
-            return;
-        };
-        let previous = clear_preferences
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clipboard_clear();
-        let result = clear_preferences
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .save_clipboard_clear(clear);
-        let Some(main) = weak.upgrade() else {
-            return;
-        };
-        match result {
-            Ok(()) => {
-                main.set_clipboard_clear_preference(index);
-                set_main_status(&main, main.global::<I18n>().invoke_setting_saved(), false);
-            }
-            Err(error) => {
-                crate::diagnostics::error("clipboard preference save", &format!("{error:#}"));
-                main.set_clipboard_clear_preference(previous.ui_index());
-                set_main_status(
-                    &main,
-                    main.global::<I18n>().invoke_setting_save_failed(),
-                    true,
-                );
-            }
-        }
-    });
-}
-
-fn display_clipboard_policy(main: &MainWindow, policy: ClipboardPolicy) {
-    main.set_clipboard_persistent(policy.persistent);
-    main.set_clipboard_retention(policy.retention_index());
-    main.set_clipboard_limit(policy.limit_index());
-}
-
-enum ClipboardChange {
-    Enabled(bool),
-    Persistent(bool),
-    Retention(i32),
-    Limit(i32),
-}
-
-impl ClipboardChange {
-    fn save(self, preferences: &mut Preferences) -> anyhow::Result<()> {
-        let mut policy = preferences.clipboard_policy();
-        match self {
-            Self::Enabled(enabled) => return preferences.save_clipboard_history(enabled),
-            Self::Persistent(enabled) => policy.persistent = enabled,
-            Self::Retention(index) => {
-                policy = policy
-                    .with_retention(index)
-                    .context("invalid clipboard retention")?;
-            }
-            Self::Limit(index) => {
-                policy = policy
-                    .with_limit(index)
-                    .context("invalid clipboard limit")?;
-            }
-        }
-        preferences.save_clipboard_policy(policy)
-    }
-}
-
-fn wire_clipboard(
-    main: &MainWindow,
-    windows: &UiHandles,
-    state: &Arc<Mutex<State>>,
-    totp_repository: &Arc<TotpRepository>,
-    preferences: &Arc<Mutex<Preferences>>,
-) {
-    wire_clipboard_clear_time(main, preferences);
-    let weak = main.as_weak();
-    let state = Arc::clone(state);
-    let history = Arc::clone(&state.lock_recover().clipboard);
-    let launcher = windows.launcher.clone();
-    let panel = windows.clipboard.clone();
-    let totp = Arc::clone(totp_repository);
-    let refresh_history = move || {
-        if let Some(panel) = panel.upgrade()
-            && panel.window().is_visible()
-        {
-            panel.invoke_refresh();
-        }
-        let query = state.lock_recover().query.clone();
-        if matches!(
-            crate::search::Query::parse(&query),
-            crate::search::Query::Clipboard(_)
-        ) && let Some(launcher) = launcher.upgrade()
-        {
-            super::launcher::refresh(&launcher, &state, &totp, &query);
-        }
-    };
-    let refresh = refresh_history.clone();
-    let target = Arc::clone(&history);
-    let clear_preferences = Arc::clone(preferences);
-    let preferences = Arc::clone(preferences);
-    let apply = move |change: ClipboardChange| {
-        let Some(main) = weak.upgrade() else { return };
-        let mut prefs = preferences.lock_recover();
-        let result = change.save(&mut prefs);
-        let enabled = prefs.clipboard_history();
-        let policy = prefs.clipboard_policy();
-        drop(prefs);
-        main.set_clipboard_history_enabled(enabled);
-        display_clipboard_policy(&main, policy);
-        if let Err(error) = result {
-            crate::diagnostics::error("clipboard preference save", &format!("{error:#}"));
-            set_main_status(
-                &main,
-                main.global::<I18n>().invoke_setting_save_failed(),
-                true,
-            );
-            return;
-        }
-        target.configure(enabled, policy);
-        refresh();
-        set_main_status(&main, main.global::<I18n>().invoke_setting_saved(), false);
-    };
-    let update = apply.clone();
-    main.on_set_clipboard_history(move |enabled| update(ClipboardChange::Enabled(enabled)));
-    let update = apply.clone();
-    main.on_set_clipboard_persistent(move |enabled| update(ClipboardChange::Persistent(enabled)));
-    let update = apply.clone();
-    main.on_set_clipboard_retention(move |index| update(ClipboardChange::Retention(index)));
-    main.on_set_clipboard_limit(move |index| apply(ClipboardChange::Limit(index)));
-    let retry = Arc::clone(&history);
-    main.on_retry_clipboard_storage(move || retry.retry_storage());
-
-    let weak = main.as_weak();
-    main.on_clear_clipboard_history(move || {
-        let Some(main) = weak.upgrade() else { return };
-        let mut prefs = clear_preferences.lock_recover();
-        let persistent = prefs.clipboard_policy().persistent;
-        if persistent && let Err(error) = prefs.save_clipboard_erase_pending(true) {
-            drop(prefs);
-            crate::diagnostics::error("clipboard clear request", &format!("{error:#}"));
-            set_main_status(
-                &main,
-                main.global::<I18n>().invoke_setting_save_failed(),
-                true,
-            );
-            return;
-        }
-        drop(prefs);
-        history.clear();
-        refresh_history();
-        if !persistent {
-            set_main_status(
-                &main,
-                main.global::<I18n>().invoke_clipboard_history_cleared(),
-                false,
-            );
         }
     });
 }

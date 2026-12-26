@@ -1,192 +1,13 @@
+import { ClipboardPrivacyAction, ClipboardPrivacyState, ClipboardStorageStatus } from "../models.slint";
 import { ScrollView } from "std-widgets.slint";
 import { OksydTheme } from "../theme.slint";
-import { I18n } from "../i18n.slint";
+import { ClipboardPrompt } from "../dialogs/clipboard.slint";
+import { ClipboardSettings } from "clipboard-settings.slint";
+import { ClearAction, OptionStrip, SectionLabel, SettingsRow, ShortcutRow } from "../components/settings-controls.slint";
 import { Updates, UpdateDelivery, UpdateStatus } from "../updates.slint";
-import { BrandMark, BrandWordmark, KeyHint, LanguageOption, MenuButton, OksydButton, OksydSwitch, OksydTextField } from "../components/core.slint";
-
-component SectionLabel inherits Text {
-    height: 44px;
-    color: OksydTheme.on-surface;
-    font-size: 14px;
-    font-weight: 650;
-    vertical-alignment: center;
-}
-
-component ClearAction inherits HorizontalLayout {
-    in property <string> text;
-    in property <int> id;
-    in-out property <int> confirm;
-    in property <bool> enabled;
-    callback confirmed();
-    spacing: 6px;
-    if root.confirm == root.id: OksydButton {
-        text: @tr("Cancel");
-        enabled: root.enabled;
-        clicked => { root.confirm = 0; }
-    }
-    OksydButton {
-        text: root.confirm == root.id ? @tr("Confirm") : root.text;
-        destructive: root.confirm == root.id;
-        enabled: root.enabled;
-        clicked => {
-            if root.confirm == root.id {
-                root.confirm = 0;
-                root.confirmed();
-            } else { root.confirm = root.id; }
-        }
-    }
-}
-
-component SettingsRow inherits Rectangle {
-    in property <string> automation-id;
-    in property <string> label;
-    in property <string> detail;
-    in property <int> progress-percent: -1;
-    in property <bool> error;
-    in property <bool> last;
-    in property <bool> compact;
-    height: root.compact ? (self.detail == "" ? 42px : 58px) : (self.detail == "" ? 54px : 66px);
-    HorizontalLayout {
-        spacing: 12px;
-        cross-axis-alignment: center;
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: 3px;
-            Text {
-                text: root.label;
-                font-size: 14px;
-                color: OksydTheme.on-surface;
-                overflow: elide;
-            }
-            if root.detail != "": Text {
-                text: root.detail;
-                accessible-role: text;
-                accessible-id: root.automation-id == "" ? "" : root.automation-id + "-detail";
-                accessible-label: self.text;
-                font-size: 12px;
-                color: root.error ? OksydTheme.error : OksydTheme.muted;
-                wrap: word-wrap;
-                overflow: elide;
-            }
-            if root.progress-percent >= 0: Rectangle {
-                accessible-role: progress-indicator;
-                accessible-id: root.automation-id + "-progress";
-                accessible-label: root.label;
-                accessible-value: root.progress-percent;
-                accessible-value-minimum: 0;
-                accessible-value-maximum: 100;
-                height: 4px;
-                border-radius: 2px;
-                background: OksydTheme.surface-container-highest;
-                Rectangle {
-                    x: 0px;
-                    width: parent.width * root.progress-percent / 100;
-                    border-radius: 2px;
-                    background: OksydTheme.primary;
-                }
-            }
-        }
-        @children
-    }
-    if !root.last: Rectangle {
-        y: parent.height - 1px;
-        height: 1px;
-        background: OksydTheme.divider;
-    }
-}
+import { BrandMark, BrandWordmark, MenuButton, OksydButton, OksydSwitch, OksydTextField } from "../components/core.slint";
 
 export enum ShortcutTarget { launcher, clipboard, screenshot }
-export enum ClipboardStorageStatus { ready, waiting-for-keyring, failed }
-
-component ShortcutRow inherits SettingsRow {
-    in property <string> shortcut;
-    in property <string> suggestion;
-    in property <bool> needs-authorization;
-    in property <bool> can-disable;
-    in property <bool> show-disabled;
-    in property <bool> recording;
-    in property <bool> enabled;
-    callback edit();
-    callback authorize();
-    callback disable();
-    detail: root.error ? @tr("Global shortcut unavailable") : "";
-    if root.recording || (!root.needs-authorization && root.shortcut != ""): KeyHint {
-        accessible-role: text;
-        accessible-id: root.automation-id + (root.recording ? "-recording" : "-value");
-        accessible-label: self.text;
-        text: root.recording ? @tr("Press shortcut") : root.shortcut;
-    }
-    if root.needs-authorization && !root.recording && root.suggestion != "": Text {
-        accessible-role: text;
-        accessible-id: root.automation-id + "-suggestion";
-        accessible-label: self.text;
-        text: @tr("Suggested: {}", root.suggestion);
-        font-size: 13px;
-        color: OksydTheme.on-surface-variant;
-        horizontal-stretch: 0;
-    }
-    if root.show-disabled && !root.recording: Text {
-        accessible-role: text;
-        accessible-id: root.automation-id + "-disabled";
-        accessible-label: self.text;
-        text: @tr("Disabled");
-        font-size: 13px;
-        color: OksydTheme.on-surface-variant;
-        horizontal-stretch: 0;
-    }
-    if root.can-disable && !root.recording && root.shortcut != "": OksydButton {
-        accessible-id: root.automation-id + "-disable";
-        text: @tr("Disable");
-        textual: true;
-        enabled: root.enabled;
-        clicked => { root.disable(); }
-    }
-    OksydButton {
-        compact: true;
-        textual: true;
-        enabled: root.enabled;
-        accessible-id: root.automation-id;
-        accessible-name: root.recording ? @tr("Cancel") : @tr("Change shortcut for {}", root.label);
-        icon: root.recording ? @image-url("../../assets/icons/close.svg") : @image-url("../../assets/icons/edit.svg");
-        clicked => { root.edit(); }
-    }
-    if root.needs-authorization: OksydButton {
-        accessible-id: root.automation-id + "-authorize";
-        text: root.error ? @tr("Retry") : @tr("Enable");
-        enabled: root.enabled && !root.recording && root.suggestion != "";
-        clicked => { root.authorize(); }
-    }
-}
-
-component OptionStrip inherits Rectangle {
-    in property <string> group-id;
-    in property <[string]> options;
-    in property <int> selected;
-    in property <bool> enabled;
-    callback chosen(int);
-    height: OksydTheme.control-height;
-    border-radius: OksydTheme.corner + 1px;
-    background: OksydTheme.surface-container-high;
-
-    HorizontalLayout {
-        padding: 3px;
-        spacing: 2px;
-        for option[index] in root.options: LanguageOption {
-            accessible-id: root.group-id + "-" + index;
-            compact: true;
-            height: 28px;
-            horizontal-stretch: 1;
-            border-width: 0px;
-            border-radius: OksydTheme.corner - 1px;
-            text: option;
-            selected: root.selected == index;
-            enabled: root.enabled;
-            background: self.selected ? OksydTheme.surface : transparent;
-            chosen => { root.chosen(index); }
-        }
-    }
-}
 
 export component SettingsView inherits Rectangle {
     in property <string> hotkey-status;
@@ -215,7 +36,12 @@ export component SettingsView inherits Rectangle {
     in-out property <bool> usage-ranking;
     in property <int> clipboard-clear-preference;
     in-out property <bool> clipboard-history-enabled;
-    in-out property <bool> clipboard-persistent;
+    in property <bool> clipboard-persistent;
+    in property <bool> clipboard-pinned-only;
+    in property <bool> clipboard-record-images;
+    in property <bool> clipboard-images-in-memory;
+    in property <bool> clipboard-protect-remote;
+    in property <ClipboardPrivacyState> privacy;
     in property <int> clipboard-retention;
     in property <int> clipboard-limit;
     in property <ClipboardStorageStatus> clipboard-storage-status;
@@ -242,11 +68,14 @@ export component SettingsView inherits Rectangle {
     callback set-shell-timeout(int);
     callback set-clipboard-clear(int);
     callback set-clipboard-history(bool);
-    callback set-clipboard-persistent(bool);
+    callback set-clipboard-record-images(bool);
+    callback set-clipboard-protect-remote(bool);
+    callback clipboard-prompt(ClipboardPrompt, int);
+    callback privacy-action(ClipboardPrivacyAction);
+    pure callback count-pruned(bool, int) -> int;
     callback set-clipboard-retention(int);
     callback set-clipboard-limit(int);
     callback retry-clipboard-storage();
-    callback clear-clipboard-history();
     callback set-file-search(bool);
     callback choose-file-search-roots();
     callback clear-file-search-roots();
@@ -553,111 +382,39 @@ export component SettingsView inherits Rectangle {
                     }
                 }
 
-                if root.section == 2: VerticalLayout {
-                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("History"); }
-                    SettingsRow {
-                        compact: root.compact;
-                        label: @tr("Clipboard history");
-                        detail: root.clipboard-history-enabled ? @tr("Turning this off clears all items, including pinned ones.")
-                            : @tr("Text and images stay in memory by default.");
-                        OksydSwitch {
-                            accessible-id: "settings-clipboard-history";
-                            enabled: !root.busy;
-                            accessible-name: @tr("Clipboard history");
-                            checked <=> root.clipboard-history-enabled;
-                            toggled => { root.set-clipboard-history(self.checked); }
-                        }
-                    }
-                    if root.system-shortcuts && root.clipboard-history-enabled: ShortcutRow {
-                        compact: root.compact;
-                        label: @tr("Global shortcut");
-                        needs-authorization: !root.clipboard-managed;
-                        shortcut: root.clipboard-shortcut;
-                        suggestion: root.clipboard-suggestion;
-                        error: root.clipboard-shortcut-error;
-                        automation-id: "settings-clipboard-hotkey";
-                        enabled: root.shortcuts-enabled;
-                        recording: root.recording-shortcut && root.recording-target == ShortcutTarget.clipboard;
-                        edit => { root.edit-shortcut(ShortcutTarget.clipboard); }
-                        authorize => { root.authorize-shortcut(ShortcutTarget.clipboard); }
-                    }
-                    SettingsRow {
-                        compact: root.compact;
-                        label: @tr("Save encrypted history locally");
-                        detail: root.clipboard-storage-status == ClipboardStorageStatus.waiting-for-keyring
-                            ? I18n.clipboard-keyring-pending()
-                            : root.clipboard-storage-status == ClipboardStorageStatus.failed ? (root.clipboard-persistent
-                                ? I18n.clipboard-storage-failed() : @tr("Couldn't delete the saved history."))
-                            : root.clipboard-persistent ? @tr("Turning this off deletes the saved copy.")
-                            : @tr("Keep history after quitting oksyd.");
-                        error: root.clipboard-storage-status != ClipboardStorageStatus.ready;
-                        if root.clipboard-storage-status == ClipboardStorageStatus.failed: OksydButton {
-                            accessible-id: "settings-clipboard-storage-retry";
-                            text: @tr("Retry");
-                            enabled: !root.busy;
-                            clicked => { root.retry-clipboard-storage(); }
-                        }
-                        OksydSwitch {
-                            accessible-id: "settings-clipboard-persistent";
-                            enabled: !root.busy && root.clipboard-history-enabled;
-                            accessible-name: @tr("Save encrypted history locally");
-                            checked <=> root.clipboard-persistent;
-                            toggled => { root.set-clipboard-persistent(self.checked); }
-                        }
-                    }
-                    SettingsRow {
-                        compact: root.compact;
-                        label: @tr("Keep unpinned items for");
-                        OptionStrip {
-                            group-id: "clipboard-retention";
-                            width: 302px;
-                            options: [@tr("{n} day" | "{n} days" % 1), @tr("{n} day" | "{n} days" % 7),
-                                @tr("{n} day" | "{n} days" % 30), @tr("{n} day" | "{n} days" % 90)];
-                            selected: root.clipboard-retention;
-                            enabled: !root.busy && root.clipboard-history-enabled;
-                            chosen(index) => { root.set-clipboard-retention(index); }
-                        }
-                    }
-                    SettingsRow {
-                        compact: root.compact;
-                        label: @tr("Unpinned item limit");
-                        OptionStrip {
-                            group-id: "clipboard-limit";
-                            width: 302px;
-                            options: ["20", "40", "100"];
-                            selected: root.clipboard-limit;
-                            enabled: !root.busy && root.clipboard-history-enabled;
-                            chosen(index) => { root.set-clipboard-limit(index); }
-                        }
-                    }
-                    SettingsRow {
-                        compact: root.compact;
-                        label: @tr("Clear all history");
-                        detail: @tr("Includes pinned items");
-                        last: true;
-                        ClearAction {
-                            text: @tr("Clear");
-                            id: 2;
-                            confirm <=> root.confirm-clear;
-                            enabled: !root.busy && root.clipboard-history-enabled;
-                            confirmed => { root.clear-clipboard-history(); }
-                        }
-                    }
-                    Rectangle { height: root.compact ? 0px : 18px; }
-                    SectionLabel { height: root.compact ? 30px : 44px; text: @tr("Verification codes"); }
-                    SettingsRow {
-                        compact: root.compact;
-                        label: @tr("Clear copied codes after");
-                        last: true;
-                        OptionStrip {
-                            group-id: "clipboard-clear";
-                            width: 302px;
-                            options: [@tr("15 sec"), @tr("30 sec"), @tr("60 sec"), @tr("Never")];
-                            selected: root.clipboard-clear-preference;
-                            enabled: !root.busy;
-                            chosen(index) => { root.set-clipboard-clear(index); }
-                        }
-                    }
+                if root.section == 2: ClipboardSettings {
+                    compact: root.compact;
+                    busy: root.busy;
+                    history-enabled <=> root.clipboard-history-enabled;
+                    persistent: root.clipboard-persistent;
+                    pinned-only: root.clipboard-pinned-only;
+                    record-images: root.clipboard-record-images;
+                    images-in-memory: root.clipboard-images-in-memory;
+                    protect-remote: root.clipboard-protect-remote;
+                    storage-status: root.clipboard-storage-status;
+                    privacy: root.privacy;
+                    retention: root.clipboard-retention;
+                    limit: root.clipboard-limit;
+                    clear-preference: root.clipboard-clear-preference;
+                    system-shortcuts: root.system-shortcuts;
+                    shortcuts-enabled: root.shortcuts-enabled;
+                    shortcut-managed: root.clipboard-managed;
+                    shortcut: root.clipboard-shortcut;
+                    shortcut-suggestion: root.clipboard-suggestion;
+                    shortcut-error: root.clipboard-shortcut-error;
+                    recording-shortcut: root.recording-shortcut && root.recording-target == ShortcutTarget.clipboard;
+                    edit-shortcut => { root.edit-shortcut(ShortcutTarget.clipboard); }
+                    authorize-shortcut => { root.authorize-shortcut(ShortcutTarget.clipboard); }
+                    set-history(enabled) => { root.set-clipboard-history(enabled); }
+                    set-record-images(enabled) => { root.set-clipboard-record-images(enabled); }
+                    set-protect-remote(enabled) => { root.set-clipboard-protect-remote(enabled); }
+                    set-retention(index) => { root.set-clipboard-retention(index); }
+                    set-limit(index) => { root.set-clipboard-limit(index); }
+                    set-clear(index) => { root.set-clipboard-clear(index); }
+                    prompt(kind, choice) => { root.clipboard-prompt(kind, choice); }
+                    privacy-action(action) => { root.privacy-action(action); }
+                    count-pruned(by-time, choice) => { return root.count-pruned(by-time, choice); }
+                    retry-storage => { root.retry-clipboard-storage(); }
                 }
 
                 if root.section == 3: VerticalLayout {

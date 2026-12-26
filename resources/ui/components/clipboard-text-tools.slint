@@ -1,0 +1,105 @@
+import { OksydButton } from "core.slint";
+import { OksydTheme } from "../theme.slint";
+
+export struct PassageResult {
+    start: int, end: int, index: int, count: int,
+    characters: int, line: int, ready: bool, sensitive: bool,
+}
+export enum TransformMethod { trim, single-line, dedent, clean-link }
+export struct TransformResult { text: string, characters: int, sensitive: bool }
+export global ClipboardTextTools {
+    pure callback transform(string, TransformMethod) -> TransformResult;
+    callback copy-transform(string, TransformMethod, bool);
+    pure callback locate(string, string, bool, int, int, int) -> PassageResult;
+    callback copy(string, int, int, bool);
+    in-out property <bool> failed;
+    public pure function format-key(event: KeyEvent) -> bool {
+        return event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
+            && (event.text == "e" || event.text == "E");
+    }
+    public pure function find-key(event: KeyEvent) -> bool {
+        return event.modifiers.control && (event.text == "g" || event.text == "G");
+    }
+}
+
+// Excerpts and transformations both use an explicit, read-only review.
+export component TextChoices inherits Rectangle {
+    height: 34px;
+    in property <[string]> labels;
+    in property <string> id-prefix;
+    in property <bool> enabled;
+    in property <bool> compact;
+    in property <int> selected;
+    callback choose(int);
+    border-radius: OksydTheme.corner;
+    background: OksydTheme.surface-container-high;
+    HorizontalLayout {
+        x: 0px; y: 0px; width: parent.width; height: parent.height;
+        padding: 3px;
+        spacing: 2px;
+        for option[i] in root.labels: OksydButton {
+            accessible-id: root.id-prefix + i;
+            accessible-role: radio-button;
+            accessible-checkable: true;
+            accessible-checked: self.selected;
+            accessible-name: option + " (Alt+" + (i + 1) + ")";
+            min-width: 0px;
+            max-width: root.width;
+            height: 28px;
+            horizontal-stretch: 1;
+            textual: true;
+            text: option;
+            label-size: 12px;
+            enabled: root.enabled;
+            tab-focusable: !root.compact;
+            selected: root.selected == i;
+            background: self.selected ? OksydTheme.surface : self.engaged ? OksydTheme.surface-container-highest : transparent;
+            clicked => { root.choose(i); }
+        }
+    }
+}
+
+export component TextToolActions inherits HorizontalLayout {
+    in property <bool> compact;
+    in property <bool> enabled;
+    in property <bool> sensitive;
+    in property <string> id-prefix;
+    in property <string> status;
+    in property <string> label;
+    in property <string> temporary-label;
+    callback copy(bool);
+    height: 42px;
+    cross-axis-alignment: center;
+    spacing: 5px;
+    Text {
+        accessible-id: root.id-prefix + "-status";
+        accessible-role: text;
+        horizontal-stretch: 1;
+        text: ClipboardTextTools.failed ? @tr("Copy failed. Try again.")
+            : root.sensitive ? @tr("Sensitive text. Copy blocked.") : root.status;
+        color: root.sensitive || ClipboardTextTools.failed ? OksydTheme.error : OksydTheme.on-surface-variant;
+        font-size: 12px;
+        wrap: word-wrap;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    OksydButton {
+        accessible-id: root.id-prefix + "-temporary";
+        accessible-name: root.temporary-label + " (Ctrl+Shift+C)";
+        icon: @image-url("../../assets/icons/clock.svg");
+        compact: true;
+        textual: true;
+        enabled: root.enabled;
+        tab-focusable: !root.compact;
+        clicked => { root.copy(true); }
+    }
+    OksydButton {
+        accessible-id: root.id-prefix + "-copy";
+        accessible-name: self.text + " (Ctrl+Enter)";
+        text: root.label;
+        primary: true;
+        enabled: root.enabled;
+        tab-focusable: !root.compact;
+        clicked => { root.copy(false); }
+    }
+}

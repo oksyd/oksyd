@@ -4,23 +4,45 @@
 //! never waits for the keyring or for the encrypted snapshot to be written.
 
 mod archive;
+mod cleanup;
+mod compose;
+mod excerpt;
+mod filter;
+mod labels;
+mod link;
+mod passage;
+mod pinning;
+mod restore;
+mod search;
 mod sensitive;
 mod storage;
+mod transform;
+mod watcher;
 
+pub(crate) use cleanup::ClearPreview;
+pub(crate) use compose::{JOIN_SEPARATORS, JoinError, JoinedInfo};
+pub(crate) use excerpt::{ExcerptStatus, excerpt_status};
+pub(crate) use labels::{LabelError, MAX_LABEL_CHARS};
+pub(crate) use passage::PassageUnit;
+pub(crate) use sensitive::TemporaryCopy;
+#[cfg(test)]
+pub(crate) use tests::capture_text;
+pub(crate) use transform::{TransformPreview, Transformation};
+pub(crate) use watcher::ClipboardEvent;
+use watcher::{ClipboardPoll, ReadError};
+pub use watcher::{ClipboardWatcher, current_image};
+
+use filter::looks_sensitive;
+pub(crate) use pinning::UnpinRisk;
 pub(crate) use storage::{StorageEvent, Writer as ClipboardStorage};
 
 use std::{
-    borrow::Cow,
     collections::VecDeque,
-    sync::{
-        Arc, RwLock, RwLockReadGuard, RwLockWriteGuard,
-        atomic::{AtomicBool, Ordering},
-    },
-    thread,
+    sync::{Arc, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard, TryLockError},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::Result;
 use sha2::{Digest, Sha256};
 
 use crate::i18n::ClipboardPolicy;
@@ -33,6 +55,21 @@ const MAX_IMAGE_EDGE: usize = 8_192;
 const THUMBNAIL_EDGE: u32 = 160;
 const POLL_INTERVAL: Duration = Duration::from_millis(900);
 
+// A trailing separator still matters when pasting into a single-line field.
+pub(crate) fn has_line_break(text: &str) -> bool {
+    text.contains(['\r', '\n', '\u{85}', '\u{2028}', '\u{2029}'])
+}
+
+// Treat line breaks separately for multiline paste targets. Keep ZWJ and
+// ZWNJ intact for emoji sequences and scripts that use joining controls.
+pub(crate) fn has_hidden_controls(text: &str) -> bool {
+    text.chars().any(|ch| {
+        matches!(ch, '\u{061c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}'
+            | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}')
+            || (ch.is_control() && !matches!(ch, '\r' | '\n' | '\u{85}'))
+    })
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ClipboardKind {
     Text,
@@ -43,9 +80,12 @@ pub enum ClipboardKind {
 pub struct ClipboardItemSummary {
     pub id: u64,
     pub kind: ClipboardKind,
+    pub label: String,
     pub title: String,
     pub subtitle: String,
     pub pinned: bool,
+    /// Allowed in the encrypted archive, even if saving is still pending.
+    pub can_save: bool,
     pub captured_at: u64,
 }
 
@@ -57,18 +97,15 @@ pub struct ClipboardImageData {
 }
 
 impl ClipboardImageData {
-    fn from_rgba(width: usize, height: usize, bytes: &[u8]) -> Option<Self> {
-        let expected_len = width.checked_mul(height)?.checked_mul(4)?;
-        if width == 0
-            || height == 0
-            || width > MAX_IMAGE_EDGE
-            || height > MAX_IMAGE_EDGE
-            || expected_len != bytes.len()
-            || expected_len > MAX_IMAGE_BYTES
-        {
-            return None;
+    fn from_rgba(width: usize, height: usize, bytes: &[u8]) -> Result<Self, ReadError> {
+        if width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE || bytes.len() > MAX_IMAGE_BYTES {
+            return Err(ReadError::TooLarge);
         }
-        Some(Self {
+        // Each edge is bounded above, so the pixel count fits in usize.
+        if width == 0 || height == 0 || width * height * 4 != bytes.len() {
+            return Err(ReadError::Empty);
+        }
+        Ok(Self {
             width,
             height,
             bytes: Arc::from(bytes),
@@ -89,12 +126,18 @@ enum ClipboardContent {
 }
 
 impl ClipboardContent {
-    fn from_text(text: &str) -> Option<Self> {
+    fn from_text(text: &str) -> Result<Self, ReadError> {
         let text = text.trim_matches('\0');
-        if text.is_empty() || text.len() > MAX_TEXT_BYTES || looks_sensitive(text) {
-            return None;
+        if text.is_empty() {
+            return Err(ReadError::Empty);
         }
-        Some(Self::Text(Arc::from(text)))
+        if text.len() > MAX_TEXT_BYTES {
+            return Err(ReadError::TooLarge);
+        }
+        if looks_sensitive(text) {
+            return Err(ReadError::Protected);
+        }
+        Ok(Self::Text(Arc::from(text)))
     }
 
     fn byte_len(&self) -> usize {
@@ -104,21 +147,25 @@ impl ClipboardContent {
         }
     }
 
+    fn text_fingerprint(text: &str) -> [u8; 32] {
+        Sha256::new()
+            .chain_update(b"text\0")
+            .chain_update(text.as_bytes())
+            .finalize()
+            .into()
+    }
+
     fn fingerprint(&self) -> [u8; 32] {
-        let mut digest = Sha256::new();
         match self {
-            Self::Text(text) => {
-                digest.update(b"text\0");
-                digest.update(text.as_bytes());
-            }
-            Self::Image(image) => {
-                digest.update(b"image\0");
-                digest.update(image.width.to_le_bytes());
-                digest.update(image.height.to_le_bytes());
-                digest.update(&image.bytes);
-            }
+            Self::Text(text) => Self::text_fingerprint(text),
+            Self::Image(image) => Sha256::new()
+                .chain_update(b"image\0")
+                .chain_update(image.width.to_le_bytes())
+                .chain_update(image.height.to_le_bytes())
+                .chain_update(&image.bytes)
+                .finalize()
+                .into(),
         }
-        digest.finalize().into()
     }
 
     fn thumbnail(&self) -> Option<ClipboardImageData> {
@@ -162,13 +209,33 @@ struct ClipboardItem {
     fingerprint: [u8; 32],
     content: ClipboardContent,
     thumbnail: Option<ClipboardImageData>,
+    label: String,
+    label_version: u64,
     pinned: bool,
     captured_at: u64,
+    // Session-only consent. The archive only ever contains eligible items.
+    archive_allowed: bool,
+}
+
+#[derive(Default, PartialEq, Eq)]
+enum Capture {
+    #[default]
+    Active,
+    Paused,
+    // On opt-in or resume, remember only a digest of the current selection.
+    Baseline,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum InitialSelection {
+    Empty,
+    Fingerprint([u8; 32]),
 }
 
 #[derive(Default)]
 pub struct ClipboardHistory {
     sensitive: sensitive::SensitiveClipboard,
+    restoring_item: Mutex<()>,
     entries: RwLock<Entries>,
     #[cfg(test)]
     fingerprint_computations: std::sync::atomic::AtomicU64,
@@ -177,6 +244,7 @@ pub struct ClipboardHistory {
 #[derive(Default)]
 struct Entries {
     enabled: bool,
+    capture: Capture,
     policy: ClipboardPolicy,
     storage: storage::Storage,
     revision: u64,
@@ -188,7 +256,9 @@ struct Entries {
     // Don't re-import the initial desktop selection before we can compare
     // it with a previously cleared item. An empty observation also counts:
     // the first copy after that is new, even while the keyring is locked.
-    initial_selection: Option<ClipboardObservation>,
+    initial_selection: Option<InitialSelection>,
+    // A recognized authenticator image must not reappear on the next poll.
+    excluded_images: VecDeque<[u8; 32]>,
 }
 
 impl ClipboardHistory {
@@ -214,75 +284,65 @@ impl ClipboardHistory {
         self.configure(enabled, policy);
     }
 
+    pub(crate) fn retention_seconds(&self) -> u64 {
+        self.read().policy.retention_seconds()
+    }
+
+    pub(crate) fn set_paused(&self, paused: bool) {
+        let mut entries = self.write();
+        if (entries.capture == Capture::Paused) == paused {
+            return;
+        }
+        entries.revision = entries.revision.wrapping_add(1);
+        entries.initial_selection = None;
+        entries.last_fingerprint = None;
+        entries.capture = if paused {
+            Capture::Paused
+        } else {
+            Capture::Baseline
+        };
+    }
+
     pub fn clear(&self) {
-        let mut entries = self.write();
-        entries.revision = entries.revision.wrapping_add(1);
-        entries.items.clear();
-        entries.clear_storage();
+        self.clear_recent(None, true, false);
     }
 
+    #[cfg(test)]
     pub(crate) fn clear_unpinned(&self) {
+        self.clear_recent(None, false, false);
+    }
+
+    pub(crate) fn count_pruned(&self, policy: ClipboardPolicy) -> usize {
+        // Hard storage bounds already hold for live history. A settings
+        // change only affects the per-policy expiry and count limits.
+        let mut keep = policy_retention(policy, unix_timestamp());
+        self.read().items.iter().filter(|item| !keep(item)).count()
+    }
+
+    pub(crate) fn prepare_image_removal(
+        self: &Arc<Self>,
+        image: &ClipboardImageData,
+    ) -> impl FnOnce() + Send + 'static {
+        let fingerprint = ClipboardContent::Image(image.clone()).fingerprint();
+        let history = Arc::clone(self);
+        move || history.remove_image(fingerprint)
+    }
+
+    fn remove_image(&self, fingerprint: [u8; 32]) {
         let mut entries = self.write();
+        if !entries.enabled {
+            return;
+        }
         entries.revision = entries.revision.wrapping_add(1);
-        entries.items.retain(|item| item.pinned);
-        entries.clear_unpinned_storage();
-    }
-
-    #[must_use]
-    pub fn summaries(&self) -> Vec<ClipboardItemSummary> {
-        self.search("")
-    }
-
-    /// Match the original text rather than truncating before search. Only a
-    /// short display label crosses the UI boundary.
-    #[must_use]
-    pub fn search(&self, query: &str) -> Vec<ClipboardItemSummary> {
-        let needle = query.trim().to_lowercase();
-        self.read()
-            .items
-            .iter()
-            .filter(|item| {
-                needle.is_empty()
-                    || match &item.content {
-                        ClipboardContent::Text(text) => text.to_lowercase().contains(&needle),
-                        ClipboardContent::Image(image) => {
-                            format!("{} × {}", image.width, image.height).contains(&needle)
-                        }
-                    }
-            })
-            .map(|item| match &item.content {
-                ClipboardContent::Text(text) => ClipboardItemSummary {
-                    id: item.id,
-                    kind: ClipboardKind::Text,
-                    title: single_line_preview(text, 96),
-                    subtitle: String::new(),
-                    pinned: item.pinned,
-                    captured_at: item.captured_at,
-                },
-                ClipboardContent::Image(image) => ClipboardItemSummary {
-                    id: item.id,
-                    kind: ClipboardKind::Image,
-                    title: format!("{} × {}", image.width, image.height),
-                    subtitle: String::new(),
-                    pinned: item.pinned,
-                    captured_at: item.captured_at,
-                },
-            })
-            .collect()
-    }
-
-    #[must_use]
-    pub fn preview(&self, id: u64) -> Option<ClipboardPreview> {
-        self.read()
-            .items
-            .iter()
-            .find(|item| item.id == id)
-            .map(|item| match &item.content {
-                ClipboardContent::Text(text) => {
-                    ClipboardPreview::Text(multiline_preview(text, 720))
-                }
-                ClipboardContent::Image(image) => ClipboardPreview::Image(image.clone()),
-            })
+        entries.items.retain(|item| item.fingerprint != fingerprint);
+        if entries.initial_selection == Some(InitialSelection::Fingerprint(fingerprint)) {
+            entries.initial_selection = Some(InitialSelection::Empty);
+        }
+        if !entries.excluded_images.contains(&fingerprint) {
+            entries.excluded_images.push_front(fingerprint);
+            entries.excluded_images.truncate(MAX_ITEMS);
+        }
+        entries.edited(fingerprint, None);
     }
 
     /// Expanded previews are requested for the selected item only.
@@ -314,37 +374,13 @@ impl ClipboardHistory {
         self.restore(id).map(drop)
     }
 
-    pub(crate) fn restore(&self, id: u64) -> Result<Option<Arc<str>>> {
-        let content = self
-            .read()
-            .items
-            .iter()
-            .find(|item| item.id == id)
-            .map(|item| item.content.clone())
-            .ok_or_else(|| anyhow!("the clipboard history item no longer exists"))?;
-        let mut clipboard =
-            arboard::Clipboard::new().context("failed to access the system clipboard")?;
-        match content {
-            ClipboardContent::Text(text) => {
-                clipboard
-                    .set_text(text.to_string())
-                    .context("failed to restore clipboard text")?;
-                Ok(Some(text))
-            }
-            ClipboardContent::Image(image) => clipboard
-                .set_image(arboard::ImageData {
-                    width: image.width,
-                    height: image.height,
-                    bytes: Cow::Borrowed(&image.bytes),
-                })
-                .context("failed to restore clipboard image")
-                .map(|()| None),
-        }
-    }
-
     pub fn remove(&self, id: u64) -> bool {
         let mut entries = self.write();
-        let Some(index) = entries.items.iter().position(|item| item.id == id) else {
+        let Some(index) = entries
+            .items
+            .iter()
+            .position(|item| item.id == id && !item.pinned)
+        else {
             return false;
         };
         entries.revision = entries.revision.wrapping_add(1);
@@ -354,59 +390,74 @@ impl ClipboardHistory {
         true
     }
 
-    pub fn toggle_pin(&self, id: u64) -> Option<bool> {
-        let mut entries = self.write();
-        let item = entries.items.iter_mut().find(|item| item.id == id)?;
-        item.pinned.toggle();
-        let pinned = item.pinned;
-        let fingerprint = item.fingerprint;
-        entries.prune(unix_timestamp());
-        entries.edited(fingerprint, Some(pinned));
-        Some(pinned)
-    }
-
     fn observation_revision(&self) -> Option<u64> {
+        // The watcher must not wait on a desktop write. Release this gate
+        // before the actual read; a subsequent restore invalidates its revision.
+        let _gate = match self.restoring_item.try_lock() {
+            Ok(guard) => guard,
+            Err(TryLockError::WouldBlock) => return None,
+            Err(TryLockError::Poisoned(error)) => error.into_inner(),
+        };
         let entries = self.read();
-        entries.enabled.then_some(entries.revision)
+        (entries.enabled && entries.capture != Capture::Paused).then_some(entries.revision)
     }
 
     fn record(&self, revision: u64, content: ClipboardContent) -> ClipboardPoll {
         // Release the lock before comparing images, hashing or resampling.
-        let previous = {
+        let (previous, baseline) = {
             let entries = self.read();
-            if !entries.enabled || entries.revision != revision {
+            if !entries.enabled
+                || entries.revision != revision
+                || entries.capture == Capture::Paused
+            {
                 return ClipboardPoll::Superseded;
             }
-            entries
+            if !entries.policy.record_images && matches!(content, ClipboardContent::Image(_)) {
+                return ClipboardPoll::Empty;
+            }
+            let previous = entries
                 .items
-                .front()
-                .filter(|item| Some(item.fingerprint) == entries.last_fingerprint)
-                .map(|item| item.content.clone())
+                .iter()
+                .find(|item| Some(item.fingerprint) == entries.last_fingerprint)
+                .map(|item| item.content.clone());
+            (previous, entries.capture == Capture::Baseline)
         };
-        if previous.as_ref() == Some(&content) {
+        if !baseline && previous.as_ref() == Some(&content) {
             return ClipboardPoll::Unchanged;
         }
-        if self.read().storage.restoring() {
+        #[cfg(test)]
+        self.fingerprint_computations
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let fingerprint = content.fingerprint();
+        if baseline || self.read().storage.restoring() {
             let mut entries = self.write();
             if entries.revision != revision {
                 return ClipboardPoll::Superseded;
             }
+            if baseline {
+                entries.capture = Capture::Active;
+                entries.last_fingerprint = Some(fingerprint);
+                return ClipboardPoll::Unchanged;
+            }
             if entries.storage.restoring() && entries.last_fingerprint.is_none() {
-                let initial = entries
-                    .initial_selection
-                    .get_or_insert_with(|| ClipboardObservation::Content(content.clone()));
-                if matches!(initial, ClipboardObservation::Content(held) if *held == content) {
+                if entries.excluded_images.contains(&fingerprint) {
+                    entries.initial_selection = Some(InitialSelection::Empty);
+                    return ClipboardPoll::Unchanged;
+                }
+                let observed = InitialSelection::Fingerprint(fingerprint);
+                if *entries.initial_selection.get_or_insert(observed) == observed {
                     return ClipboardPoll::Unchanged;
                 }
                 entries.initial_selection = None;
             }
         }
-        #[cfg(test)]
-        self.fingerprint_computations
-            .fetch_add(1, Ordering::Relaxed);
-        let fingerprint = content.fingerprint();
-        if self.read().last_fingerprint == Some(fingerprint) {
-            return ClipboardPoll::Unchanged;
+        {
+            let entries = self.read();
+            if entries.last_fingerprint == Some(fingerprint)
+                || entries.excluded_images.contains(&fingerprint)
+            {
+                return ClipboardPoll::Unchanged;
+            }
         }
         let thumbnail = content.thumbnail();
         let mut entries = self.write();
@@ -425,6 +476,7 @@ impl ClipboardHistory {
             && let Some(mut item) = entries.items.remove(index)
         {
             item.captured_at = captured_at;
+            item.archive_allowed = true;
             entries.items.push_front(item);
             entries.changed();
             return ClipboardPoll::Captured;
@@ -436,8 +488,11 @@ impl ClipboardHistory {
             fingerprint,
             content,
             thumbnail,
+            label: String::new(),
+            label_version: 0,
             pinned: false,
             captured_at,
+            archive_allowed: true,
         });
         entries.prune(captured_at);
         entries.changed();
@@ -451,214 +506,25 @@ fn unix_timestamp() -> u64 {
         .map_or(0, |duration| duration.as_secs())
 }
 
-pub struct ClipboardWatcher {
-    stop: Arc<AtomicBool>,
-    worker: Option<thread::JoinHandle<()>>,
-}
-
-impl ClipboardWatcher {
-    /// Starts the process-local clipboard watcher.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the watcher thread cannot be created.
-    pub fn start(
-        history: Arc<ClipboardHistory>,
-        on_capture: impl Fn() + Send + 'static,
-    ) -> Result<Self> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let worker_stop = Arc::clone(&stop);
-        let worker = thread::Builder::new()
-            .name("oksyd-clipboard-watch".into())
-            .spawn(move || watch_clipboard(&history, &worker_stop, on_capture))
-            .context("failed to start the clipboard history watcher")?;
-        Ok(Self {
-            stop,
-            worker: Some(worker),
-        })
-    }
-
-    /// Wake the existing reader instead of performing clipboard I/O on the
-    /// UI thread or waiting for the next regular poll.
-    pub(crate) fn refresh(&self) {
-        if let Some(worker) = &self.worker {
-            worker.thread().unpark();
+fn policy_retention(policy: ClipboardPolicy, now: u64) -> impl FnMut(&ClipboardItem) -> bool {
+    let mut remaining = policy.max_items();
+    let lifetime = policy.retention_seconds();
+    move |item| {
+        if item.pinned {
+            return true;
         }
-    }
-}
-
-impl Drop for ClipboardWatcher {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
-        if let Some(worker) = self.worker.take() {
-            worker.thread().unpark();
-            let _ = worker.join();
+        if remaining == 0 || now.saturating_sub(item.captured_at) >= lifetime {
+            return false;
         }
-    }
-}
-
-fn watch_clipboard(history: &ClipboardHistory, stop: &AtomicBool, on_capture: impl Fn()) {
-    let mut clipboard = None;
-
-    let mut create_clipboard = || arboard::Clipboard::new().ok();
-    while !stop.load(Ordering::Acquire) {
-        let expired = history.expire(unix_timestamp());
-        let observed = poll_clipboard_once(history, &mut clipboard, &mut create_clipboard);
-        if expired || observed == ClipboardPoll::Captured {
-            on_capture();
-        }
-        thread::park_timeout(history.sensitive.poll());
-    }
-}
-
-/// Reads the image currently owned by the desktop clipboard.
-///
-/// # Errors
-///
-/// Returns an error when the clipboard is unavailable or does not contain a
-/// valid, reasonably bounded RGBA image.
-pub fn current_image() -> Result<ClipboardImageData> {
-    let mut clipboard =
-        arboard::Clipboard::new().context("failed to access the system clipboard")?;
-    let image = clipboard
-        .get_image()
-        .context("the clipboard does not contain an image")?;
-    ClipboardImageData::from_rgba(image.width, image.height, &image.bytes)
-        .context("the clipboard image is empty or too large")
-}
-
-enum ClipboardRead<T> {
-    Available(T),
-    Unavailable,
-    Retry,
-    Disconnected,
-}
-
-trait ClipboardBackend {
-    fn read_text(&mut self) -> ClipboardRead<String>;
-    fn read_image(&mut self) -> ClipboardRead<ClipboardImageData>;
-}
-
-impl ClipboardBackend for arboard::Clipboard {
-    fn read_text(&mut self) -> ClipboardRead<String> {
-        classify_clipboard_read(self.get_text())
-    }
-
-    fn read_image(&mut self) -> ClipboardRead<ClipboardImageData> {
-        match classify_clipboard_read(self.get_image()) {
-            ClipboardRead::Available(image) => {
-                ClipboardImageData::from_rgba(image.width, image.height, &image.bytes)
-                    .map_or(ClipboardRead::Unavailable, ClipboardRead::Available)
-            }
-            ClipboardRead::Unavailable => ClipboardRead::Unavailable,
-            ClipboardRead::Retry => ClipboardRead::Retry,
-            ClipboardRead::Disconnected => ClipboardRead::Disconnected,
-        }
-    }
-}
-
-fn classify_clipboard_read<T>(result: std::result::Result<T, arboard::Error>) -> ClipboardRead<T> {
-    match result {
-        Ok(value) => ClipboardRead::Available(value),
-        Err(arboard::Error::ContentNotAvailable | arboard::Error::ConversionFailure) => {
-            ClipboardRead::Unavailable
-        }
-        Err(arboard::Error::Unknown { .. }) => ClipboardRead::Disconnected,
-        Err(arboard::Error::ClipboardOccupied | arboard::Error::ClipboardNotSupported) => {
-            ClipboardRead::Retry
-        }
-        Err(_) => ClipboardRead::Retry,
-    }
-}
-
-enum ClipboardObservation {
-    Content(ClipboardContent),
-    Empty,
-    Retry,
-    Disconnected,
-}
-
-fn read_clipboard(clipboard: &mut impl ClipboardBackend) -> ClipboardObservation {
-    match clipboard.read_text() {
-        ClipboardRead::Available(text) => ClipboardContent::from_text(&text)
-            .map_or(ClipboardObservation::Empty, ClipboardObservation::Content),
-        ClipboardRead::Retry => ClipboardObservation::Retry,
-        ClipboardRead::Disconnected => ClipboardObservation::Disconnected,
-        ClipboardRead::Unavailable => match clipboard.read_image() {
-            ClipboardRead::Available(image) => {
-                ClipboardObservation::Content(ClipboardContent::Image(image))
-            }
-            ClipboardRead::Unavailable => ClipboardObservation::Empty,
-            ClipboardRead::Retry => ClipboardObservation::Retry,
-            ClipboardRead::Disconnected => ClipboardObservation::Disconnected,
-        },
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ClipboardPoll {
-    Disabled,
-    Superseded,
-    BackendUnavailable,
-    BackendDisconnected,
-    Retry,
-    Empty,
-    Unchanged,
-    Captured,
-}
-
-fn poll_clipboard_once<B: ClipboardBackend>(
-    history: &ClipboardHistory,
-    clipboard: &mut Option<B>,
-    create_clipboard: &mut impl FnMut() -> Option<B>,
-) -> ClipboardPoll {
-    let Some(revision) = history.observation_revision() else {
-        return ClipboardPoll::Disabled;
-    };
-    if clipboard.is_none() {
-        *clipboard = create_clipboard();
-    }
-    let Some(active_clipboard) = clipboard.as_mut() else {
-        return ClipboardPoll::BackendUnavailable;
-    };
-
-    match read_clipboard(active_clipboard) {
-        ClipboardObservation::Content(content) => history.record(revision, content),
-        ClipboardObservation::Empty => {
-            let mut entries = history.write();
-            if entries.revision == revision {
-                if entries.storage.restoring() {
-                    entries.initial_selection = Some(ClipboardObservation::Empty);
-                }
-                if entries.last_fingerprint.take().is_some() {
-                    entries.changed();
-                }
-            }
-            ClipboardPoll::Empty
-        }
-        ClipboardObservation::Retry => ClipboardPoll::Retry,
-        ClipboardObservation::Disconnected => {
-            clipboard.take();
-            ClipboardPoll::BackendDisconnected
-        }
+        remaining -= 1;
+        true
     }
 }
 
 impl Entries {
     fn prune(&mut self, now: u64) -> bool {
         let initial = self.items.len();
-        let mut remaining = self.policy.max_items();
-        let lifetime = self.policy.retention_days() * 86_400;
-        self.items.retain(|item| {
-            if item.pinned {
-                return true;
-            }
-            if remaining == 0 || now.saturating_sub(item.captured_at) >= lifetime {
-                return false;
-            }
-            remaining -= 1;
-            true
-        });
+        self.items.retain(policy_retention(self.policy, now));
         while self.items.len() > MAX_ITEMS || total_bytes(&self.items) > MAX_TOTAL_BYTES {
             // If merging two histories, even the pinned items may exceed
             // the hard cap. Prefer the newest pinned entries in that case.
@@ -672,19 +538,6 @@ impl Entries {
     }
 }
 
-fn multiline_preview(text: &str, max_chars: usize) -> String {
-    let mut preview = text.chars().take(max_chars + 1).collect::<String>();
-    if preview.chars().count() > max_chars {
-        let end = preview
-            .char_indices()
-            .nth(max_chars)
-            .map_or(preview.len(), |(index, _)| index);
-        preview.truncate(end);
-        preview.push('…');
-    }
-    preview
-}
-
 fn total_bytes(items: &VecDeque<ClipboardItem>) -> usize {
     items
         .iter()
@@ -692,164 +545,99 @@ fn total_bytes(items: &VecDeque<ClipboardItem>) -> usize {
         .fold(0, usize::saturating_add)
 }
 
-fn single_line_preview(text: &str, max_characters: usize) -> String {
-    let mut output = String::new();
-    let mut previous_space = false;
-    for character in text.chars() {
-        if output.chars().count() >= max_characters {
-            output.push('…');
-            break;
-        }
-        if character.is_whitespace() {
-            if !previous_space {
-                output.push(' ');
-                previous_space = true;
-            }
-        } else if !character.is_control() {
-            output.push(character);
-            previous_space = false;
-        }
-    }
-    output.trim().to_owned()
-}
-
-fn looks_sensitive(text: &str) -> bool {
-    let trimmed = text.trim();
-    if (6..=8).contains(&trimmed.len()) && trimmed.bytes().all(|byte| byte.is_ascii_digit()) {
-        return true;
-    }
-    let lower = zeroize::Zeroizing::new(trimmed.to_ascii_lowercase());
-    if lower.contains("otpauth://")
-        || lower.contains("otpauth-migration://")
-        || lower.contains("private key-----")
-        || lower.lines().any(|line| {
-            let line = line.trim_start();
-            line.starts_with("authorization:")
-                || line.starts_with("bearer ")
-                || line.split_once('=').is_some_and(|(name, _)| {
-                    matches!(name.trim_end(), "password" | "passwd" | "secret" | "token")
-                })
-        })
-    {
-        return true;
-    }
-    if looks_like_jwt(trimmed) {
-        return true;
-    }
-    let digits = trimmed
-        .bytes()
-        .filter(u8::is_ascii_digit)
-        .collect::<Vec<_>>();
-    (13..=19).contains(&digits.len()) && luhn_valid(&digits)
-}
-
-fn looks_like_jwt(text: &str) -> bool {
-    let segments = text.split('.').collect::<Vec<_>>();
-    segments.len() == 3
-        && segments
-            .iter()
-            .all(|segment| segment.len() >= 8 && segment.bytes().all(is_base64url_byte))
-}
-
-fn is_base64url_byte(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
-}
-
-fn luhn_valid(digits: &[u8]) -> bool {
-    let sum = digits
-        .iter()
-        .rev()
-        .enumerate()
-        .map(|(index, digit)| {
-            let mut value = u32::from(*digit - b'0');
-            if index % 2 == 1 {
-                value *= 2;
-                if value > 9 {
-                    value -= 9;
-                }
-            }
-            value
-        })
-        .sum::<u32>();
-    sum % 10 == 0
-}
-
 #[cfg(test)]
 mod tests {
-    use std::{
-        cell::Cell,
-        collections::VecDeque,
-        sync::{Arc, atomic::Ordering},
-    };
-
     use super::{
-        ClipboardBackend, ClipboardContent, ClipboardHistory, ClipboardImageData, ClipboardPoll,
-        ClipboardPreview, ClipboardRead, looks_sensitive, poll_clipboard_once, single_line_preview,
+        ClipboardContent, ClipboardHistory, ClipboardImageData, ClipboardPoll, ClipboardPreview,
+        looks_sensitive,
     };
+    use std::sync::Arc;
 
-    #[derive(Default)]
-    struct MockClipboard {
-        text_reads: VecDeque<ClipboardRead<String>>,
-        image_reads: VecDeque<ClipboardRead<ClipboardImageData>>,
-    }
-
-    impl ClipboardBackend for MockClipboard {
-        fn read_text(&mut self) -> ClipboardRead<String> {
-            self.text_reads
-                .pop_front()
-                .unwrap_or(ClipboardRead::Unavailable)
-        }
-
-        fn read_image(&mut self) -> ClipboardRead<ClipboardImageData> {
-            self.image_reads
-                .pop_front()
-                .unwrap_or(ClipboardRead::Unavailable)
-        }
-    }
-
-    fn capture_text(history: &ClipboardHistory, text: &str) {
+    pub(crate) fn capture_text(history: &ClipboardHistory, text: &str) {
         let content = ClipboardContent::from_text(text).expect("test text should be accepted");
         let revision = history.observation_revision().unwrap();
         assert_eq!(history.record(revision, content), ClipboardPoll::Captured);
     }
 
     #[test]
-    fn empty_clipboard_during_unlock_does_not_defer_the_next_copy() {
+    fn pruning_preview_counts_each_unpinned_item_once_without_mutation() {
         let history = ClipboardHistory::default();
-        let mut policy = super::ClipboardPolicy::default();
-        policy.persistent = true;
-        history.configure(true, policy);
-        let mut clipboard = Some(MockClipboard::default());
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut || None),
-            ClipboardPoll::Empty
-        );
-        capture_text(&history, "First new copy");
-        assert_eq!(history.summaries()[0].title, "First new copy");
+        history.set_enabled(true);
+        capture_text(&history, "Protected pin");
+        history.toggle_pin(history.summaries()[0].id);
+        for n in 1..=22 {
+            capture_text(&history, &format!("Note {n}"));
+        }
+        for item in history.write().items.iter_mut().skip(19) {
+            item.captured_at -= 7_200;
+        }
+        let limited = super::ClipboardPolicy::default().with_limit(0).unwrap();
+        let shorter = limited.with_retention(4).unwrap();
+        assert_eq!(history.count_pruned(limited), 2);
+        assert_eq!(history.count_pruned(shorter), 3);
+        assert_eq!(history.summaries().len(), 23);
+        history.configure(true, shorter);
+        assert_eq!(history.summaries().len(), 20);
+        assert!(history.summaries().last().unwrap().pinned);
     }
 
     #[test]
-    fn search_matches_text_beyond_the_display_label_and_preserves_ids() {
+    fn single_remove_checks_current_pin_state_even_for_a_stale_selection() {
         let history = ClipboardHistory::default();
         history.set_enabled(true);
-        capture_text(
-            &history,
-            &format!("{}\nSecond section", "notes ".repeat(25)),
+        capture_text(&history, "Pin me");
+        let id = history.summaries()[0].id;
+        history.toggle_pin(id);
+        assert!(!history.remove(id));
+        assert_eq!(history.summaries()[0].id, id);
+        history.toggle_pin(id);
+        assert!(history.remove(id));
+    }
+
+    #[test]
+    fn hourly_retention_keeps_running_while_capture_is_paused() {
+        let history = ClipboardHistory::default();
+        history.configure(
+            true,
+            super::ClipboardPolicy::default().with_retention(4).unwrap(),
         );
-        let original = history.summaries()[0].clone();
-        assert!(!original.title.contains("Second"));
-        capture_text(&history, "Newer item");
-        let matches = history.search(" SECOND SECTION ");
-        assert_eq!(matches.len(), 1);
-        assert_eq!(matches[0].id, original.id);
-        assert_eq!(history.toggle_pin(original.id), Some(true));
-        history.clear_unpinned();
-        let retained = history.summaries();
-        assert_eq!(retained.len(), 1);
-        assert_eq!(retained[0].id, original.id);
-        assert!(retained[0].pinned);
-        history.set_enabled(false);
-        assert!(history.search("notes").is_empty());
+        capture_text(&history, "Pinned");
+        history.toggle_pin(history.summaries()[0].id);
+        capture_text(&history, "Expires");
+        let now = history.summaries()[0].captured_at;
+        history.set_paused(true);
+        assert!(!history.expire(now + 3_599));
+        assert!(history.expire(now + 3_600));
+        assert_eq!(history.summaries().len(), 1);
+        assert!(history.summaries()[0].pinned);
+    }
+
+    #[test]
+    fn recognized_images_are_excluded_without_retaining_the_pixels() {
+        let history = Arc::new(ClipboardHistory::default());
+        history.set_enabled(true);
+        let image = ClipboardImageData::from_rgba(1, 1, &[20, 30, 40, 255]).unwrap();
+        let remove = history.prepare_image_removal(&image);
+        assert_eq!(Arc::strong_count(&image.bytes), 1);
+        let record = || {
+            history.record(
+                history.observation_revision().unwrap(),
+                ClipboardContent::Image(image.clone()),
+            )
+        };
+        assert_eq!(record(), ClipboardPoll::Captured);
+        history.toggle_pin(history.summaries()[0].id);
+        let stale = history.observation_revision().unwrap();
+        remove();
+        assert!(history.summaries().is_empty());
+        assert_eq!(
+            history.record(stale, ClipboardContent::Image(image.clone())),
+            ClipboardPoll::Superseded
+        );
+        capture_text(&history, "Unrelated copy");
+        assert_eq!(record(), ClipboardPoll::Unchanged);
+        assert_eq!(Arc::strong_count(&image.bytes), 1);
+        assert_eq!(history.summaries().len(), 1);
     }
 
     #[test]
@@ -869,7 +657,7 @@ mod tests {
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.signature123",
         ] {
             assert!(looks_sensitive(value), "{value}");
-            assert!(ClipboardContent::from_text(value).is_none());
+            assert!(ClipboardContent::from_text(value).is_err());
         }
         assert!(!looks_sensitive("meeting notes for Tuesday"));
         assert!(!looks_sensitive("token_count = 25"));
@@ -929,20 +717,14 @@ mod tests {
     }
 
     #[test]
-    fn previews_collapse_whitespace_and_bound_display() {
-        assert_eq!(single_line_preview("hello\n  world", 20), "hello world");
-        assert_eq!(single_line_preview("abcdef", 3), "abc…");
-    }
-
-    #[test]
     fn image_validation_rejects_empty_overflowing_and_malformed_buffers() {
         for (width, height) in [(0, 1), (1, 0), (usize::MAX, 2), (usize::MAX / 2, 1)] {
-            assert!(ClipboardImageData::from_rgba(width, height, &[]).is_none());
+            assert!(ClipboardImageData::from_rgba(width, height, &[]).is_err());
         }
-        assert!(ClipboardImageData::from_rgba(1, 1, &[0; 3]).is_none());
-        assert!(ClipboardImageData::from_rgba(1, 1, &[0; 5]).is_none());
+        assert!(ClipboardImageData::from_rgba(1, 1, &[0; 3]).is_err());
+        assert!(ClipboardImageData::from_rgba(1, 1, &[0; 5]).is_err());
         let width = super::MAX_IMAGE_EDGE + 1;
-        assert!(ClipboardImageData::from_rgba(width, 1, &vec![0; width * 4]).is_none());
+        assert!(ClipboardImageData::from_rgba(width, 1, &vec![0; width * 4]).is_err());
     }
 
     #[test]
@@ -959,6 +741,9 @@ mod tests {
         );
         let id = history.summaries()[0].id;
 
+        for query in ["400 × 200", "400x200", "200 400"] {
+            assert_eq!(history.search(query)[0].id, id);
+        }
         let ClipboardPreview::Image(preview) = history.preview(id).expect("image preview") else {
             panic!("image history item returned a text preview");
         };
@@ -970,160 +755,5 @@ mod tests {
         assert_eq!(thumbnail.bytes.len(), 160 * 80 * 4);
         assert!(history.remove(id));
         assert!(history.preview(id).is_none());
-    }
-
-    #[test]
-    fn text_preview_preserves_lines_and_bounds_length() {
-        let history = ClipboardHistory::default();
-        history.set_enabled(true);
-        capture_text(&history, &format!("first line\n{}", "x".repeat(800)));
-        let id = history.summaries()[0].id;
-        let ClipboardPreview::Text(preview) = history.preview(id).expect("text preview") else {
-            panic!("text history item returned an image preview");
-        };
-        assert!(preview.starts_with("first line\n"));
-        assert_eq!(preview.chars().count(), 721);
-        assert!(preview.ends_with('…'));
-        assert_eq!(history.text(id).unwrap().len(), "first line\n".len() + 800);
-        history.set_enabled(false);
-        assert!(history.text(id).is_none());
-    }
-
-    #[test]
-    fn unchanged_text_poll_preserves_original_capture() {
-        let history = ClipboardHistory::default();
-        history.set_enabled(true);
-        let mut clipboard = Some(MockClipboard {
-            text_reads: VecDeque::from([
-                ClipboardRead::Available("first".to_owned()),
-                ClipboardRead::Available("first".to_owned()),
-                ClipboardRead::Available("second".to_owned()),
-            ]),
-            image_reads: VecDeque::new(),
-        });
-
-        let mut no_replacement = || None::<MockClipboard>;
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
-            ClipboardPoll::Captured
-        );
-        let original_id = history.summaries()[0].id;
-        let captured_at = super::unix_timestamp().saturating_sub(60);
-        history.write().items[0].captured_at = captured_at;
-        let fingerprints = history.fingerprint_computations.load(Ordering::Relaxed);
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
-            ClipboardPoll::Unchanged
-        );
-        let summaries = history.summaries();
-        assert_eq!(summaries.len(), 1);
-        assert_eq!(summaries[0].id, original_id);
-        assert_eq!(summaries[0].captured_at, captured_at);
-        assert_eq!(
-            history.fingerprint_computations.load(Ordering::Relaxed),
-            fingerprints
-        );
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
-            ClipboardPoll::Captured
-        );
-        let summaries = history.summaries();
-        assert_eq!(summaries.len(), 2);
-        assert_eq!(summaries[0].title, "second");
-    }
-
-    #[test]
-    fn unchanged_image_poll_does_not_hash_pixels_again() {
-        let history = ClipboardHistory::default();
-        history.set_enabled(true);
-        let bytes: Arc<[u8]> = Arc::from(vec![0x5a; 1024 * 1024 * 4]);
-        let image = ClipboardImageData {
-            width: 1024,
-            height: 1024,
-            bytes: Arc::clone(&bytes),
-        };
-        let mut changed_bytes = bytes.to_vec();
-        let last_index = changed_bytes.len() - 1;
-        changed_bytes[last_index] ^= 0xff;
-        let changed_image = ClipboardImageData {
-            width: 1024,
-            height: 1024,
-            bytes: Arc::from(changed_bytes),
-        };
-        let mut clipboard = Some(MockClipboard {
-            text_reads: VecDeque::from([
-                ClipboardRead::Unavailable,
-                ClipboardRead::Unavailable,
-                ClipboardRead::Unavailable,
-            ]),
-            image_reads: VecDeque::from([
-                ClipboardRead::Available(image.clone()),
-                ClipboardRead::Available(image),
-                ClipboardRead::Available(changed_image),
-            ]),
-        });
-
-        let mut no_replacement = || None::<MockClipboard>;
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
-            ClipboardPoll::Captured
-        );
-        assert_eq!(history.fingerprint_computations.load(Ordering::Relaxed), 1);
-        let captured_at = super::unix_timestamp().saturating_sub(60);
-        history.write().items[0].captured_at = captured_at;
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
-            ClipboardPoll::Unchanged
-        );
-        assert_eq!(history.fingerprint_computations.load(Ordering::Relaxed), 1);
-        assert_eq!(history.summaries()[0].captured_at, captured_at);
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut no_replacement,),
-            ClipboardPoll::Captured
-        );
-        assert_eq!(history.fingerprint_computations.load(Ordering::Relaxed), 2);
-        assert_eq!(history.summaries().len(), 2);
-    }
-
-    #[test]
-    fn disconnected_backend_is_reinitialized_on_the_next_poll() {
-        let history = ClipboardHistory::default();
-        history.set_enabled(true);
-        let mut available_backends = VecDeque::from([
-            MockClipboard {
-                text_reads: VecDeque::from([ClipboardRead::Disconnected]),
-                image_reads: VecDeque::new(),
-            },
-            MockClipboard {
-                text_reads: VecDeque::from([ClipboardRead::Available(
-                    "after reconnect".to_owned(),
-                )]),
-                image_reads: VecDeque::new(),
-            },
-        ]);
-        let creations = Cell::new(0_u8);
-        let mut create_clipboard = || {
-            creations.set(creations.get() + 1);
-            available_backends.pop_front()
-        };
-        let mut clipboard = None;
-
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut create_clipboard,),
-            ClipboardPoll::BackendDisconnected
-        );
-        assert!(clipboard.is_none());
-        assert_eq!(
-            poll_clipboard_once(&history, &mut clipboard, &mut create_clipboard,),
-            ClipboardPoll::Captured
-        );
-        assert_eq!(creations.get(), 2);
-        assert_eq!(history.summaries()[0].title, "after reconnect");
     }
 }

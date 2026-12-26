@@ -1,6 +1,50 @@
 import { OksydTheme } from "../theme.slint";
 import { LanguageOption, ModalFocusSentinel, OksydButton, OksydDialog, OksydTextField } from "../components/core.slint";
 
+export component TotpFormTitle inherits HorizontalLayout {
+    in property <string> title;
+    in property <length> title-size: 20px;
+    in property <bool> removable;
+    in property <bool> busy;
+    private property <bool> excluded;
+    callback exclude-qr();
+    changed removable => { root.excluded = false; }
+    height: root.removable ? 28px : heading.preferred-height;
+    spacing: 6px;
+
+    heading := Text {
+        text: root.title;
+        color: OksydTheme.on-surface;
+        font-size: root.title-size;
+        font-weight: 600;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        overflow: elide;
+    }
+
+    if root.removable && !root.excluded: OksydButton {
+        accessible-id: "totp-exclude-qr";
+        text: @tr("Exclude QR from history");
+        label-size: 12px;
+        height: 28px;
+        textual: true;
+        accented: true;
+        enabled: !root.busy;
+        clicked => {
+            root.exclude-qr();
+            root.excluded = true;
+        }
+    }
+
+    if root.removable && root.excluded: Text {
+        text: @tr("QR excluded from history");
+        color: OksydTheme.on-surface-variant;
+        font-size: 12px;
+        vertical-alignment: center;
+        horizontal-stretch: 0;
+    }
+}
+
 export component TotpFormDialog inherits Rectangle {
     in-out property <string> totp-edit-id;
     in-out property <string> totp-name;
@@ -14,6 +58,7 @@ export component TotpFormDialog inherits Rectangle {
 
     in property <bool> busy;
     in property <bool> dirty;
+    in property <bool> qr-removable;
     private property <bool> required-fields-valid:
         root.totp-name != ""
         && (root.totp-edit-id != "" || root.totp-secret != "");
@@ -24,6 +69,7 @@ export component TotpFormDialog inherits Rectangle {
     callback import-totp-uri(string);
     callback scan-qr-clipboard();
     callback scan-qr-file();
+    callback exclude-qr();
     callback dismiss();
 
     function submit(copy-after: bool) {
@@ -86,11 +132,11 @@ export component TotpFormDialog inherits Rectangle {
             padding: parent.height <= 520px ? 16px : 22px;
             spacing: parent.height <= 520px ? 7px : 9px;
 
-            Text {
-                text: root.totp-edit-id == "" ? @tr("Add TOTP account") : @tr("Edit TOTP account");
-                color: OksydTheme.on-surface;
-                font-size: 20px;
-                font-weight: 600;
+            TotpFormTitle {
+                title: root.totp-edit-id == "" ? @tr("Add TOTP account") : @tr("Edit TOTP account");
+                busy: root.busy;
+                removable: root.qr-removable;
+                exclude-qr => { root.exclude-qr(); }
             }
 
             Rectangle { height: parent.height <= 520px ? 0px : 4px; }
@@ -163,6 +209,7 @@ export component TotpFormDialog inherits Rectangle {
                     enabled: !root.busy;
                     clicked => {
                         root.error = "";
+                        root.secret-visible = false;
                         root.scan-qr-clipboard();
                     }
                 }
@@ -175,6 +222,7 @@ export component TotpFormDialog inherits Rectangle {
                     enabled: !root.busy;
                     clicked => {
                         root.error = "";
+                        root.secret-visible = false;
                         root.scan-qr-file();
                     }
                 }

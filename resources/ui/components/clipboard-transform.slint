@@ -1,0 +1,132 @@
+import { ClipboardTextTools, TransformResult, TransformMethod, TextChoices, TextToolActions } from "clipboard-text-tools.slint";
+import { ClipboardTimer } from "clipboard-temporary.slint";
+import { OksydTheme } from "../theme.slint";
+import { OksydButton } from "core.slint";
+
+export component TextTransform inherits Rectangle {
+    in property <string> item-id;
+    in property <int> characters;
+    in property <bool> enabled;
+    in property <bool> compact;
+    private property <[TransformMethod]> methods: [TransformMethod.trim, TransformMethod.single-line,
+        TransformMethod.dedent, TransformMethod.clean-link];
+    private property <int> index;
+    private property <TransformMethod> method: root.methods[root.index];
+    private property <bool> comparing;
+    private property <TransformResult> result: root.visible && root.item-id != ""
+        ? ClipboardTextTools.transform(root.item-id, root.method)
+        : { text: "", characters: 0, sensitive: false };
+    private property <bool> ready: root.result.text != "" && !root.result.sensitive;
+    out property <string> output: root.ready && !root.comparing ? root.result.text : "";
+    out property <bool> focused: keys.has-focus;
+    callback close();
+    callback scroll(int);
+
+    public function begin(link: bool, lines: int) {
+        root.choose(link ? 3 : lines > 1 ? 1 : 0);
+        keys.focus();
+    }
+    function choose(index: int) {
+        root.comparing = false;
+        root.index = index;
+        ClipboardTextTools.failed = false;
+    }
+    function copy(timed: bool) {
+        if root.visible && root.enabled && root.ready && !root.comparing {
+            ClipboardTextTools.failed = false;
+            ClipboardTextTools.copy-transform(root.item-id, root.method, timed);
+        }
+    }
+    public function shortcut(event: KeyEvent) -> EventResult {
+        if !root.enabled { return accept; }
+        if event.text == Key.Escape || ClipboardTextTools.format-key(event)
+            || (event.modifiers.control && (event.text == "f" || event.text == "F")) {
+            if !event.repeat { root.close(); }
+        } else if event.modifiers.control && event.text == "\n" {
+            if !event.repeat { root.copy(false); }
+        } else if event.modifiers.control && event.modifiers.shift && (event.text == "c" || event.text == "C") {
+            if !event.repeat { root.copy(true); }
+        } else if event.modifiers.alt && (event.text == "o" || event.text == "O") {
+            if root.ready && !event.repeat { root.comparing = !root.comparing; }
+        } else if event.modifiers.alt && (event.text == "1" || event.text == "2" || event.text == "3" || event.text == "4") {
+            root.choose(event.text == "1" ? 0 : event.text == "2" ? 1 : event.text == "3" ? 2 : 3);
+        } else if event.text == Key.LeftArrow || event.text == Key.RightArrow || (root.compact && event.text == Key.Tab) {
+            let previous = event.text == Key.LeftArrow || (event.text == Key.Tab && event.modifiers.shift);
+            root.choose(mod(root.index + (previous ? 3 : 1), 4));
+        } else if event.text == Key.PageUp || event.text == Key.PageDown {
+            root.scroll(event.text == Key.PageDown ? 1 : -1);
+        } else { return reject; }
+        return accept;
+    }
+
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        enabled: root.visible;
+        key-pressed(event) => { return root.shortcut(event); }
+    }
+    VerticalLayout {
+        y: 0px;
+        height: 82px;
+        padding-bottom: 6px;
+        spacing: 6px;
+        TextChoices {
+            id-prefix: "clipboard-transform-method-";
+            labels: [@tr("Trim"), @tr("One line"), @tr("Dedent"), @tr("Clean link")];
+            selected: root.index;
+            enabled: root.enabled;
+            compact: root.compact;
+            choose(i) => { root.choose(i); }
+        }
+        HorizontalLayout {
+            height: 36px;
+            spacing: 4px;
+            cross-axis-alignment: center;
+            Text {
+                accessible-role: text;
+                accessible-id: "clipboard-transform-summary";
+                text: root.comparing || !root.ready ? @tr("Original") : @tr("Result") + "  ·  "
+                    + root.characters + " → " + @tr("{n} character" | "{n} characters" % root.result.characters);
+                font-size: 13px;
+                font-weight: 600;
+                vertical-alignment: center;
+                color: OksydTheme.on-surface;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+            if root.ready: OksydButton {
+                accessible-id: "clipboard-transform-compare";
+                accessible-name: self.text + " (Alt+O)";
+                text: root.comparing ? @tr("Show result") : @tr("Show original");
+                textual: true;
+                accented: true;
+                enabled: root.enabled;
+                tab-focusable: !root.compact;
+                clicked => { root.comparing = !root.comparing; }
+            }
+            OksydButton {
+                accessible-id: "clipboard-transform-close";
+                accessible-name: @tr("Back") + " (Esc)";
+                icon: @image-url("../../assets/icons/close.svg");
+                textual: true;
+                compact: true;
+                enabled: root.enabled;
+                tab-focusable: !root.compact;
+                clicked => { root.close(); }
+            }
+        }
+    }
+    TextToolActions {
+        y: parent.height - self.height;
+        id-prefix: "clipboard-transform";
+        enabled: root.enabled && root.ready && !root.comparing;
+        sensitive: root.result.sensitive;
+        compact: root.compact;
+        status: root.comparing ? @tr("Viewing original")
+            : !root.ready ? (root.index == 3 ? @tr("No link to clean") : @tr("No changes"))
+            : root.index == 3 ? @tr("Known tracking parameters removed") : @tr("Original stays in history");
+        label: @tr("Copy result");
+        temporary-label: @tr("Copy result for {} seconds", ClipboardTimer.seconds);
+        copy(timed) => { root.copy(timed); }
+    }
+}

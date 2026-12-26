@@ -1,6 +1,15 @@
+export { ClipboardTextTools, PassageResult, TransformMethod, TransformResult } from "components/clipboard-text-tools.slint";
+export { PasteLimit } from "models.slint";
+export { ClipboardComposer, ComposerEntry, ComposeStatus } from "components/clipboard-composer.slint";
+export { ClipboardTimer } from "components/clipboard-temporary.slint";
+export { ClipboardCleanup, RemovalScope } from "components/clipboard-cleanup.slint";
+export { ClipboardName, ClipboardNames, NameStatus } from "dialogs/clipboard-name.slint";
+export { ClipboardPins, UnpinRequest, UnpinEffect } from "dialogs/clipboard-review.slint";
+export { ClipboardInspector, ClipboardDetails, ClipboardMatch } from "components/clipboard-preview.slint";
 export { I18n } from "i18n.slint";
 export { Updates, UpdateStatus, UpdateDelivery } from "updates.slint";
-export { ClipboardStorageStatus, ShortcutTarget } from "views/settings.slint";
+export { ClipboardStorageStatus, ClipboardPrivacyState, ClipboardPrivacyAction, ClipboardNotice } from "models.slint";
+export { ShortcutTarget } from "views/settings.slint";
 export { IconSampler } from "components/rows.slint";
 export { OksydTheme } from "theme.slint";
 export { ApplicationActionItem, ApplicationItem, PasskeyChoice, PasskeyItem, ResultItem, ResultKind, TotpItem } from "models.slint";

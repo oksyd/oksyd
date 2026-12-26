@@ -1,5 +1,5 @@
 use std::{
-    io::{self, BufReader, BufWriter},
+    io::{self, BufWriter},
     path::Path,
     sync::{Arc, Mutex},
 };
@@ -358,9 +358,7 @@ pub fn run() -> Result<()> {
     if let Some(warning) = warning {
         crate::diagnostics::warn("preferences", &format!("{warning:#}"));
     }
-    let mut reader = BufReader::new(io::stdin().lock());
-    let request = read_message(&mut reader)?;
-    drop(reader);
+    let request = read_message(&mut io::stdin().lock())?;
     monitor_browser_disconnect()?;
     let id = request.id.clone();
     let vault_path = default_vault_path()?;

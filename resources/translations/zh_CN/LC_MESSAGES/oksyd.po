@@ -979,9 +979,6 @@ msgstr "已导入 {} 个 · 跳过 {} 个重复账户"
 msgid "Index folders"
 msgstr "索引文件夹"
 
-msgid "Waiting for the system keyring. Clipboard changes are in memory only."
-msgstr "正在等待系统密钥环响应，剪贴板更改暂存在内存中。"
-
 msgid "Clipboard storage unavailable. Changes are in memory only."
 msgstr "无法访问本地历史，更改仅保留在内存中。"
 
@@ -1117,9 +1114,6 @@ msgstr[0] "已删除 {n} 个 TOTP 账户"
 msgid "Deselect {}"
 msgstr "取消选择 {}"
 
-msgid "Earlier today"
-msgstr "今天早些时候"
-
 msgid "Flatpak"
 msgstr "Flatpak"
 
@@ -1149,9 +1143,6 @@ msgstr "上移 {}"
 
 msgid "No passkeys match"
 msgstr "没有匹配的通行密钥"
-
-msgid "Older"
-msgstr "更早"
 
 msgid "Other"
 msgstr "其他"
@@ -1196,8 +1187,6 @@ msgstr[0] "备份中有 {n} 个账户"
 msgid "{n} duplicate will be skipped"
 msgid_plural "{n} duplicates will be skipped"
 msgstr[0] "将跳过 {n} 个重复账户"
-msgid "All referenced local paths are available"
-msgstr "引用的本机路径均可用"
 
 msgid "Choose another action"
 msgstr "选择其他操作"
@@ -1511,23 +1500,8 @@ msgstr "没有匹配的记录"
 msgid "Clipboard is empty"
 msgstr "暂无剪贴板记录"
 
-msgid "Text and images stay in memory by default."
-msgstr "文字和图片默认只保存在内存中。"
-
-msgid "Turning this off clears all items, including pinned ones."
-msgstr "关闭后将清空所有记录，包括已固定项。"
-
-msgid "Save encrypted history locally"
-msgstr "在本机加密保存"
-
 msgid "Couldn't delete the saved history."
 msgstr "无法删除本机保存的历史记录。"
-
-msgid "Turning this off deletes the saved copy."
-msgstr "关闭后将删除本机保存的副本。"
-
-msgid "Keep history after quitting oksyd."
-msgstr "退出 oksyd 后保留历史记录。"
 
 msgid "Keep unpinned items for"
 msgstr "未固定记录保留时间"
@@ -1649,12 +1623,6 @@ msgstr "启动与窗口"
 
 msgid "Global shortcuts"
 msgstr "全局快捷键"
-
-msgid "Clear all history"
-msgstr "清除全部历史"
-
-msgid "Includes pinned items"
-msgstr "包括已固定的记录"
 
 msgid "Clear copied codes after"
 msgstr "复制验证码后自动清除"
@@ -1886,3 +1854,735 @@ msgstr "无法打开系统快捷键设置"
 
 msgid "Configuration imported. System shortcuts were kept."
 msgstr "配置已导入。已保留本机的系统快捷键。"
+
+msgid "Exit privacy mode"
+msgstr "退出隐私模式"
+
+msgid "Privacy mode"
+msgstr "隐私模式"
+
+msgid "More privacy options"
+msgstr "更多隐私选项"
+
+msgid "Show previews"
+msgstr "显示预览"
+
+msgid "Hide previews"
+msgstr "隐藏预览"
+
+msgid "Clear history…"
+msgstr "清除历史…"
+
+msgid "History settings"
+msgstr "历史设置"
+
+msgid "Resume recording"
+msgstr "恢复记录"
+
+msgid "Pause recording for 15 minutes"
+msgstr "暂停记录 15 分钟"
+
+msgid "Pause until resumed"
+msgstr "暂停到手动恢复"
+
+msgid "Recording paused · Previews hidden"
+msgstr "记录已暂停 · 预览已隐藏"
+
+msgid "Resumes in {} min"
+msgstr "{} 分钟后恢复记录"
+
+msgid "Recording paused"
+msgstr "记录已暂停"
+
+msgid "Previews hidden"
+msgstr "预览已隐藏"
+
+msgid "Resume"
+msgstr "恢复"
+
+msgid "Hold to view"
+msgstr "按住查看"
+
+msgid "Hold F8 to view the selected item"
+msgstr "按住 F8 查看所选内容"
+
+msgid "Release to hide"
+msgstr "松开即隐藏"
+
+msgid "Clear clipboard history"
+msgstr "清除剪贴板历史"
+
+msgid "Turn off history and clear all items?"
+msgstr "关闭并清空历史？"
+
+msgid "Keep history in memory only?"
+msgstr "仅在内存中保留历史？"
+
+msgid "Save only pinned items?"
+msgstr "仅加密保存固定项？"
+
+msgid "Save clipboard history locally?"
+msgstr "在本机加密保存历史？"
+
+msgid "Save images locally?"
+msgstr "在本机加密保存图片？"
+
+msgid "Keep images in memory only?"
+msgstr "图片仅存内存？"
+
+msgid "All items, including pins and local copies, will be deleted. Pause recording to keep them."
+msgstr "将删除所有历史记录、固定项和本机副本。想保留已有记录，可以改用“暂停记录”。"
+
+msgid "Delete the encrypted local copy. All items, including pins, will disappear when you quit oksyd."
+msgstr "将删除本机加密副本。退出 oksyd 后，内存中的记录也会清空，包括固定项。"
+
+msgid "New items will be encrypted on this device. Existing items stay in memory unless you include them or they were already saved."
+msgstr "新记录将按设置在本机加密保存。已有记录仍只留在内存中，除非勾选下方选项。已保存的记录不受影响。"
+
+msgid "New images will follow the local storage setting."
+msgstr "新图片会按当前保存范围加密保存在本机。"
+
+msgid "Saved images will be removed from local storage, including pinned images. They remain in memory."
+msgstr "将移除所有图片的本机副本，包括固定的图片。这些图片仍保留在内存中。"
+
+msgid "Older unpinned items will be removed immediately, including their saved copies."
+msgstr "将立即移除超过新期限的未固定记录及其本机副本。"
+
+msgid "The oldest unpinned items over the new limit will be removed immediately."
+msgstr "将立即移除超过新上限的未固定记录，从最早的开始。"
+
+msgid "5 min"
+msgstr "5 分钟"
+
+msgid "15 min"
+msgstr "15 分钟"
+
+msgid "1 hour"
+msgstr "1 小时"
+
+msgid "All time"
+msgstr "全部时间"
+
+msgid "Include pinned items"
+msgstr "包括固定项"
+
+msgid "Include existing images"
+msgstr "包括已有图片"
+
+msgid "Include existing pins"
+msgstr "包括已有固定项"
+
+msgid "Include existing items"
+msgstr "包括已有记录"
+
+msgid "Copies in other applications are unaffected."
+msgstr "其他应用中的副本不受影响。"
+
+msgid "Turn off and clear"
+msgstr "关闭并清空"
+
+msgid "Exclude QR from history"
+msgstr "从历史中排除此二维码"
+
+msgid "QR excluded from history"
+msgstr "已从历史中排除此二维码"
+
+msgid "Waiting for the keyring. Eligible items will be saved automatically when it responds."
+msgstr "正在等待系统密钥环响应。恢复后将按设置自动加密保存。"
+
+msgid "Pause recording and hide previews, or restore previous settings."
+msgstr "暂停记录并隐藏预览，退出后恢复原来的设置。"
+
+msgid "History updated. Local cleanup is pending."
+msgstr "历史已更新，本机副本待清理。"
+
+msgid "Recording starts with the next clipboard change."
+msgstr "开启后，从下次复制开始记录。"
+
+msgid "In memory only"
+msgstr "仅内存"
+
+msgid "Local storage"
+msgstr "本机保存范围"
+
+msgid "All items, including pins, disappear on quit."
+msgstr "退出 oksyd 后清空，包括固定项。"
+
+msgid "Unpinning deletes the encrypted copy."
+msgstr "取消固定后移除本机加密副本。"
+
+msgid "Eligible items are encrypted on this device."
+msgstr "符合条件的记录会在本机加密保存。"
+
+msgid "Memory only"
+msgstr "仅内存"
+
+msgid "Pins only"
+msgstr "仅固定项"
+
+msgid "All items"
+msgstr "全部记录"
+
+msgid "Local history"
+msgstr "本机历史"
+
+msgid "Choose a time range. Pins are kept by default."
+msgstr "可按时间清除，默认保留固定项。"
+
+msgid "Choose range…"
+msgstr "选择范围…"
+
+msgid "Privacy"
+msgstr "隐私"
+
+msgid "Record images"
+msgstr "记录图片"
+
+msgid "Turning this off keeps existing images."
+msgstr "关闭后不再记录新图片，已有图片仍保留。"
+
+msgid "Keep images in memory only"
+msgstr "图片仅存内存"
+
+msgid "Applies to pinned images too."
+msgstr "固定的图片也只保留在内存中。"
+
+msgid "Protect remote sessions"
+msgstr "远程登录时开启保护"
+
+msgid "Start in privacy mode when a remote login is detected. Locking always pauses recording and hides previews."
+msgstr "检测到远程登录后自动进入隐私模式。检测到锁屏时始终暂停记录并隐藏预览。"
+
+msgid "Clipboard previews are hidden"
+msgstr "剪贴板预览已隐藏"
+
+msgid "Remove items"
+msgstr "清除记录"
+
+msgid "Matching history items removed"
+msgstr "已移除所选范围内的记录"
+
+msgid "Waiting for keyring"
+msgstr "等待密钥环响应"
+
+msgid "Sensitive text protection"
+msgstr "敏感文本保护"
+
+msgid "Text containing recognized access tokens or API keys stays out of history. You can still paste it."
+msgstr "识别到访问令牌或 API 密钥时，整段文字都不会加入历史，仍可正常粘贴。"
+
+msgid "Always on"
+msgstr "始终开启"
+
+msgid "Sensitive text skipped"
+msgstr "敏感文本未加入历史"
+
+msgid "Too large for history"
+msgstr "内容过大，未加入历史"
+
+msgid "Clipboard unavailable. Retrying…"
+msgstr "剪贴板暂不可用，正在重试…"
+
+msgid "Unpin before removing"
+msgstr "请先取消固定，再移除"
+
+msgid "Remote session · Privacy mode"
+msgstr "远程会话 · 已开启隐私模式"
+
+msgid "Keep unpinned items for {}?"
+msgstr "未固定的记录只保留{}？"
+
+msgid "Keep up to {} unpinned items?"
+msgstr "最多保留 {} 条未固定记录？"
+
+msgid "Unpinned items stay in memory. Their encrypted copies will be deleted."
+msgstr "未固定项仅留在内存中，其加密副本将被删除。"
+
+msgid "New pins will be encrypted on this device. Existing pins stay in memory unless you include them."
+msgstr "新固定的记录会在本机加密保存。已有固定项默认只留在内存中。"
+
+msgid "{n} loaded item will be removed"
+msgid_plural "{n} loaded items will be removed"
+msgstr[0] "将移除已加载的 {n} 条记录"
+
+msgid "No matching items"
+msgstr "此范围内没有记录"
+
+msgid "{n} item will be removed"
+msgid_plural "{n} items will be removed"
+msgstr[0] "将移除 {n} 条记录"
+
+msgid "Matching saved items will be removed when the keyring unlocks."
+msgstr "密钥环解锁后，会移除符合条件的本机副本。"
+
+msgid "Local history is unavailable. Matching saved items will be removed when access is restored."
+msgstr "暂时无法访问本机历史。恢复访问后，会移除符合条件的本机副本。"
+
+msgid "Also clear the system clipboard"
+msgstr "同时清空系统剪贴板"
+
+msgid "Only if it still matches an item removed now."
+msgstr "仅在内容仍与本次移除的记录一致时清空。"
+
+msgid "Images will stay in memory only."
+msgstr "图片将仅保留在内存中。"
+
+msgid "Recording"
+msgstr "记录"
+
+msgid "Privacy mode pauses recording and hides previews without deleting history."
+msgstr "隐私模式会暂停记录并隐藏预览，已有历史会保留。"
+
+msgid "Save on this device"
+msgstr "本机保存"
+
+msgid "Cleanup"
+msgstr "清理"
+
+msgid "Clear search and filters"
+msgstr "清除搜索和筛选"
+
+msgid "Exit clipboard privacy mode"
+msgstr "退出剪贴板隐私模式"
+
+msgid "Enable clipboard privacy mode"
+msgstr "开启剪贴板隐私模式"
+
+msgid "{} min ago"
+msgstr "{} 分钟前"
+
+msgid "{} h ago"
+msgstr "{} 小时前"
+
+msgid "{} d ago"
+msgstr "{} 天前"
+
+msgid "Only loaded items will stay in memory until you quit. All local copies will be deleted, including pins that haven't loaded."
+msgstr "仅已加载的记录能保留到退出。所有本机副本都将删除，包括尚未加载的固定项。"
+
+msgid "Clear…"
+msgstr "清除…"
+
+msgid "Save status unknown"
+msgstr "暂时无法确认是否已保存"
+
+msgid "Local history unavailable"
+msgstr "本机历史暂不可用"
+
+msgid "Retrying…"
+msgstr "正在重试…"
+
+msgid "No items loaded"
+msgstr "暂无已加载的记录"
+
+msgid "Encrypted on this device"
+msgstr "已在本机加密保存"
+
+msgid "Removing local copy…"
+msgstr "正在移除本机副本…"
+
+msgid "Saving encrypted copy…"
+msgstr "正在加密保存…"
+
+msgid "Go to recent"
+msgstr "跳到最近"
+
+msgid "Fit to window"
+msgstr "适应窗口"
+
+msgid "Actual size"
+msgstr "原始大小"
+
+msgid "Paste canceled. Check the current clipboard contents."
+msgstr "已取消粘贴，请核对当前剪贴板内容。"
+
+msgid "Paste not confirmed. Check the target before pasting again."
+msgstr "无法确认是否已粘贴，请先检查目标位置，避免重复粘贴。"
+
+msgid "Copy only (Ctrl+Enter)"
+msgstr "仅复制（Ctrl+Enter）"
+
+msgid "Copied without pasting. Check the clipboard and target field."
+msgstr "已复制，未自动粘贴。请核对剪贴板内容和目标输入框。"
+
+msgid "Item details"
+msgstr "记录详情"
+
+msgid "Copied at"
+msgstr "复制时间"
+
+msgid "Time unavailable"
+msgstr "时间未知"
+
+msgid "Retention"
+msgstr "保留期限"
+
+msgid "No expiry while pinned"
+msgstr "固定期间不会自动过期"
+
+msgid "Expires by {}"
+msgstr "最迟于 {} 过期"
+
+msgid "History limits may remove this item sooner."
+msgstr "达到记录条数或容量上限时，可能会提前移除。"
+
+msgid "{n} character"
+msgid_plural "{n} characters"
+msgstr[0] "{n} 个字符"
+
+msgid "{n} line"
+msgid_plural "{n} lines"
+msgstr[0] "{n} 行"
+
+msgid "Previous match"
+msgstr "上一个匹配项"
+
+msgid "Next match"
+msgstr "下一个匹配项"
+
+msgid "History changed. Unpin this item?"
+msgstr "历史记录已变化，仍要取消固定吗？"
+
+msgid "Unpin this item?"
+msgstr "取消固定这条记录？"
+
+msgid "This item is outside your history limits. Unpinning will remove it immediately."
+msgstr "这条记录已超过保留期限或条数上限。取消固定后会立即从历史中移除。"
+
+msgid "Your unpinned history is full. The oldest unpinned item will be removed to make room."
+msgstr "未固定记录已达上限。取消固定会移除另一条记录，即最早的未固定项。"
+
+msgid "Unpinning will delete the encrypted copy on this device. The item will stay in memory."
+msgstr "取消固定后将删除这条记录在本机的加密副本，仍会保留内存中的记录。"
+
+msgid "Unpin and delete copy"
+msgstr "取消固定并删除副本"
+
+msgid "Unpin and replace"
+msgstr "取消固定并替换"
+
+msgid "Unpin and remove"
+msgstr "取消固定并移除"
+
+msgid "This item will stay in memory. Its encrypted copy and the oldest unpinned item will be removed."
+msgstr "本条记录将仅留在内存中。它的加密副本和最早的未固定记录都会被移除。"
+
+msgid "History changed. Review the selection."
+msgstr "历史已变化，请重新核对。"
+
+msgid "Copy text for {} seconds"
+msgstr "临时复制文字（{} 秒）"
+
+msgid "Only matching clipboard text is cleared. History stays unchanged."
+msgstr "仅尝试清除系统剪贴板中相同的文本，保留历史记录。"
+
+msgid "Clear matching text in {} s"
+msgstr "{} 秒后尝试清除相同文本"
+
+msgid "Keep"
+msgstr "保留"
+
+msgid "Cancel automatic clearing"
+msgstr "取消自动清除"
+
+msgid "{n} text item"
+msgid_plural "{n} text items"
+msgstr[0] "{n} 条文字"
+
+msgid "{n} image"
+msgid_plural "{n} images"
+msgstr[0] "{n} 张图片"
+
+msgid "{n} loaded pin included"
+msgid_plural "{n} loaded pins included"
+msgstr[0] "含已加载的 {n} 条固定项"
+
+msgid "{n} loaded pin protected"
+msgid_plural "{n} loaded pins protected"
+msgstr[0] "保留已加载的 {n} 条固定项"
+
+msgid "{n} pinned item included"
+msgid_plural "{n} pinned items included"
+msgstr[0] "含 {n} 条固定项"
+
+msgid "{n} pinned item protected"
+msgid_plural "{n} pinned items protected"
+msgstr[0] "保留 {n} 条固定项"
+
+msgid "Couldn’t save. Nothing was removed."
+msgstr "保存失败，未移除任何记录。"
+
+msgid "Select at least two text items."
+msgstr "选择至少两条文字即可合并。"
+
+msgid "Remove unavailable items to continue."
+msgstr "请先移出已失效的记录。"
+
+msgid "The result is too long. Remove an item."
+msgstr "合并后超过 64 KiB，请移出部分记录。"
+
+msgid "This combination may contain a secret. Change the selection."
+msgstr "组合内容可能含有密钥，请调整选择。"
+
+msgid "Copy failed. Try again."
+msgstr "复制失败，请重试。"
+
+msgid "Combine text"
+msgstr "合并文字"
+
+msgid "Back to selection"
+msgstr "返回选择"
+
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] "已选 {n} 条"
+
+msgid "Showing 512 of {} characters"
+msgstr "共 {} 个字符，预览前 512 个"
+
+msgid "No longer in history"
+msgstr "已不在历史中"
+
+msgid "Text hidden"
+msgstr "文字已隐藏"
+
+msgid "Move item {} up"
+msgstr "上移第 {} 条"
+
+msgid "Move item {} down"
+msgstr "下移第 {} 条"
+
+msgid "Remove item {} from selection"
+msgstr "将第 {} 条移出合并列表"
+
+msgid "Separator"
+msgstr "分隔符"
+
+msgid "New line"
+msgstr "换行"
+
+msgid "Blank line"
+msgstr "空行"
+
+msgid "Space"
+msgstr "空格"
+
+msgid "None"
+msgstr "无"
+
+msgid "Comma"
+msgstr "逗号"
+
+msgid "Comma and space"
+msgstr "逗号和空格"
+
+msgid "Copy combined text for {} seconds"
+msgstr "临时合并复制（{} 秒）"
+
+msgid "Combine and copy"
+msgstr "合并复制"
+
+msgid "Position {}"
+msgstr "合并顺序为第 {} 条"
+
+msgid "Add or remove text from selection"
+msgstr "选中或移出合并列表"
+
+msgid "Copy combined text"
+msgstr "复制合并的文字"
+
+msgid "Review selection"
+msgstr "预览合并"
+
+msgid "Reorder selected text"
+msgstr "调整合并顺序"
+
+msgid "Find in this item"
+msgstr "在当前记录中查找"
+
+msgid "Match case"
+msgstr "区分大小写"
+
+msgid "Close find"
+msgstr "退出片段查找"
+
+msgid "Match"
+msgstr "匹配文字"
+
+msgid "Line"
+msgstr "整行"
+
+msgid "Paragraph"
+msgstr "整段"
+
+msgid "Sensitive text. Copy blocked."
+msgstr "片段可能包含敏感信息，已阻止复制。"
+
+msgid "Type to find a match"
+msgstr "输入要查找的文字"
+
+msgid "Line {}"
+msgstr "第 {} 行"
+
+msgid "Copy excerpt for {} seconds"
+msgstr "临时复制片段（{} 秒）"
+
+msgid "Copy excerpt"
+msgstr "复制片段"
+
+msgid "Find and copy an excerpt"
+msgstr "查找并复制片段"
+
+msgid "Match, line or paragraph"
+msgstr "切换匹配文字、整行或整段"
+
+msgid "Clear matches…"
+msgstr "清理匹配项…"
+
+msgid "Clear now"
+msgstr "立即清除"
+
+msgid "No items to remove"
+msgstr "没有可移除的记录"
+
+msgid "Remove this image from history?"
+msgstr "从历史中移除这张图片？"
+
+msgid "Remove this text from history?"
+msgstr "从历史中移除这段文字？"
+
+msgid "Clear unpinned matches?"
+msgstr "清理匹配的未固定项？"
+
+msgid "The selection is no longer available."
+msgstr "所选记录已失效或已固定。"
+
+msgid "Any saved copy will also be removed. The system clipboard will stay unchanged."
+msgstr "如有本地副本，也会一并删除。系统剪贴板保持不变。"
+
+msgid "Only the listed items and their saved copies will be removed. The system clipboard will stay unchanged."
+msgstr "仅移除列表中的未固定项及其本地副本。系统剪贴板保持不变。"
+
+msgid "Remove"
+msgstr "移除"
+
+msgid "Review removal of one item"
+msgstr "确认移除单条记录"
+
+msgid "Review unpinned results"
+msgstr "检查要清理的未固定项"
+
+msgid "Clearing couldn’t be confirmed. Check the clipboard."
+msgstr "无法确认是否已清除，请检查系统剪贴板。"
+
+msgid "Only loaded items will be removed. Unloaded items and the system clipboard will stay unchanged."
+msgstr "仅移除已加载的记录。尚未加载的记录和系统剪贴板保持不变。"
+
+msgid "Remove {n} item"
+msgid_plural "Remove {n} items"
+msgstr[0] "移除 {n} 项"
+
+msgid "Clean up and copy"
+msgstr "整理后复制"
+
+msgid "Trim"
+msgstr "去首尾空白"
+
+msgid "One line"
+msgstr "转为单行"
+
+msgid "Dedent"
+msgstr "去缩进"
+
+msgid "Clean link"
+msgstr "清理链接"
+
+msgid "Original"
+msgstr "原文"
+
+msgid "Result"
+msgstr "结果"
+
+msgid "Show result"
+msgstr "查看结果"
+
+msgid "Show original"
+msgstr "查看原文"
+
+msgid "Viewing original"
+msgstr "正在查看原文"
+
+msgid "No link to clean"
+msgstr "没有可清理的链接"
+
+msgid "No changes"
+msgstr "内容无变化"
+
+msgid "Known tracking parameters removed"
+msgstr "已去除常见跟踪参数"
+
+msgid "Original stays in history"
+msgstr "保留历史原文"
+
+msgid "Copy result"
+msgstr "复制结果"
+
+msgid "Copy result for {} seconds"
+msgstr "临时复制结果（{} 秒）"
+
+msgid "Clean up text or edit image"
+msgstr "整理文本或编辑图片"
+
+msgid "Compare with original"
+msgstr "对照原文"
+
+msgid "Multiple lines · copy only"
+msgstr "多行文字，仅复制"
+
+msgid "Control characters · copy only"
+msgstr "含控制符，仅复制"
+
+msgid "Name"
+msgstr "名称"
+
+msgid "Add name"
+msgstr "添加名称"
+
+msgid "Rename"
+msgstr "重命名"
+
+msgid "Named"
+msgstr "已命名"
+
+msgid "Name clipboard item"
+msgstr "给剪贴板记录命名"
+
+msgid "Rename clipboard item"
+msgstr "重命名剪贴板记录"
+
+msgid "The name changed. Reopen to edit it."
+msgstr "名称已更改，请重新打开后编辑。"
+
+msgid "Use up to {} characters."
+msgstr "名称最多 {} 个字符。"
+
+msgid "Use one line without control characters."
+msgstr "请输入单行名称，去掉控制字符。"
+
+msgid "This looks like sensitive information. Choose another name."
+msgstr "名称可能包含敏感信息，请换一个。"
+
+msgid "Searchable name"
+msgstr "输入方便搜索的名称"
+
+msgid "Clear name"
+msgstr "清空名称"
+
+msgid "Naming an item does not pin it or change how it is saved."
+msgstr "命名不会固定记录，也不会改变保存方式。"
+
+msgid "Remove name"
+msgstr "移除名称"
+
+msgid "Show selection"
+msgstr "返回选中项"
