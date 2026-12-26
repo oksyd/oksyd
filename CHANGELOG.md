@@ -1,8 +1,17 @@
+## [0.1.12] - 2026-12-26
+
+### 🚀 Features
+
+- Add privacy controls, filters and text tools to clipboard history
 ## [0.1.11] - 2026-12-22
 
 ### 🐛 Bug Fixes
 
 - Restore clipboard history after a delayed keyring unlock
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.11
 ## [0.1.10] - 2026-12-21
 
 ### 🐛 Bug Fixes
