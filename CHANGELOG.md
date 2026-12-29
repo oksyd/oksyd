@@ -1,8 +1,17 @@
+## [0.1.13] - 2026-12-29
+
+### ⚡ Performance
+
+- Accelerate search and window activation and fix IME focus
 ## [0.1.12] - 2026-12-26
 
 ### 🚀 Features
 
 - Add privacy controls, filters and text tools to clipboard history
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.12
 ## [0.1.11] - 2026-12-22
 
 ### 🐛 Bug Fixes
