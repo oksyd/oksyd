@@ -492,7 +492,7 @@ fn wire_cancel(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &A
     let cancel_session = Arc::clone(session);
     editor.on_cancel(move || {
         if let Some(editor) = cancel_editor.upgrade() {
-            cancel_editor_session(&cancel_windows, &cancel_session, &editor, true);
+            cancel_editor_session(&cancel_windows, &cancel_session, &editor);
         }
     });
 
@@ -506,16 +506,15 @@ fn wire_cancel(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &A
     });
 
     let close_editor = editor.as_weak();
-    let close_windows = windows.clone();
     let close_session = Arc::clone(session);
     editor.window().on_close_requested(move || {
         if close_session.state.lock_recover().editor_close_is_blocked() {
             return slint::CloseRequestResponse::KeepWindowShown;
         }
         if let Some(editor) = close_editor.upgrade() {
-            cancel_editor_session(&close_windows, &close_session, &editor, false);
+            editor.invoke_cancel();
         }
-        slint::CloseRequestResponse::HideWindow
+        slint::CloseRequestResponse::KeepWindowShown
     });
 }
 
@@ -573,7 +572,7 @@ fn wire_copy(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc
                         else {
                             return;
                         };
-                        finish_editor_ui(&editor, true);
+                        finish_editor_ui(&editor);
                         finished
                             .restore_with_status(&windows, |i18n| i18n.invoke_screenshot_copied());
                     }
@@ -667,7 +666,7 @@ fn start_save_task(
                     let Some(finished) = finish_operation_and_session(&session, ticket) else {
                         return;
                     };
-                    finish_editor_ui(&editor, true);
+                    finish_editor_ui(&editor);
                     let name = path
                         .file_name()
                         .and_then(|name| name.to_str())
@@ -1939,7 +1938,7 @@ fn wire_qr(editor: &ScreenshotEditorWindow, windows: &UiHandles, session: &Arc<S
                         if finish_operation_and_session(&session, commit).is_none() {
                             return;
                         }
-                        finish_editor_ui(&editor, true);
+                        finish_editor_ui(&editor);
                         if let Some(launcher) = windows.launcher.upgrade() {
                             launcher.invoke_reset_for_show();
                             launcher.invoke_open_totp_form(payload.into());
@@ -2520,7 +2519,7 @@ fn show_editor(
 
     let finished = session.state.lock_recover().finish_editor(session_id);
     if let Some(editor) = windows.screenshot_editor.upgrade() {
-        finish_editor_ui(&editor, false);
+        finish_editor_ui(&editor);
     } else {
         runtime::set_screenshot_editor_active(false);
     }
@@ -2532,28 +2531,19 @@ fn show_editor(
     }
 }
 
-fn cancel_editor_session(
-    windows: &UiHandles,
-    session: &Session,
-    editor: &ScreenshotEditorWindow,
-    hide: bool,
-) {
+fn cancel_editor_session(windows: &UiHandles, session: &Session, editor: &ScreenshotEditorWindow) {
     let finished = session.state.lock_recover().cancel_editor();
-    if finished.is_some() {
-        session.cancel_any_ocr();
-    }
     if let Some(finished) = finished {
-        finish_editor_ui(editor, hide);
+        session.cancel_any_ocr();
+        finish_editor_ui(editor);
         restore_origin(windows, finished);
     }
 }
 
-fn finish_editor_ui(editor: &ScreenshotEditorWindow, hide: bool) {
+fn finish_editor_ui(editor: &ScreenshotEditorWindow) {
     // Hide before releasing fullscreen and the pixels to avoid exposing a
     // transient empty, windowed editor to the compositor.
-    if hide {
-        let _ = editor.hide();
-    }
+    runtime::hide_window(editor.window());
     editor.window().set_fullscreen(false);
     editor.invoke_clear_editor_session();
     runtime::set_screenshot_editor_active(false);
@@ -2731,7 +2721,20 @@ mod tests {
         assert!(editor.get_capture_mode());
         main.invoke_capture_area_shortcut();
         assert!(is_in_phase(session, id, LifecyclePhase::Editing));
-        editor.invoke_cancel();
+        let close = || {
+            editor
+                .window()
+                .dispatch_event(slint::platform::WindowEvent::CloseRequested);
+        };
+        let (ticket, _) = session
+            .state
+            .lock_recover()
+            .begin_operation(OperationKind::Save)
+            .unwrap();
+        close();
+        assert!(editor.window().is_visible());
+        assert!(finish_operation(session, ticket));
+        close();
         assert!(!runtime::screenshot_editor_active());
         assert!(!editor.window().is_visible());
         assert!(!main.window().is_visible());

@@ -1,12 +1,10 @@
 use std::{
     fs::{self, File, OpenOptions, TryLockError},
+    future::poll_fn,
     io::{BufRead, BufReader, Read, Write},
     net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream},
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    task::Poll,
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
@@ -25,7 +23,6 @@ const ACTIVATION_TIMEOUT: Duration = Duration::from_secs(2);
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(150);
 const IO_TIMEOUT: Duration = Duration::from_millis(300);
 const RETRY_DELAY: Duration = Duration::from_millis(50);
-const LISTENER_POLL_INTERVAL: Duration = Duration::from_millis(25);
 const MAX_REQUEST_BYTES: u16 = 512;
 
 #[derive(Debug, Deserialize, Serialize)]
@@ -54,8 +51,7 @@ pub struct SingleInstance {
     endpoint_path: PathBuf,
     token: String,
     listener: Option<TcpListener>,
-    shutdown: Arc<AtomicBool>,
-    listener_thread: Option<JoinHandle<()>>,
+    listener_thread: Option<(async_channel::Sender<()>, JoinHandle<()>)>,
 }
 
 impl SingleInstance {
@@ -117,21 +113,37 @@ impl SingleInstance {
             .listener
             .take()
             .context("the single-instance activation listener is already running")?;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_io()
+            .build()
+            .context("failed to create the activation socket driver")?;
+        let listener = {
+            let _guard = runtime.enter();
+            tokio::net::TcpListener::from_std(listener)?
+        };
         let token = self.token.clone();
-        let shutdown = Arc::clone(&self.shutdown);
+        let (stop, shutdown) = async_channel::bounded(1);
         let listener_thread = thread::Builder::new()
             .name("oksyd-instance-listener".to_owned())
-            .spawn(move || run_listener(&listener, &token, &shutdown, &on_activate))
+            .spawn(move || {
+                let service = run_listener(&listener, &token, &shutdown, &on_activate);
+                if let Err(error) = runtime.block_on(service) {
+                    crate::diagnostics::error(
+                        "single-instance listener",
+                        &format!("listener stopped unexpectedly: {error}"),
+                    );
+                }
+            })
             .context("failed to start the single-instance activation listener thread")?;
-        self.listener_thread = Some(listener_thread);
+        self.listener_thread = Some((stop, listener_thread));
         Ok(())
     }
 }
 
 impl Drop for SingleInstance {
     fn drop(&mut self) {
-        self.shutdown.store(true, Ordering::Release);
-        if let Some(listener_thread) = self.listener_thread.take() {
+        if let Some((stop, listener_thread)) = self.listener_thread.take() {
+            stop.close();
             let _ = listener_thread.join();
         }
 
@@ -203,7 +215,6 @@ fn create_primary(lock_file: File, endpoint_path: &Path, app_id: &str) -> Result
         endpoint_path: endpoint_path.to_owned(),
         token,
         listener: Some(listener),
-        shutdown: Arc::new(AtomicBool::new(false)),
         listener_thread: None,
     })
 }
@@ -253,16 +264,16 @@ fn send_activation(endpoint: &Endpoint, target: ActivationTarget) -> Result<()> 
     stream
         .set_write_timeout(Some(IO_TIMEOUT))
         .context("failed to set the activation request timeout")?;
-    writeln!(
-        stream,
-        "OKSYD/{PROTOCOL_VERSION} ACTIVATE {} {}",
+    // Send the short line together instead of waking the listener for each
+    // fragment formatted by write_fmt.
+    let request = format!(
+        "OKSYD/{PROTOCOL_VERSION} ACTIVATE {} {}\n",
         target.protocol_name(),
         endpoint.token
-    )
-    .context("failed to send the window activation request")?;
+    );
     stream
-        .flush()
-        .context("failed to commit the window activation request")?;
+        .write_all(request.as_bytes())
+        .context("failed to send the window activation request")?;
 
     let mut response = String::new();
     BufReader::new(stream)
@@ -275,35 +286,42 @@ fn send_activation(endpoint: &Endpoint, target: ActivationTarget) -> Result<()> 
     Ok(())
 }
 
-fn run_listener<F>(listener: &TcpListener, token: &str, shutdown: &AtomicBool, on_activate: &F)
+async fn run_listener<F>(
+    listener: &tokio::net::TcpListener,
+    token: &str,
+    shutdown: &async_channel::Receiver<()>,
+    on_activate: &F,
+) -> std::io::Result<()>
 where
     F: Fn(ActivationTarget),
 {
-    while !shutdown.load(Ordering::Acquire) {
-        match listener.accept() {
-            Ok((stream, peer)) => {
-                if peer.ip().is_loopback() {
-                    let _ = handle_connection(stream, token, on_activate);
-                }
+    // Wake on either a connection or shutdown, even if no client ever connects.
+    let mut stop = std::pin::pin!(shutdown.recv());
+    loop {
+        let connection = poll_fn(|cx| {
+            if stop.as_mut().poll(cx).is_ready() {
+                return Poll::Ready(None);
             }
-            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                thread::sleep(LISTENER_POLL_INTERVAL);
-            }
-            Err(error) => {
-                crate::diagnostics::error(
-                    "single-instance listener",
-                    &format!("listener stopped unexpectedly: {error}"),
-                );
-                break;
-            }
+            listener.poll_accept(cx).map(Some)
+        })
+        .await;
+        let Some(connection) = connection else {
+            return Ok(());
+        };
+        let (stream, peer) = connection?;
+        if peer.ip().is_loopback() {
+            let _ = handle_connection(stream, token, on_activate);
         }
     }
 }
 
-fn handle_connection<F>(mut stream: TcpStream, token: &str, on_activate: &F) -> Result<()>
+fn handle_connection<F>(stream: tokio::net::TcpStream, token: &str, on_activate: &F) -> Result<()>
 where
     F: Fn(ActivationTarget),
 {
+    // A failure setting up one client must not stop the listener.
+    let mut stream = stream.into_std()?;
+    stream.set_nonblocking(false)?;
     stream
         .set_read_timeout(Some(IO_TIMEOUT))
         .context("failed to set the activation connection read timeout")?;
@@ -440,12 +458,19 @@ mod tests {
             InstanceRole::Primary(primary) => primary,
             InstanceRole::Secondary => panic!("first instance must be primary"),
         };
+        let address = primary.listener.as_ref().unwrap().local_addr().unwrap();
         let (activated_tx, activated_rx) = mpsc::channel();
         primary
             .start_listener_with(move |target| {
                 activated_tx.send(target).expect("report activation");
             })
             .expect("start listener");
+
+        // A client that fails UTF-8 decoding must not break later activations.
+        TcpStream::connect(address)
+            .unwrap()
+            .write_all(b"\xff\n")
+            .unwrap();
 
         for target in [
             ActivationTarget::Launcher,
@@ -528,10 +553,12 @@ mod tests {
                 .expect("background secondary exits"),
             InstanceRole::Secondary
         ));
-        assert!(
-            activated_rx
-                .recv_timeout(Duration::from_millis(150))
-                .is_err()
+        // The idle listener must wake and exit without a final activation.
+        drop(primary);
+        assert_eq!(
+            activated_rx.try_recv(),
+            Err(mpsc::TryRecvError::Disconnected)
         );
+        assert!(!endpoint_path.exists());
     }
 }

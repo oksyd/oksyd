@@ -65,12 +65,25 @@ pub(crate) fn show_prepared_launcher(ui: &LauncherWindow) {
     });
 }
 
+/// End the input session of a window that will be shown again.
+pub(crate) fn hide_window(window: &slint::Window) {
+    let was_visible = window.is_visible();
+    if let Err(error) = window.hide() {
+        crate::diagnostics::error("window hide", &error.to_string());
+    } else if was_visible {
+        // Wayland can destroy the surface without reporting focus loss. Reset
+        // Slint *after* hiding so the next surface enables IME without asking
+        // the old input context to commit unfinished text.
+        window.dispatch_event(slint::platform::WindowEvent::WindowActiveChanged(false));
+    }
+}
+
 pub(crate) fn hide_launcher(ui: &LauncherWindow) {
     if ui.get_close_blocked() {
         return;
     }
     ui.invoke_prepare_for_hide();
-    let _ = ui.hide();
+    hide_window(ui.window());
 }
 
 pub(crate) fn hide_main(ui: &MainWindow) {
@@ -78,7 +91,7 @@ pub(crate) fn hide_main(ui: &MainWindow) {
         return;
     }
     ui.invoke_prepare_for_hide();
-    let _ = ui.hide();
+    hide_window(ui.window());
 }
 
 pub(crate) fn toggle_launcher(ui: &LauncherWindow) {

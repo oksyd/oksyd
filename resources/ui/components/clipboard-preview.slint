@@ -14,7 +14,7 @@ export struct ClipboardDetails { captured: string, expires: string, characters: 
 export global ClipboardInspector {
     callback refresh-ages([ClipboardItem]);
     pure callback index-of(string, [ClipboardItem]) -> int;
-    pure callback locate(string, string, int) -> ClipboardMatch;
+    pure callback matches(string, string) -> [ClipboardMatch];
     pure callback details(string, string, bool, string) -> ClipboardDetails;
 }
 
@@ -117,8 +117,10 @@ export component ClipPreview inherits Rectangle {
     private property <bool> actual-size;
     private property <bool> info;
     private property <int> step;
-    private property <ClipboardMatch> hit: root.inspectable && !root.is-image && root.query != ""
-        ? ClipboardInspector.locate(root.item-id, root.query, root.step) : {start: 0, end: 0, index: 0, count: 0};
+    private property <[ClipboardMatch]> matches: root.inspectable && !root.is-image && root.query != ""
+        ? ClipboardInspector.matches(root.item-id, root.query) : [];
+    private property <ClipboardMatch> hit: root.step < root.matches.length
+        ? root.matches[root.step] : {start: 0, end: 0, index: 0, count: 0};
     private property <ClipboardDetails> data: root.inspectable
         ? ClipboardInspector.details(root.item.captured-at, root.item.retention, root.item.pinned, root.text)
         : {captured: "", expires: "", characters: 0, lines: 0};

@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 use std::{thread, time::Duration};
 
 use anyhow::Context;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelExt, ModelRc, SharedString, VecModel};
 
 use crate::{
     application_preferences::ApplicationPreferencesRepository,
@@ -491,7 +491,6 @@ fn application_catalog_changed(event: &notify::Event) -> bool {
 }
 
 pub(super) fn refresh(main: &MainWindow, state: &Arc<Mutex<State>>, query: &str) {
-    let messages = main.global::<I18n>();
     let (snapshot, favorites) = {
         let state = state.lock_recover();
         (Arc::clone(&state.applications), state.favorites.clone())
@@ -500,18 +499,27 @@ pub(super) fn refresh(main: &MainWindow, state: &Arc<Mutex<State>>, query: &str)
     let filter = main.get_application_filter();
     let (mut pinned, others): (Vec<_>, Vec<_>) = snapshot
         .iter()
-        .filter(|app| match filter {
+        .enumerate()
+        .filter(|(_, app)| match filter {
             1 => favorites.contains(&app.id),
             2 => app.is_hidden(),
             _ => true,
         })
-        .filter(|app| query.score(app.search_key()).is_some())
-        .map(|app| application_item(&messages, app, favorites.contains(&app.id)))
-        .partition(|item| item.favorite);
+        .filter(|(_, app)| query.score(app.search_key()).is_some())
+        .map(|(index, app)| (index, favorites.contains(&app.id)))
+        .partition(|&(_, favorite)| favorite);
     main.set_application_favorite_count(i32::try_from(pinned.len()).unwrap_or(i32::MAX));
     main.set_application_count(i32::try_from(snapshot.len()).unwrap_or(i32::MAX));
     pinned.extend(others);
-    main.set_applications(ModelRc::new(VecModel::from(pinned)));
+    // Slint virtualizes the grid. Defer icon I/O and action models until a
+    // row is requested, using the same catalog that supplied its index.
+    let weak = main.as_weak();
+    let rows = VecModel::from(pinned).map(move |(index, favorite)| {
+        weak.upgrade().map_or_default(|main| {
+            application_item(&main.global::<I18n>(), &snapshot[index], favorite)
+        })
+    });
+    main.set_applications(ModelRc::new(rows));
 }
 
 fn action_item(action: &apps::ApplicationAction) -> ApplicationActionItem {

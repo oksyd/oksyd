@@ -2031,20 +2031,20 @@ fn apply_clipboard_match(ui: &MainWindow) {
     let content = original.clone();
     ui.on_clipboard_preview_text(move |_| content.clone().into());
     ui.global::<oksyd::ui::ClipboardInspector>()
-        .on_locate(move |_, query, step| {
+        .on_matches(move |_, query| {
             let hits = original.match_indices(query.as_str()).collect::<Vec<_>>();
             let count = i32::try_from(hits.len()).unwrap();
-            if count == 0 {
-                return oksyd::ui::ClipboardMatch::default();
-            }
-            let index = step.rem_euclid(count);
-            let start = i32::try_from(hits[usize::try_from(index).unwrap()].0).unwrap();
-            oksyd::ui::ClipboardMatch {
-                start,
-                end: start + i32::try_from(query.len()).unwrap(),
-                index: index + 1,
-                count,
-            }
+            model(
+                hits.into_iter()
+                    .enumerate()
+                    .map(|(index, (start, word))| oksyd::ui::ClipboardMatch {
+                        start: i32::try_from(start).unwrap(),
+                        end: i32::try_from(start + word.len()).unwrap(),
+                        index: i32::try_from(index + 1).unwrap(),
+                        count,
+                    })
+                    .collect(),
+            )
         });
 }
 
@@ -2669,7 +2669,9 @@ mod tests {
     };
     use slint::platform::{Key, WindowEvent};
     use slint::{ComponentHandle, LogicalPosition};
-    use slint_snapshot::{SnapshotRuntime, interaction::InteractionError};
+    use slint_snapshot::{
+        RenderedFrame, SnapshotRuntime, frame::PixelRect, interaction::InteractionError,
+    };
 
     use super::{
         ApplicationActionItem, ApplicationItem, I18n, LauncherActionItem, LauncherWindow,
@@ -2709,6 +2711,27 @@ mod tests {
             Err(InteractionError::Missing(_)) => Ok(false),
             Err(error) => Err(error),
         }
+    }
+
+    fn assert_selected_row(
+        runtime: &SnapshotRuntime,
+        window: &slint::Window,
+        id: &str,
+    ) -> Result<(), InteractionError> {
+        use slint_snapshot::interaction::Role;
+        let rows = runtime.find_all_by_role(window, Role::ListItem)?;
+        // Other workspace pages keep their selection while hidden.
+        let mut selected = rows
+            .iter()
+            .filter(|row| row.is_visible() && row.is_selected());
+        let row = selected.next().expect("no visible selected list item");
+        assert_eq!(row.id(), id);
+        assert!(row.is_fully_visible(), "{row:?}");
+        assert!(
+            selected.next().is_none(),
+            "multiple visible selected list items"
+        );
+        Ok(())
     }
 
     // Targeted clicks reject disabled controls. Verify the disabled state and
@@ -3441,7 +3464,7 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
         let window = ui.window();
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         ui.on_dismiss(|| panic!("preview must retain focus"));
         ui.on_choose(|_, _| panic!("never restore or paste the whole item"));
         ui.global::<ClipboardCleanup>()
@@ -3846,7 +3869,7 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
         let window = ui.window();
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         ui.on_dismiss(|| panic!("unpin confirmation dismissed the whole palette"));
         ui.on_choose(|_, _| panic!("modal must not activate history"));
         let pins = ui.global::<ClipboardPins>();
@@ -3962,9 +3985,11 @@ mod tests {
         ));
         ui.set_selected_index(0);
         settle_window(window)?;
+        assert_selected_row(&runtime, window, "launcher-result-clipboard-4")?;
         assert_eq!(&*read.borrow(), &["4"]);
         ui.set_selected_index(1);
         settle_window(window)?;
+        assert_selected_row(&runtime, window, "launcher-result-clipboard-5")?;
         assert_eq!(&*read.borrow(), &["4", "5"]);
         ui.set_privacy(ClipboardPrivacyState {
             hidden: true,
@@ -4014,7 +4039,7 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Narrow, false)?;
         let window = ui.window();
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         let dismissed = Rc::new(Cell::new(false));
         let flag = dismissed.clone();
         ui.on_dismiss(move || flag.set(true));
@@ -4033,6 +4058,11 @@ mod tests {
         assert!(!is_visible(&runtime, window, "clipboard-clear-unpinned")?);
         runtime.press_key(window, 'x')?;
         runtime.shortcut(window, &[Key::Control], 'f')?;
+        assert!(
+            runtime
+                .find_by_id(window, "clipboard-panel-search")?
+                .has_focus()
+        );
         runtime.press_key(window, 'y')?;
         assert_eq!(ui.get_query(), "y");
         runtime.press_key(window, Key::Tab)?;
@@ -4084,7 +4114,7 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Preview, false)?;
         let window = ui.window();
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         ui.set_query("old search".into());
         ui.set_privacy(ClipboardPrivacyState {
             active: true,
@@ -4127,6 +4157,11 @@ mod tests {
         settle_window(window)?;
         assert_eq!(ui.get_selection(), 3);
         assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        // OS auto-repeat while F8 is still held must not reveal the new row.
+        runtime.key_repeat(window, Key::F8)?;
+        settle_window(window)?;
+        assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
+        assert_eq!(&*viewed.borrow(), &["2"]);
         runtime.key_up(window, Key::F8)?;
         runtime.press_key(window, Key::UpArrow)?;
         ui.set_privacy(ClipboardPrivacyState {
@@ -4153,7 +4188,7 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Narrow, false)?;
         let window = ui.window();
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         let action = Rc::new(Cell::new(None));
         let capture = action.clone();
         ui.on_privacy_action(move |id| capture.set(Some(id)));
@@ -4196,7 +4231,7 @@ mod tests {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_main(&runtime, 3, "clipboard-list", (760, 520), 1, false)?;
         let window = ui.window();
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         ui.set_privacy(ClipboardPrivacyState {
             hidden: true,
             ..ui.get_privacy()
@@ -4241,7 +4276,7 @@ mod tests {
                     active: true,
                     ..ui.get_privacy()
                 }),
-                _ => window.dispatch_event(WindowEvent::WindowActiveChanged(false)),
+                _ => runtime.set_window_active(window, false)?,
             }
             settle_window(window)?;
             assert!(
@@ -4252,7 +4287,7 @@ mod tests {
                 runtime.key_up(window, Key::F8)?;
             }
         }
-        window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(window, true)?;
         settle_window(window)?;
         assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
         Ok(())
@@ -4487,19 +4522,40 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_search_counter_and_selection_fit_the_available_space() -> Result<(), Box<dyn Error>>
-    {
+    fn clipboard_search_controls_fit_in_every_locale() -> Result<(), Box<dyn Error>> {
+        use crate::cli::Locale;
+        let runtime = crate::preview_runtime()?;
+        for locale in [Locale::English, Locale::SimplifiedChinese, Locale::German] {
+            super::initialize_locale(locale)?;
+            let ui = super::create_clipboard(&runtime, super::ClipboardState::Matches, false)?;
+            let window = ui.window();
+            for (size, scale) in [((420, 554), 1.), ((380, 374), 1.), ((380, 374), 1.25)] {
+                runtime.set_size(window, size, scale)?;
+                settle_window(window)?;
+                let counter = runtime.find_by_id(window, "clipboard-search-position")?;
+                let clear = runtime.find_by_id(window, "clipboard-panel-search-clear")?;
+                assert!(
+                    clear.is_fully_visible() && counter.is_fully_visible(),
+                    "search controls clipped for {locale:?} at {size:?} × {scale}"
+                );
+                assert!(
+                    clear.bounds().x < counter.bounds().x && clear.overlap(&counter).is_none(),
+                    "search controls out of order or overlapping for {locale:?} at {size:?} × {scale}"
+                );
+                let layout = runtime.inspect_layout(window)?;
+                layout.assert_no_text_overflow();
+                layout.assert_no_unexpected_clipping();
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn clipboard_selection_stays_reachable_with_status_banners() -> Result<(), Box<dyn Error>> {
         use oksyd::ui::{ClipboardStorageStatus, ClipboardTimer};
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Matches, false)?;
         let window = ui.window();
-        let counter = runtime
-            .find_by_id(window, "clipboard-search-position")?
-            .bounds();
-        let clear = runtime
-            .find_by_id(window, "clipboard-panel-search-clear")?
-            .bounds();
-        assert!(clear.x + clear.width <= counter.x);
         runtime.set_size(window, (380, 374), 1.)?;
         ui.set_storage_status(ClipboardStorageStatus::Failed);
         ui.set_privacy(ClipboardPrivacyState {
@@ -4611,11 +4667,14 @@ mod tests {
         ui.on_pin(move |id| calls.set(Some(("pin", id.to_string(), false))));
         runtime.shortcut(ui.window(), &[Key::Control], 'e')?;
         assert_eq!(clicked.take(), Some(("edit", "2".to_owned(), false)));
-        for _ in 0..5 {
-            runtime.press_key(ui.window(), Key::DownArrow)?;
+        runtime.key_down(ui.window(), Key::DownArrow)?;
+        for expected in [4, 5, 5] {
+            runtime.key_repeat(ui.window(), Key::DownArrow)?;
+            assert_eq!(ui.get_selection(), expected);
         }
+        runtime.key_up(ui.window(), Key::DownArrow)?;
         settle_window(ui.window())?;
-        assert_eq!(ui.get_selection(), 5);
+        assert_selected_row(&runtime, ui.window(), "clip-5")?;
         runtime.shortcut(ui.window(), &[Key::Control], 'p')?;
         assert_eq!(clicked.take(), Some(("pin", "5".to_owned(), false)));
         ui.set_can_paste(false);
@@ -4630,8 +4689,7 @@ mod tests {
     fn clipboard_mouse_targets_and_focus_loss() -> Result<(), Box<dyn Error>> {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Text, false)?;
-        ui.window()
-            .dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(ui.window(), true)?;
         settle_window(ui.window())?;
         let choice = Rc::new(Cell::new(None));
         let capture = Rc::clone(&choice);
@@ -4721,11 +4779,10 @@ mod tests {
         let ui = create_launcher(&runtime, "scrolled-actions", (650, 410), 1, false)?;
         let initial = runtime.render(ui.window())?;
         runtime.advance_time(Duration::from_millis(250))?;
+        // Force a second paint even if Slint did not request a redraw.
+        ui.window().request_redraw();
         let settled = runtime.render(ui.window())?;
-        assert!(
-            initial.rgba8() == settled.rgba8(),
-            "the action bar must not leave an animation in the captured frame"
-        );
+        assert_same_pixels(&initial, &settled, "scrolled action bar");
         Ok(())
     }
 
@@ -4812,17 +4869,22 @@ mod tests {
         assert!(launcher.get_status_visible());
         assert!(!launcher.get_status_error());
         assert_eq!(launcher.get_status_text(), "Copied");
+        main.invoke_present_status("Setting saved".into(), false);
+        assert!(main.get_status_visible());
+        assert!(!main.get_status_error());
+        runtime.wait_until(Duration::from_secs(3), || {
+            !launcher.get_status_visible() && !main.get_status_visible()
+        })?;
 
         launcher.invoke_present_status("Copy failed".into(), true);
+        main.invoke_present_status("Setting failed".into(), true);
+        // Errors must outlive the automatic dismissal of success messages.
+        runtime.advance_time(Duration::from_secs(4))?;
+        slint::platform::update_timers_and_animations();
         assert!(launcher.get_status_visible());
         assert!(launcher.get_status_error());
         launcher.invoke_present_status("".into(), false);
         assert!(!launcher.get_status_visible());
-
-        main.invoke_present_status("Setting saved".into(), false);
-        assert!(main.get_status_visible());
-        assert!(!main.get_status_error());
-        main.invoke_present_status("Setting failed".into(), true);
         assert!(main.get_status_visible());
         assert!(main.get_status_error());
         Ok(())
@@ -4904,11 +4966,18 @@ mod tests {
         ui.set_busy(false);
         runtime.shortcut(ui.window(), &[Key::Control], 'l')?;
         assert!(ui.get_shell_output().is_empty());
+        // Switch away while the command is read-only. Returning to search
+        // must keep the selection and accept text without an extra click.
+        ui.invoke_focus_search();
+        ui.window()
+            .dispatch_event(WindowEvent::WindowActiveChanged(false));
+        ui.window()
+            .dispatch_event(WindowEvent::WindowActiveChanged(true));
         runtime.press_key(ui.window(), Key::Escape)?;
         assert!(!ui.get_show_shell_output());
-        ui.invoke_focus_search();
-        runtime.press_key(ui.window(), 'X')?;
-        assert_eq!(ui.get_query(), "X");
+        settle_window(ui.window())?;
+        runtime.type_text(ui.window(), "中文")?;
+        assert_eq!(ui.get_query(), "中文");
         Ok(())
     }
 
@@ -5467,15 +5536,8 @@ mod tests {
         settle_window(window)?;
         runtime.shortcut(window, &[Key::Control], 'f')?;
         runtime.press_key(window, Key::End)?;
-        for _ in 0..12 {
-            runtime.advance_time(Duration::from_millis(50))?;
-            settle_window(window)?;
-        }
-        assert!(is_visible(
-            &runtime,
-            window,
-            "application-org.oksyd.Mock18.desktop"
-        )?);
+        runtime.render_until_stable(window, Duration::from_millis(600))?;
+        assert_selected_row(&runtime, window, "application-org.oksyd.Mock18.desktop")?;
         runtime.press_key(window, Key::Home)?;
         runtime.advance_time(Duration::from_millis(40))?;
         settle_window(window)?;
@@ -5504,16 +5566,9 @@ mod tests {
         )?;
         settle_window(window)?;
         let id = "application-org.gnome.Calculator.desktop";
-        let position = runtime.find_by_id(window, id)?.center();
-        window.dispatch_event(WindowEvent::PointerMoved { position });
-        window.dispatch_event(WindowEvent::PointerPressed {
-            position,
-            button: slint::platform::PointerEventButton::Right,
-        });
-        window.dispatch_event(WindowEvent::PointerReleased {
-            position,
-            button: slint::platform::PointerEventButton::Right,
-        });
+        let tile = runtime.find_by_id(window, id)?;
+        let position = tile.center();
+        runtime.click_with_button(&tile, slint::platform::PointerEventButton::Right)?;
         settle_window(window)?;
         runtime.press_key(window, Key::Return)?;
         settle_window(window)?;
@@ -5616,8 +5671,7 @@ mod tests {
         let callback = copied.clone();
         ui.on_copy_totp(move |id| callback.borrow_mut().push(id.to_string()));
         ui.show()?;
-        ui.window()
-            .dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(ui.window(), true)?;
         settle_window(ui.window())?;
         click_control(&runtime, ui.window(), "totp-reveal-github")?;
         ui.set_totp_revealed_value("000 000".into());
@@ -7073,8 +7127,7 @@ mod tests {
             main.set_totp_revealed_value("123 456".into());
         });
         ui.show()?;
-        ui.window()
-            .dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(ui.window(), true)?;
         settle_window(ui.window())?;
         for reason in ["focus", "search", "hide"] {
             click_control(&runtime, ui.window(), "totp-reveal-github")?;
@@ -7083,9 +7136,7 @@ mod tests {
             assert_eq!(ui.get_totp_revealed_value(), "123 456");
             let generation = ui.get_totp_reveal_generation();
             match reason {
-                "focus" => ui
-                    .window()
-                    .dispatch_event(WindowEvent::WindowActiveChanged(false)),
+                "focus" => runtime.set_window_active(ui.window(), false)?,
                 "search" => ui.set_totp_query("github".into()),
                 _ => ui.invoke_prepare_for_hide(),
             }
@@ -7093,8 +7144,7 @@ mod tests {
             assert!(ui.get_totp_revealed_id().is_empty(), "{reason}");
             assert!(ui.get_totp_revealed_value().is_empty(), "{reason}");
             assert_ne!(ui.get_totp_reveal_generation(), generation);
-            ui.window()
-                .dispatch_event(WindowEvent::WindowActiveChanged(true));
+            runtime.set_window_active(ui.window(), true)?;
             settle_window(ui.window())?;
         }
         ui.hide()?;
@@ -8321,6 +8371,21 @@ mod tests {
         Ok(())
     }
 
+    #[track_caller]
+    fn assert_same_pixels(expected: &RenderedFrame, actual: &RenderedFrame, context: &str) {
+        use slint_snapshot::comparison::{ComparisonPolicy, Difference, compare};
+
+        let comparison = compare(expected.into(), actual.into(), ComparisonPolicy::Exact);
+        if let Some(Difference::Pixels(stats)) = comparison.difference() {
+            panic!(
+                "{context} changed {} pixels in {:?}",
+                stats.different_pixels(),
+                stats.difference_bounds().unwrap()
+            );
+        }
+        assert!(comparison.is_match(), "{context} {comparison:?}");
+    }
+
     #[test]
     fn capture_keeps_desktop_text_pixel_exact_before_and_after_selection()
     -> Result<(), Box<dyn Error>> {
@@ -8344,23 +8409,11 @@ mod tests {
             ui.window().dispatch_event(WindowEvent::PointerExited);
             super::apply_capture_preview(&ui, super::CapturePreview::Awaiting)?;
             let frozen = runtime.render(ui.window())?;
-            assert_eq!(frozen.dimensions(), source.dimensions());
-            let width = usize::try_from(source.width())?;
-            if frozen.rgba8() != source.rgba8() {
-                let pixel = frozen
-                    .rgba8()
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .zip(source.rgba8().as_chunks::<4>().0)
-                    .position(|(a, b)| a != b)
-                    .expect("equal frame dimensions with different pixels");
-                panic!(
-                    "the frozen desktop changed at {size:?} × {scale}, pixel ({}, {})",
-                    pixel % width,
-                    pixel / width
-                );
-            }
+            assert_same_pixels(
+                &source,
+                &frozen,
+                &format!("frozen desktop {size:?} × {scale}"),
+            );
             drop(frozen);
 
             // Compare the text inside the clipped selection, clear of the
@@ -8371,17 +8424,23 @@ mod tests {
                 LogicalPosition::new(1257., 435.),
             );
             let selected = runtime.render(ui.window())?;
+            assert!(
+                selected.rgba8() != source.rgba8(),
+                "selection was not painted"
+            );
             let start = LogicalPosition::new(220., 165.).to_physical(scale);
             let end = LogicalPosition::new(1200., 420.).to_physical(scale);
-            let left = usize::try_from(start.x)?;
-            let right = usize::try_from(end.x)?;
-            for y in usize::try_from(start.y)?..usize::try_from(end.y)? {
-                let row = (y * width + left) * 4..(y * width + right) * 4;
-                assert!(
-                    selected.rgba8()[row.clone()] == source.rgba8()[row],
-                    "selection changed row {y} at {size:?} × {scale}"
-                );
-            }
+            let region = PixelRect::new(
+                start.x.try_into()?,
+                start.y.try_into()?,
+                (end.x - start.x).try_into()?,
+                (end.y - start.y).try_into()?,
+            );
+            assert_same_pixels(
+                &source.crop(region)?,
+                &selected.crop(region)?,
+                &format!("selection {size:?} × {scale}"),
+            );
         }
         Ok(())
     }
@@ -8399,17 +8458,17 @@ mod tests {
             runtime.set_size(ui.window(), EDITOR_SIZE, scale)?;
             super::load_capture_frame(&ui, &source, super::CaptureTarget::Window)?;
             let displayed = runtime.render(ui.window())?;
-            let row_bytes = usize::try_from(source.width())? * 4;
-            let stride = usize::try_from(displayed.width())? * 4;
-            let left = (stride - row_bytes) / 2;
-            let top = usize::try_from((displayed.height() - source.height()) / 2)?;
-            for (y, row) in source.rgba8().chunks_exact(row_bytes).enumerate() {
-                let start = (top + y) * stride + left;
-                assert!(
-                    row == &displayed.rgba8()[start..start + row_bytes],
-                    "window text changed on row {y} at scale {scale}"
-                );
-            }
+            let region = PixelRect::new(
+                (displayed.width() - source.width()) / 2,
+                (displayed.height() - source.height()) / 2,
+                source.width(),
+                source.height(),
+            );
+            assert_same_pixels(
+                &source,
+                &displayed.crop(region)?,
+                &format!("window at scale {scale}"),
+            );
         }
         Ok(())
     }

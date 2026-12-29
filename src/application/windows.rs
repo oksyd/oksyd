@@ -9,10 +9,8 @@ pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow) {
             if launcher.get_close_blocked() {
                 return;
             }
-            if launcher.get_busy() {
-                launcher.invoke_cancel_shell();
-                launcher.invoke_cancel_sensitive_action();
-            }
+            launcher.invoke_cancel_shell();
+            launcher.invoke_cancel_sensitive_action();
             launcher.set_busy(false);
             launcher.set_shell_output("".into());
             launcher.set_show_shell_output(false);
@@ -27,14 +25,7 @@ pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow) {
             if launcher.get_close_blocked() {
                 return;
             }
-            if launcher.get_busy() {
-                launcher.invoke_cancel_shell();
-                launcher.invoke_cancel_sensitive_action();
-            }
-            launcher.set_busy(false);
-            launcher.set_shell_output("".into());
-            launcher.set_show_shell_output(false);
-            runtime::hide_launcher(&launcher);
+            launcher.invoke_dismiss();
         }
         if let Some(main) = main_weak.upgrade() {
             runtime::show_main(&main);
@@ -60,31 +51,21 @@ pub(super) fn wire(main: &MainWindow, launcher: &LauncherWindow) {
     });
 
     wire_quit(main, launcher);
+    // Dismiss handles both close guards and the input session. Prevent Slint
+    // from performing a second hide after the callback returns.
     let close_launcher = launcher.as_weak();
     launcher.window().on_close_requested(move || {
         if let Some(launcher) = close_launcher.upgrade() {
-            if launcher.get_close_blocked() {
-                return slint::CloseRequestResponse::KeepWindowShown;
-            }
-            launcher.invoke_cancel_shell();
-            launcher.invoke_cancel_sensitive_action();
-            launcher.set_busy(false);
-            launcher.set_shell_output("".into());
-            launcher.set_show_shell_output(false);
-            launcher.invoke_prepare_for_hide();
+            launcher.invoke_dismiss();
         }
-        slint::CloseRequestResponse::HideWindow
+        slint::CloseRequestResponse::KeepWindowShown
     });
     let close_main = main.as_weak();
     main.window().on_close_requested(move || {
         if let Some(main) = close_main.upgrade() {
-            if main.get_close_blocked() {
-                return slint::CloseRequestResponse::KeepWindowShown;
-            }
-            main.invoke_cancel_sensitive_action();
-            main.invoke_prepare_for_hide();
+            main.invoke_dismiss();
         }
-        slint::CloseRequestResponse::HideWindow
+        slint::CloseRequestResponse::KeepWindowShown
     });
 }
 
@@ -122,7 +103,66 @@ fn wire_quit(main: &MainWindow, launcher: &LauncherWindow) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slint::platform::{Key, WindowEvent};
     use std::{cell::Cell, rc::Rc};
+
+    #[test]
+    fn closing_focused_windows_ends_the_input_session() -> Result<(), Box<dyn std::error::Error>> {
+        let input = slint_snapshot::SnapshotRuntime::new()?;
+        let main = MainWindow::new()?;
+        let launcher = LauncherWindow::new()?;
+        input.set_size(main.window(), (1024, 720), 1.)?;
+        input.set_size(launcher.window(), (640, 420), 1.)?;
+        wire(&main, &launcher);
+
+        // A native close can destroy the surface before focus-out or key-up.
+        let close = |window: &slint::Window| {
+            window.dispatch_event(WindowEvent::KeyPressed {
+                text: char::from(Key::Control).into(),
+            });
+            window.dispatch_event(WindowEvent::CloseRequested);
+            assert!(!window.is_visible());
+        };
+        let activate = |window: &slint::Window| {
+            window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        };
+
+        runtime::show_launcher(&launcher);
+        activate(launcher.window());
+        close(launcher.window());
+        runtime::show_launcher(&launcher);
+        activate(launcher.window());
+        assert!(
+            input
+                .find_by_id(launcher.window(), "launcher-search")?
+                .has_focus()
+        );
+        input.type_text(launcher.window(), "启动")?;
+        assert_eq!(launcher.get_query(), "启动");
+        launcher.invoke_open_main();
+        assert!(!launcher.window().is_visible());
+
+        activate(main.window());
+        input.shortcut(main.window(), &[Key::Control], 'f')?;
+        close(main.window());
+        runtime::show_main(&main);
+        activate(main.window());
+        assert!(
+            input
+                .find_by_id(main.window(), "application-search")?
+                .has_focus()
+        );
+        input.type_text(main.window(), "应用")?;
+        assert_eq!(main.get_application_query(), "应用");
+
+        main.set_busy(true);
+        main.window().dispatch_event(WindowEvent::CloseRequested);
+        assert!(main.window().is_visible(), "busy windows must stay open");
+        main.set_busy(false);
+        main.invoke_dismiss();
+        assert!(!main.window().is_visible());
+        Ok(())
+    }
 
     #[test]
     fn installing_an_update_blocks_quit_from_both_windows() {

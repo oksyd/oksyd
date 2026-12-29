@@ -62,6 +62,8 @@ export component ResultRow inherits Rectangle {
     forward-focus: result-focus;
     accessible-role: list-item;
     accessible-label: root.item.title;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
     accessible-action-default => { root.activated(); }
 
     // This target sits below the buttons so pinning cannot launch a result.

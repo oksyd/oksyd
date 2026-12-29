@@ -38,6 +38,20 @@ impl SearchText {
         self.compact.as_deref().unwrap_or_else(|| self.ascii())
     }
 
+    /// A cheap necessary condition for subsequence matching. Collisions only
+    /// admit extra candidates, which still go through the original scorer.
+    pub(crate) fn candidate_mask(&self) -> u64 {
+        byte_mask(&self.raw) | self.phonetic.as_deref().map_or(0, byte_mask)
+    }
+
+    pub(crate) fn candidate_filter(&self) -> impl Fn(u64) -> bool {
+        // A literal match needs every raw byte. Transliteration and punctuation
+        // folding both require at least the bytes of the compact spelling.
+        let compact = byte_mask(self.compact());
+        let literal = byte_mask(self.raw.trim());
+        move |mask| mask & compact == compact || mask & literal == literal
+    }
+
     pub(crate) fn score(&self, candidate: &Self) -> Option<i64> {
         if self.is_empty() {
             return Some(0);
@@ -53,6 +67,13 @@ impl SearchText {
         }
         best
     }
+}
+
+fn byte_mask(text: &str) -> u64 {
+    // Uppercase puts ASCII letters and digits in different slots modulo 64.
+    text.bytes().fold(0, |mask, byte| {
+        mask | (1_u64 << (byte.to_ascii_uppercase() % 64))
+    })
 }
 
 fn match_score_normalized(needle: &str, haystack: &str) -> Option<i64> {
@@ -107,5 +128,36 @@ mod tests {
         let accented = query.score(&SearchText::new("Über")).unwrap();
         let spaced = query.score(&SearchText::new("U ber")).unwrap();
         assert!(literal > accented && accented > spaced);
+    }
+
+    #[test]
+    fn candidate_filter_preserves_every_scoring_path() {
+        let candidates = [
+            "Meeting-2026.md",
+            "Résumé",
+            "对账单",
+            "Dui Zhang Dan",
+            "v1.3",
+            "📎",
+            "a--b",
+            "İ",
+        ]
+        .map(SearchText::new);
+        for query in [
+            "", "m26", "t 2", "rée", "resume", "账", "duizd", "对账", "v1_3", "📎", "--", "i",
+        ] {
+            let needle = SearchText::new(query);
+            let filter = needle.candidate_filter();
+            for candidate in &candidates {
+                if needle.score(candidate).is_some() {
+                    assert!(
+                        filter(candidate.candidate_mask()),
+                        "{query} in {candidate:?}"
+                    );
+                }
+            }
+        }
+        let missing = SearchText::new("z");
+        assert!(!missing.candidate_filter()(candidates[0].candidate_mask()));
     }
 }

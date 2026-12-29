@@ -23,7 +23,9 @@ use std::{
 };
 
 use anyhow::{Context, Result};
-use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString};
+use slint::{
+    ComponentHandle, Model, ModelExt, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString,
+};
 
 use super::{UiHandles, screenshots};
 use crate::{
@@ -236,16 +238,22 @@ fn wire_preview(main: &MainWindow, ui: &ClipboardWindow, history: &Arc<Clipboard
             }
         });
         let matches = Arc::clone(history);
-        inspector.on_locate(move |id, query, step| {
-            id.parse()
+        inspector.on_matches(move |id, query| {
+            let Some(positions) = id
+                .parse()
                 .ok()
-                .and_then(|id| matches.match_position(id, &query, step))
-                .map_or_default(|hit| ClipboardMatch {
+                .and_then(|id| matches.match_positions(id, &query))
+            else {
+                return ModelRc::default();
+            };
+            ModelRc::new(positions.len().map(move |step| {
+                positions.at(step).map_or_default(|hit| ClipboardMatch {
                     start: hit.start,
                     end: hit.end,
                     index: hit.index,
                     count: hit.count,
                 })
+            }))
         });
         inspector.on_details(move |when, lifetime, pinned, text| {
             let captured_at = when.parse().ok();
@@ -405,9 +413,7 @@ impl Panel {
         self.target.take();
         if let Some(ui) = self.windows.clipboard.upgrade() {
             ui.invoke_prepare_for_hide();
-            if let Err(error) = ui.hide() {
-                crate::diagnostics::error("clipboard window hide", &error.to_string());
-            }
+            runtime::hide_window(ui.window());
             ui.set_query("".into());
             ui.set_error_message("".into());
             ui.set_selection(0);
@@ -502,11 +508,17 @@ mod tests {
     }
 
     #[test]
-    fn clipboard_blur_only_closes_the_current_presentation()
+    fn clipboard_reopens_with_fresh_input_after_dismissal_or_blur()
     -> Result<(), Box<dyn std::error::Error>> {
         use super::{ClipboardHistory, ClipboardWindow, MainWindow, UiHandles, screenshots};
-        use crate::ui::LauncherWindow;
-        use slint::{ComponentHandle, platform::WindowEvent};
+        use crate::{
+            i18n::{ClipboardPause, ClipboardPrivacy, Preferences},
+            ui::LauncherWindow,
+        };
+        use slint::{
+            ComponentHandle,
+            platform::{Key, WindowEvent},
+        };
         use std::sync::Arc;
 
         let runtime = slint_snapshot::SnapshotRuntime::new()?;
@@ -521,23 +533,41 @@ mod tests {
             clipboard: panel.as_weak(),
             screenshot_editor: slint::Weak::default(),
         };
-        // Keep history disabled: exercise the real callbacks without opening
-        // the system clipboard or probing another application's focus.
+        // Enable the real search field without reading the desktop clipboard.
+        let history = Arc::new(ClipboardHistory::default());
+        history.set_enabled(true);
+        let dir = tempfile::tempdir()?;
+        let mut preferences = Preferences::test_defaults(dir.path().join("settings.json"));
+        preferences.save_clipboard_privacy(ClipboardPrivacy {
+            pause: ClipboardPause::Manual,
+            ..Default::default()
+        })?;
         super::wire(
             &main,
             &panel,
             &windows,
-            &Arc::new(ClipboardHistory::default()),
-            &Arc::new(std::sync::Mutex::new(
-                crate::i18n::Preferences::test_defaults(
-                    tempfile::tempdir()?.path().join("settings.json"),
-                ),
-            )),
+            &history,
+            &Arc::new(std::sync::Mutex::new(preferences)),
             &Arc::new(screenshots::Session::default()),
         )?;
+        // Dispatch directly so a transient blur and reactivation can happen
+        // before the next timer tick runs the pending dismissal.
         let focus = |active| window.dispatch_event(WindowEvent::WindowActiveChanged(active));
+        let search = || runtime.find_by_id(window, "clipboard-panel-search");
         main.invoke_open_clipboard(false);
         focus(true);
+        // A hotkey can destroy the surface before either key-up or focus-out.
+        // A modifier that survives dismissal would suppress the next text input.
+        window.dispatch_event(WindowEvent::KeyPressed {
+            text: char::from(Key::Control).into(),
+        });
+        main.invoke_open_clipboard(false);
+        assert!(!window.is_visible());
+        main.invoke_open_clipboard(false);
+        focus(true);
+        assert!(search()?.has_focus());
+        runtime.type_text(window, "中文")?;
+        assert_eq!(panel.get_query(), "中文");
         let _ = window.take_snapshot()?;
         focus(false);
         let _ = window.take_snapshot()?;
@@ -547,6 +577,7 @@ mod tests {
             window.is_visible(),
             "a transient focus change must not dismiss the panel"
         );
+        assert!(search()?.has_focus());
 
         for _ in 0..3 {
             panel.set_query("filter".into());

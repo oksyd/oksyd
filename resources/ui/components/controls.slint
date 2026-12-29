@@ -506,6 +506,18 @@ export component OksydTextField inherits Rectangle {
         field-input.select-all();
     }
 
+    // Slint checks read-only when focus enters the field. Refresh the input
+    // method when that mode changes without moving focus or losing a selection.
+    changed read-only => {
+        if field-input.has-focus && root.enabled {
+            let anchor = field-input.anchor-position-byte-offset;
+            let cursor = field-input.cursor-position-byte-offset;
+            field-input.clear-focus();
+            field-input.focus();
+            field-input.set-selection-offsets(anchor, cursor);
+        }
+    }
+
     min-width: 120px;
     height: root.prominent ? 44px : OksydTheme.input-height;
     vertical-stretch: 0;
@@ -527,7 +539,7 @@ export component OksydTextField inherits Rectangle {
         colorize: field-input.has-focus ? OksydTheme.primary : OksydTheme.muted;
     }
 
-    if root.text == "": Text {
+    if root.text == "" && field-input.preedit-text == "": Text {
         x: root.inset;
         width: max(1px, parent.width - root.inset - 12px - root.trailing-inset);
         text: root.placeholder-text;

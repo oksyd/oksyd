@@ -648,18 +648,21 @@ pub(crate) fn file_results(
     use std::{cmp::Reverse, collections::BinaryHeap};
     const LIMIT: usize = 50;
     let (query, kind_filter) = parse_file_filter(query);
-    let needle = (!query.trim().is_empty()).then(|| SearchText::new(query.trim()));
+    let needle = SearchText::new(query.trim());
+    let empty = needle.is_empty();
+    let can_stop_early = empty && !favorites.iter().any(|id| id.starts_with("file:"));
     // The index is already ordered by folded title, then path. Keep the worst
     // retained match on top and materialize actions only for the final rows.
     let mut top = BinaryHeap::with_capacity(LIMIT + 1);
-    for (index, entry) in files.entries.iter().enumerate() {
+    for (index, entry) in files.candidates(&needle) {
         if kind_filter.is_some_and(|directories| entry.is_directory != directories) {
             continue;
         }
-        let Some(score) = needle
-            .as_ref()
-            .map_or(Some(100), |key| key.score(&entry.search))
-        else {
+        let score = if empty {
+            100
+        } else if let Some(score) = needle.score(&entry.search) {
+            score
+        } else {
             continue;
         };
         let pinned = favorites.contains(&entry.id);
@@ -675,7 +678,7 @@ pub(crate) fn file_results(
             top.pop();
         }
         top.push(rank);
-        if top.len() == LIMIT && needle.is_none() && favorites.is_empty() {
+        if top.len() == LIMIT && can_stop_early {
             break;
         }
     }
@@ -1057,14 +1060,13 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let favorites = BTreeSet::from([entries[29_999].id.clone(), entries[12_345].id.clone()]);
-        let files = FileSnapshot {
-            status: FileIndexStatus {
-                entry_count: entries.len(),
+        let files = FileSnapshot::new(
+            entries,
+            FileIndexStatus {
                 requested_root_count: 1,
                 ..Default::default()
             },
-            entries: entries.into(),
-        };
+        );
         let labels = test_labels();
         for query in ["", "report", "1rpt", "txt", "never-matches"] {
             let start = std::time::Instant::now();

@@ -63,7 +63,36 @@ pub struct FileIndexEvent {
 #[derive(Clone, Default)]
 pub(crate) struct FileSnapshot {
     pub entries: Arc<[FileEntry]>,
+    // Keep the filter contiguous so skipping a row never touches its strings.
+    masks: Arc<[u64]>,
     pub status: FileIndexStatus,
+}
+
+impl FileSnapshot {
+    pub(crate) fn new(entries: Vec<FileEntry>, mut status: FileIndexStatus) -> Self {
+        status.entry_count = entries.len();
+        Self {
+            masks: entries
+                .iter()
+                .map(|entry| entry.search.candidate_mask())
+                .collect(),
+            entries: entries.into(),
+            status,
+        }
+    }
+
+    pub(crate) fn candidates(
+        &self,
+        query: &SearchText,
+    ) -> impl Iterator<Item = (usize, &FileEntry)> {
+        let matches = query.candidate_filter();
+        self.masks
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(move |&(_, mask)| matches(mask))
+            .map(|(index, _)| (index, &self.entries[index]))
+    }
 }
 
 #[derive(Default)]
@@ -129,7 +158,18 @@ impl FileIndex {
         watches: WatchStatus,
     ) -> Option<FileIndexStatus> {
         let health = index_health(&scan, watches);
-        let entries = Arc::<[FileEntry]>::from(scan.entries);
+        let mut snapshot = FileSnapshot::new(
+            scan.entries,
+            FileIndexStatus {
+                truncated: scan.truncated,
+                health,
+                requested_root_count: watches.requested,
+                watched_root_count: watches.watched,
+                watch_failure_count: watches.failures,
+                scan_failure_count: scan.failures,
+                ..Default::default()
+            },
+        );
         let mut data = self
             .data
             .write()
@@ -137,18 +177,9 @@ impl FileIndex {
         if !self.current(epoch) {
             return None;
         }
-        let status = FileIndexStatus {
-            generation: data.status.generation.saturating_add(1),
-            entry_count: entries.len(),
-            truncated: scan.truncated,
-            health,
-            requested_root_count: watches.requested,
-            watched_root_count: watches.watched,
-            watch_failure_count: watches.failures,
-            scan_failure_count: scan.failures,
-        };
-        *data = FileSnapshot { entries, status };
-        Some(status)
+        snapshot.status.generation = data.status.generation.saturating_add(1);
+        *data = snapshot;
+        Some(data.status)
     }
 }
 

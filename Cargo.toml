@@ -104,7 +104,7 @@ global-hotkey = { version = "0.11.0", default-features = false }
 slint-build = { version = "1.19.1", default-features = false, features = ["compat-1-18"] }
 
 [dev-dependencies]
-slint-snapshot = { version = "0.1.6", default-features = false }
+slint-snapshot = { version = "0.1.7", default-features = false }
 
 [lints.rust]
 unsafe_code = "deny"

@@ -5526,9 +5526,9 @@ dependencies = [
 
 [[package]]
 name = "slint-snapshot"
-version = "0.1.6"
+version = "0.1.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6b0877c5197104e5a5d61edaf6e723d1d6cd9e8ce174640aa11955acb2a9c07a"
+checksum = "bbd15ac406a359552e407d6685b1db1becbfdc1b2b7bae0ab8fa26381b36c0da"
 dependencies = [
  "png",
  "slint",

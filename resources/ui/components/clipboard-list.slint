@@ -113,6 +113,8 @@ component ClipRow inherits Rectangle {
     accessible-id: "clip-" + root.item.id;
     accessible-label: ClipboardLabels.title(root.item);
     accessible-description: ClipboardLabels.detail(root.item);
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
     accessible-action-default => { root.choose(); }
 
     hit := TouchArea {

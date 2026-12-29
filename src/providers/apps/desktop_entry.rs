@@ -240,16 +240,13 @@ pub(super) fn resolve_icon_paths(apps: &mut [Application]) {
             .follow_links(false)
             .into_iter()
             .filter_map(Result::ok)
-            .filter(|entry| is_regular_file_or_symlink(entry.path(), entry.file_type()))
         {
             let path = entry.path();
-            if !is_usable_icon_file(path) {
-                continue;
-            }
             let Some(stem) = path.file_stem().and_then(|value| value.to_str()) else {
                 continue;
             };
-            if !requested.contains(stem) {
+            // Stat only requested names. This also validates symlink targets.
+            if !requested.contains(stem) || !is_usable_icon_file(path) {
                 continue;
             }
 
