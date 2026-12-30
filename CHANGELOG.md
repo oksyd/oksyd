@@ -1,3 +1,13 @@
+## [0.1.16] - 2026-12-30
+
+### 🐛 Bug Fixes
+
+- Retry transient update failures and report specific errors
+## [0.1.15] - 2026-12-30
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.15
 ## [0.1.14] - 2026-12-30
 
 ### 🐛 Bug Fixes
