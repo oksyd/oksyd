@@ -6,7 +6,7 @@ use std::{
     },
 };
 
-use atspi_proxies::common::ObjectRef;
+use atspi::{ObjectRef, zbus};
 use zbus::zvariant::ObjectPath;
 
 use super::*;
@@ -45,7 +45,7 @@ struct Accessible {
     entry: Option<Arc<Entry>>,
 }
 
-#[zbus::interface(name = "org.a11y.atspi.Accessible")]
+#[zbus::interface(crate = "atspi::zbus", name = "org.a11y.atspi.Accessible")]
 impl Accessible {
     fn get_children(&self) -> Vec<ObjectRefOwned> {
         self.children.clone()
@@ -87,7 +87,7 @@ impl Accessible {
 
 struct Text(Arc<Entry>);
 
-#[zbus::interface(name = "org.a11y.atspi.Text")]
+#[zbus::interface(crate = "atspi::zbus", name = "org.a11y.atspi.Text")]
 impl Text {
     #[zbus(name = "GetNSelections")]
     fn get_n_selections(&self) -> i32 {
@@ -102,7 +102,7 @@ impl Text {
 
 struct Editable(Arc<Entry>);
 
-#[zbus::interface(name = "org.a11y.atspi.EditableText")]
+#[zbus::interface(crate = "atspi::zbus", name = "org.a11y.atspi.EditableText")]
 impl Editable {
     async fn paste_text(&self, position: i32) -> bool {
         self.0.pastes.fetch_add(1, Relaxed);

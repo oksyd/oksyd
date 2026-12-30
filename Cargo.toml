@@ -2,7 +2,7 @@
 name = "oksyd"
 version = "0.1.14"
 edition = "2024"
-rust-version = "1.100.1"
+rust-version = "1.101.0"
 description = "A desktop productivity workspace and quick launcher built with Rust and Slint"
 license = "Apache-2.0"
 repository = "https://github.com/oksyd/oksyd"
@@ -40,7 +40,7 @@ hmac = { version = "0.13.0", default-features = false }
 image = { version = "0.25.10", default-features = false, features = ["ico", "jpeg", "png"] }
 jiff = { version = "1.1.1", default-features = false, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
-parley = { version = "0.12.0", default-features = false, features = ["system", "complex-scripts"] }
+parley = { version = "0.14.0", default-features = false, features = ["system", "complex-scripts"] }
 passkey-authenticator = { version = "0.6.1", default-features = false }
 passkey-client = { version = "0.6.1", default-features = false }
 passkey-crypto = { version = "0.1.2", default-features = false, features = ["rust-crypto"] }
@@ -48,7 +48,7 @@ passkey-types = { version = "0.6.1", default-features = false, features = ["seri
 percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
 pollster = { version = "1.0.3", default-features = false }
 psl = { version = "2.1.284", default-features = false, features = ["helpers"] }
-reqx = { version = "0.2.19", default-features = false, features = ["async-tls-rustls-graviola"] }
+reqx = { version = "0.2.20", default-features = false, features = ["async-tls-rustls-graviola"] }
 rqrr = { version = "0.11.0", default-features = false, features = ["img"] }
 semver = { version = "1.0.28", default-features = false, features = ["std"] }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
@@ -84,17 +84,18 @@ ashpd = { version = "0.14.3", default-features = false, features = [
     "wayland",
 ] }
 async-io = { version = "2.7.0", default-features = false }
-atspi-proxies = { version = "0.14.0", default-features = false }
+atspi = { version = "0.30.0", default-features = false, features = ["proxies", "zbus"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc", "async-await"] }
 global-hotkey = { version = "0.11.0", default-features = false }
 ksni = { version = "0.4.0", default-features = false, features = ["zruntime"] }
 raw-window-handle = { version = "0.6.2", default-features = false }
 rustix = { version = "1.1.7", default-features = false, features = ["event", "fs", "process", "std"] }
 notify = { version = "9.0.1", default-features = false }
-zbus = { version = "5.19.1", default-features = false, features = ["async-io"] }
+zbus = { version = "6.11.0", default-features = false, features = ["default-rt", "proxy"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
-zbus = { version = "5.19.1", default-features = false, features = ["p2p"] }
+atspi = { version = "0.30.0", default-features = false, features = ["p2p"] }
+zbus = { version = "6.11.0", default-features = false, features = ["p2p", "service"] }
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }

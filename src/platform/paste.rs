@@ -3,19 +3,21 @@
 use std::{future::Future, time::Duration};
 
 use async_io::Timer;
-use atspi_proxies::{
-    accessible::{AccessibleProxy, ObjectRefExt},
-    bus::{BusProxy, StatusProxy},
-    collection::CollectionProxy,
-    common::{MatchType, ObjectMatchRule, ObjectRefOwned, Role, SortOrder, State, StateSet},
-    proxy_ext::ProxyExt,
+use atspi::{
+    MatchType, ObjectMatchRule, ObjectRefOwned, Role, SortOrder, State, StateSet,
+    proxy::{
+        accessible::{AccessibleProxy, ObjectRefExt},
+        bus::{BusProxy, StatusProxy},
+        collection::CollectionProxy,
+        proxy_ext::ProxyExt,
+    },
+    zbus::{Connection, connection::Builder, proxy::CacheProperties},
 };
 use futures_util::{
     StreamExt,
     future::{Either, select},
     stream,
 };
-use zbus::{Connection, connection::Builder, proxy::CacheProperties};
 
 pub(crate) use super::PasteOutcome;
 use crate::{process::CancellationToken, providers::clipboard::has_line_break};

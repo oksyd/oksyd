@@ -8,9 +8,8 @@ use futures_util::{
     future::{Either, select},
 };
 use zbus::{
-    Connection, Proxy,
+    Connection, OwnedObjectPath, OwnedVariant, Proxy,
     proxy::{MethodFlags, SignalStream},
-    zvariant::{OwnedObjectPath, OwnedValue},
 };
 
 const LOGIN: &str = "org.freedesktop.login1";
@@ -30,7 +29,7 @@ impl SessionMonitor {
         thread::Builder::new()
             .name("desktop-session".into())
             .spawn(move || {
-                async_io::block_on(async {
+                zbus::block_on(async {
                     let stop = std::pin::pin!(receiver.recv());
                     let watching = std::pin::pin!(watch(notify));
                     let _ = select(stop, watching).await;
@@ -133,7 +132,7 @@ impl Changes {
         Some(match &self.source {
             Source::ScreenSaver { proxy, remote } => State {
                 locked: proxy
-                    .call_with_flags("GetActive", MethodFlags::NoAutoStart.into(), &())
+                    .call_with_flags("GetActive", MethodFlags::NO_AUTO_START, &())
                     .await
                     .ok()??,
                 remote: *remote,
@@ -147,7 +146,7 @@ impl Changes {
 }
 
 async fn property(service: &Proxy<'_>, key: &str) -> Option<bool> {
-    let value: OwnedValue = service.call("Get", &(SESSION, key)).await.ok()?;
+    let value: OwnedVariant = service.call("Get", &(SESSION, key)).await.ok()?;
     bool::try_from(value).ok()
 }
 
@@ -211,11 +210,10 @@ mod tests {
         },
     };
     use zbus::{
-        Message,
+        Message, ObjectPath,
         connection::Builder,
         fdo,
         message::{Flags, Header},
-        zvariant::ObjectPath,
     };
 
     const OWNER: &str = ":1.42";
@@ -263,8 +261,8 @@ mod tests {
         fn get_active(&self, #[zbus(header)] header: Header<'_>) -> bool {
             let flags = header.into_primary().flags();
             self.0
-                && flags.contains(Flags::NoAutoStart)
-                && !flags.contains(Flags::AllowInteractiveAuth)
+                && flags.contains(Flags::NO_AUTO_START)
+                && !flags.contains(Flags::ALLOW_INTERACTIVE_AUTH)
         }
     }
 
@@ -290,20 +288,20 @@ mod tests {
     async fn check_login(in_scope: bool) -> anyhow::Result<()> {
         let (server, client) = UnixStream::pair()?;
         let locked = Arc::new(AtomicBool::new(true));
-        let server = Builder::async_io_unix_stream(server)
-            .server(zbus::Guid::generate())?
+        let server = Builder::unix_stream(server)
+            .server(zbus::Guid::generate())
             .p2p()
-            .serve_at("/org/freedesktop/DBus", Bus(OWNER))?
-            .serve_at("/org/freedesktop/login1", Manager(in_scope))?
-            .serve_at("/org/gnome/ScreenSaver", ScreenSaver(true))?
+            .serve_at("/org/freedesktop/DBus", Bus(OWNER))
+            .serve_at("/org/freedesktop/login1", Manager(in_scope))
+            .serve_at("/org/gnome/ScreenSaver", ScreenSaver(true))
             .serve_at(
                 PATH,
                 Session {
                     locked: Arc::clone(&locked),
                     remote: in_scope,
                 },
-            )?;
-        let client = Builder::async_io_unix_stream(client).p2p();
+            );
+        let client = Builder::unix_stream(client).p2p();
         let (server, client) = try_join(server.build(), client.build()).await?;
         let id = if in_scope {
             "unrelated"
@@ -317,11 +315,11 @@ mod tests {
         assert!(state.locked);
         assert_eq!(state.remote, in_scope);
         locked.store(false, Relaxed);
-        let signal = Message::signal(PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged")?
-            .sender(OWNER)?
+        let signal = Message::signal(PATH, "org.freedesktop.DBus.Properties", "PropertiesChanged")
+            .sender(OWNER)
             .build(&(
                 SESSION,
-                std::collections::HashMap::<&str, zbus::zvariant::Value<'_>>::new(),
+                std::collections::HashMap::<&str, zbus::Variant<'_>>::new(),
                 ["LockedHint"].as_slice(),
             ))?;
         server.send(&signal).await?;
@@ -337,8 +335,7 @@ mod tests {
         for in_scope in [true, false] {
             let test = check_login(in_scope);
             let timeout = Timer::after(Duration::from_secs(5));
-            let Either::Left((result, _)) =
-                async_io::block_on(select(std::pin::pin!(test), timeout))
+            let Either::Left((result, _)) = zbus::block_on(select(std::pin::pin!(test), timeout))
             else {
                 panic!("the isolated login session timed out");
             };

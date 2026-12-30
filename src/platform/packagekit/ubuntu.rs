@@ -7,7 +7,7 @@ use futures_util::{
     future::{Either, select},
 };
 use semver::Version;
-use zbus::{Connection, Proxy, proxy::MethodFlags, zvariant::OwnedObjectPath};
+use zbus::{Connection, OwnedObjectPath, Proxy, proxy::MethodFlags};
 
 use super::Outcome;
 
@@ -38,7 +38,7 @@ pub(crate) fn install(path: &Path, version: &Version) -> Result<Outcome> {
     );
 
     let file = path.to_str().context("the update path is not UTF-8")?;
-    let result = async_io::block_on(async {
+    let result = zbus::block_on(async {
         let installation = async {
             let connection = Connection::system().await?;
             transact(&connection, file).await
@@ -88,7 +88,7 @@ pub(super) async fn transact(connection: &Connection, path: &str) -> Result<Outc
     let request = transaction
         .call_with_flags::<_, _, ()>(
             "InstallFiles",
-            MethodFlags::AllowInteractiveAuth.into(),
+            MethodFlags::ALLOW_INTERACTIVE_AUTH,
             &(0_u64, [path].as_slice()),
         )
         .await;

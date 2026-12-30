@@ -10,11 +10,10 @@ use std::{
 use async_io::Timer;
 use futures_util::future::{Either, select, try_join};
 use zbus::{
-    Connection, Message,
+    Connection, Message, ObjectPath,
     connection::Builder,
     fdo,
     message::{Flags, Header},
-    zvariant::ObjectPath,
 };
 
 use super::{Outcome, transact};
@@ -72,7 +71,7 @@ impl Transaction {
             || !header
                 .primary()
                 .flags()
-                .contains(Flags::AllowInteractiveAuth)
+                .contains(Flags::ALLOW_INTERACTIVE_AUTH)
             || flags != 0
             || paths != [PACKAGE]
         {
@@ -83,13 +82,13 @@ impl Transaction {
         self.calls.fetch_add(1, Relaxed);
         // Signals deliberately arrive before the method reply.
         if let Some(code) = self.error {
-            let error = Message::signal(TRANSACTION, INTERFACE, "ErrorCode")?
-                .sender(OWNER)?
+            let error = Message::signal(TRANSACTION, INTERFACE, "ErrorCode")
+                .sender(OWNER)
                 .build(&(code, "private backend details"))?;
             connection.send(&error).await?;
         }
-        let finished = Message::signal(TRANSACTION, INTERFACE, "Finished")?
-            .sender(OWNER)?
+        let finished = Message::signal(TRANSACTION, INTERFACE, "Finished")
+            .sender(OWNER)
             .build(&(self.exit, 25_u32))?;
         connection.send(&finished).await?;
         Ok(())
@@ -99,14 +98,14 @@ impl Transaction {
 fn run_transaction(exit: u32, error: Option<u32>) -> anyhow::Result<Outcome> {
     let (server, client) = UnixStream::pair()?;
     let calls = Arc::new(AtomicUsize::new(0));
-    let server = Builder::async_io_unix_stream(server)
-        .server(zbus::Guid::generate())?
+    let server = Builder::unix_stream(server)
+        .server(zbus::Guid::generate())
         .p2p()
-        .serve_at("/org/freedesktop/DBus", Bus(OWNER))?
+        .serve_at("/org/freedesktop/DBus", Bus(OWNER))
         .serve_at(
             "/org/freedesktop/PackageKit",
             PackageKit(ObjectPath::from_static_str(TRANSACTION)?),
-        )?
+        )
         .serve_at(
             TRANSACTION,
             Transaction {
@@ -115,15 +114,14 @@ fn run_transaction(exit: u32, error: Option<u32>) -> anyhow::Result<Outcome> {
                 exit,
                 error,
             },
-        )?;
-    let client = Builder::async_io_unix_stream(client).p2p();
+        );
+    let client = Builder::unix_stream(client).p2p();
     let request = async {
         let (_service, connection) = try_join(server.build(), client.build()).await?;
         transact(&connection, PACKAGE).await
     };
     let timer = Timer::after(Duration::from_secs(5));
-    let Either::Left((result, _)) = async_io::block_on(select(std::pin::pin!(request), timer))
-    else {
+    let Either::Left((result, _)) = zbus::block_on(select(std::pin::pin!(request), timer)) else {
         panic!("the isolated PackageKit transaction timed out");
     };
     assert_eq!(

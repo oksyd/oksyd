@@ -4,8 +4,8 @@ use std::cell::RefCell;
 
 use image::{Rgba, RgbaImage};
 use parley::{
-    Alignment, AlignmentOptions, FontContext, GenericFamily, Layout, LayoutContext, OverflowWrap,
-    PositionedLayoutItem, StyleProperty,
+    FontContext, GenericFamily, Layout, LayoutContext, OverflowWrap, PositionedLayoutItem,
+    StyleProperty,
 };
 use swash::{
     FontRef,
@@ -39,7 +39,6 @@ impl TextRenderer {
         builder.push_default(OverflowWrap::Anywhere);
         let mut layout = builder.build(text);
         layout.break_all_lines(width);
-        layout.align(Alignment::Start, AlignmentOptions::default());
         layout
     }
 

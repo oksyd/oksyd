@@ -1,7 +1,7 @@
 //! Best-effort feedback when the originating desktop has no visible oksyd window.
 use std::{collections::HashMap, time::Duration};
 
-use zbus::{Connection, Proxy, proxy::MethodFlags, zvariant::Value};
+use zbus::{Connection, Proxy, Variant, proxy::MethodFlags};
 
 use super::bounded;
 
@@ -13,7 +13,7 @@ pub(crate) fn notify_fallback(message: &str) {
     if cfg!(test) {
         return;
     }
-    let _ = async_io::block_on(bounded(Duration::from_millis(350), async {
+    let _ = zbus::block_on(bounded(Duration::from_millis(350), async {
         let bus = Connection::session().await.ok()?;
         notify(&bus, message).await.ok()
     }));
@@ -21,8 +21,8 @@ pub(crate) fn notify_fallback(message: &str) {
 
 async fn notify(bus: &Connection, message: &str) -> zbus::Result<()> {
     let service = Proxy::new(bus, SERVICE, PATH, SERVICE).await?;
-    let hints = HashMap::from([("transient", Value::Bool(true))]);
-    let flags = MethodFlags::NoAutoStart | MethodFlags::NoReplyExpected;
+    let hints = HashMap::from([("transient", Variant::Bool(true))]);
+    let flags = MethodFlags::NO_AUTO_START | MethodFlags::NO_REPLY_EXPECTED;
     service
         .call_with_flags::<_, _, ()>(
             "Notify",
@@ -47,7 +47,7 @@ mod tests {
     use std::os::unix::net::UnixStream;
 
     use futures_util::{StreamExt, future::try_join};
-    use zbus::{MessageStream, connection::Builder, message::Flags, zvariant::OwnedValue};
+    use zbus::{MessageStream, OwnedVariant, connection::Builder, message::Flags};
 
     use super::*;
 
@@ -58,7 +58,7 @@ mod tests {
         String,
         String,
         Vec<String>,
-        HashMap<String, OwnedValue>,
+        HashMap<String, OwnedVariant>,
         i32,
     );
 
@@ -66,11 +66,10 @@ mod tests {
     fn sends_only_transient_status_to_an_existing_service() {
         let check = async {
             let (server, client) = UnixStream::pair().unwrap();
-            let server = Builder::async_io_unix_stream(server)
+            let server = Builder::unix_stream(server)
                 .server(zbus::Guid::generate())
-                .unwrap()
                 .p2p();
-            let client = Builder::async_io_unix_stream(client).p2p();
+            let client = Builder::unix_stream(client).p2p();
             let (server, client) = try_join(server.build(), client.build()).await.unwrap();
             let mut messages = MessageStream::from(&server);
             notify(&client, "Only copied").await.unwrap();
@@ -82,7 +81,7 @@ mod tests {
             assert_eq!(header.member().unwrap().as_str(), "Notify");
             assert_eq!(
                 header.primary().flags(),
-                Flags::NoAutoStart | Flags::NoReplyExpected
+                Flags::NO_AUTO_START | Flags::NO_REPLY_EXPECTED
             );
 
             let (name, id, icon, title, body, actions, mut hints, timeout) =
@@ -98,6 +97,6 @@ mod tests {
             assert_eq!(timeout, 4_000);
             Some(())
         };
-        assert!(async_io::block_on(bounded(Duration::from_secs(5), check)).is_some());
+        assert!(zbus::block_on(bounded(Duration::from_secs(5), check)).is_some());
     }
 }
