@@ -1,8 +1,17 @@
+## [0.1.14] - 2026-12-30
+
+### 🐛 Bug Fixes
+
+- Ci
 ## [0.1.13] - 2026-12-29
 
 ### ⚡ Performance
 
 - Accelerate search and window activation and fix IME focus
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.13
 ## [0.1.12] - 2026-12-26
 
 ### 🚀 Features
