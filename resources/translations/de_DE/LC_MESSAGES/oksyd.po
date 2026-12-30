@@ -1781,8 +1781,41 @@ msgstr "Download läuft… {} %"
 msgid "Opening…"
 msgstr "Wird geöffnet…"
 
-msgid "Download or verification failed"
-msgstr "Download oder Prüfung fehlgeschlagen"
+msgid "Update timed out. Check your network or proxy."
+msgstr "Zeitüberschreitung. Netzwerk oder Proxy prüfen."
+
+msgid "Can't reach GitHub. Check your network or proxy."
+msgstr "GitHub nicht erreichbar. Netzwerk oder Proxy prüfen."
+
+msgid "Update request failed (HTTP {})."
+msgstr "Update-Anfrage fehlgeschlagen (HTTP {})."
+
+msgid "GitHub rate limit reached. Try again later."
+msgstr "GitHub-Anfragelimit erreicht. Später erneut versuchen."
+
+msgid "Invalid download redirect."
+msgstr "Ungültige Download-Weiterleitung."
+
+msgid "Download interrupted. Try again."
+msgstr "Download unterbrochen. Erneut versuchen."
+
+msgid "The installer size doesn't match the release."
+msgstr "Die Paketgröße stimmt nicht mit der Veröffentlichung überein."
+
+msgid "Installer SHA-256 verification failed."
+msgstr "SHA-256-Prüfung des Pakets fehlgeschlagen."
+
+msgid "Check disk space and update cache permissions."
+msgstr "Speicherplatz und Rechte für den Update-Cache prüfen."
+
+msgid "Retrying download… (attempt {})"
+msgstr "Erneuter Download… (Versuch {})"
+
+msgid "Saved installer unavailable. Download it again."
+msgstr "Gespeichertes Paket nicht verfügbar. Erneut herunterladen."
+
+msgid "Download failed. Try again."
+msgstr "Download fehlgeschlagen. Erneut versuchen."
 
 msgid "Couldn't open the update"
 msgstr "Update konnte nicht geöffnet werden"

@@ -6952,6 +6952,7 @@ mod tests {
         updates.set_total_bytes(TOTAL);
         for (status, bytes, percent) in [
             (UpdateStatus::Preparing, 0, 0),
+            (UpdateStatus::Retrying, 0, 0),
             (UpdateStatus::Downloading, TOTAL / 4 * 3, 75),
             (UpdateStatus::Verifying, TOTAL, 100),
         ] {

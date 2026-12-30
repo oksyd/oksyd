@@ -13,7 +13,7 @@ use directories::ProjectDirs;
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
-use super::{CancellationToken, DownloadProgress, Package};
+use super::{CancellationToken, DownloadProgress, Failure, Package};
 
 pub(super) fn path() -> Result<PathBuf> {
     let dirs = ProjectDirs::from("io", "oksyd", "oksyd").context("no cache directory")?;
@@ -154,36 +154,56 @@ impl Package {
                 .preserve_owner(false)
                 .mode(0o600);
         }
-        let mut output = options.open(path)?;
+        let mut output = options.open(path).context(Failure::Cache("open"))?;
         let mut hash = Sha256::new();
         let mut total = 0;
         let mut percent = None;
         progress(DownloadProgress::Received(0))?;
-        let mut buffer = [0; 16 * 1024];
+        let mut buffer = vec![0; 16 * 1024];
         loop {
             ensure!(!cancellation.is_cancelled(), "download cancelled");
-            let n = reader.read(&mut buffer).await?;
+            let n = reader
+                .read(&mut buffer)
+                .await
+                .map_err(|error| Failure::Interrupted {
+                    received: total,
+                    kind: error.kind(),
+                })?;
             if n == 0 {
                 break;
             }
             total += n as u64;
-            ensure!(total <= self.size, "installer exceeds the declared size");
+            ensure!(
+                total <= self.size,
+                Failure::Size {
+                    received: total,
+                    expected: self.size
+                }
+            );
             hash.update(&buffer[..n]);
-            output.write_all(&buffer[..n])?;
+            output
+                .write_all(&buffer[..n])
+                .context(Failure::Cache("write"))?;
             let next = total * 100 / self.size;
             if Some(next) != percent {
                 percent = Some(next);
                 progress(DownloadProgress::Received(total))?;
             }
         }
-        ensure!(total == self.size, "incomplete installer");
+        ensure!(
+            total == self.size,
+            Failure::Size {
+                received: total,
+                expected: self.size
+            }
+        );
         progress(DownloadProgress::Verifying)?;
         ensure!(
             <[u8; 32]>::from(hash.finalize()) == self.sha256,
-            "installer SHA-256 mismatch"
+            Failure::Checksum
         );
         ensure!(!cancellation.is_cancelled(), "download cancelled");
-        output.commit()?;
+        output.commit().context(Failure::Cache("commit"))?;
         Ok(())
     }
 }

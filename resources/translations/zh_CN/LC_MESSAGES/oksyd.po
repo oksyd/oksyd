@@ -1768,8 +1768,41 @@ msgstr "正在下载… {}%"
 msgid "Opening…"
 msgstr "正在打开…"
 
-msgid "Download or verification failed"
-msgstr "下载或校验失败"
+msgid "Update timed out. Check your network or proxy."
+msgstr "更新超时，请检查网络或代理设置。"
+
+msgid "Can't reach GitHub. Check your network or proxy."
+msgstr "无法连接 GitHub，请检查网络或代理设置。"
+
+msgid "Update request failed (HTTP {})."
+msgstr "更新请求失败（HTTP {}）。"
+
+msgid "GitHub rate limit reached. Try again later."
+msgstr "已达到 GitHub 请求上限，请稍后重试。"
+
+msgid "Invalid download redirect."
+msgstr "下载重定向无效。"
+
+msgid "Download interrupted. Try again."
+msgstr "下载中断，请重试。"
+
+msgid "The installer size doesn't match the release."
+msgstr "安装包大小与发布信息不符。"
+
+msgid "Installer SHA-256 verification failed."
+msgstr "安装包 SHA-256 校验失败。"
+
+msgid "Check disk space and update cache permissions."
+msgstr "无法访问更新缓存，请检查磁盘空间和权限。"
+
+msgid "Retrying download… (attempt {})"
+msgstr "正在重试下载…（第 {} 次尝试）"
+
+msgid "Saved installer unavailable. Download it again."
+msgstr "已缓存的安装包不可用，请重新下载。"
+
+msgid "Download failed. Try again."
+msgstr "下载失败，请重试。"
 
 msgid "Couldn't open the update"
 msgstr "无法打开更新"

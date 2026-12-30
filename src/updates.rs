@@ -2,6 +2,11 @@
 //! installer. The network never supplies an executable URL or file path.
 
 mod cache;
+mod failure;
+#[cfg(test)]
+mod transfer_tests;
+
+pub(crate) use failure::Failure;
 
 use std::{path::Path, time::Duration};
 
@@ -16,6 +21,8 @@ const API: &str = "https://api.github.com/repos/oksyd/oksyd/releases/latest";
 const RELEASES: &str = "https://github.com/oksyd/oksyd/releases";
 const MAX_METADATA: usize = 1024 * 1024;
 const MAX_PACKAGE: u64 = 256 * 1024 * 1024;
+const RETRY_DELAYS: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(2)];
+const RETRYABLE_STATUS: [u16; 5] = [408, 500, 502, 503, 504];
 
 #[derive(Debug)]
 pub(crate) enum Check {
@@ -44,6 +51,7 @@ pub(crate) enum ManualReason {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DownloadProgress {
+    Retrying(u8),
     Received(u64),
     Verifying,
 }
@@ -113,9 +121,10 @@ fn environment(keys: &[&str]) -> Option<String> {
 
 fn client(proxy: &str) -> Result<Client> {
     let mut config = Client::builder("https://api.github.com")
-        .connect_timeout(Duration::from_secs(5))
-        .request_timeout(Duration::from_secs(12))
+        .connect_timeout(Duration::from_secs(12))
+        .request_timeout(Duration::from_secs(30))
         .max_response_body_bytes(MAX_METADATA)
+        // One retry budget per installer, including redirects and streamed reads.
         .retry_policy(RetryPolicy::disabled())
         .redirect_policy(RedirectPolicy::none())
         .default_status_policy(StatusPolicy::Response)
@@ -146,27 +155,45 @@ fn run<T>(operation: impl Future<Output = Result<T>>) -> Result<T> {
         .block_on(operation)
 }
 
+async fn release_metadata(client: &Client, url: &str) -> Result<reqx::Response> {
+    let response = client
+        .get(url)
+        .try_header("Accept", "application/vnd.github+json")?
+        .retry_policy(
+            RetryPolicy::standard()
+                .max_attempts(2)
+                .retryable_status_codes(RETRYABLE_STATUS),
+        )
+        .request_timeout(Duration::from_secs(15))
+        .total_timeout(Some(Duration::from_secs(30)))
+        .send()
+        .await
+        .map_err(Failure::request)?;
+    if !matches!(response.status().as_u16(), 200 | 404) {
+        return Err(Failure::http(response.status().as_u16(), |name| {
+            response.headers().get(name)?.to_str().ok()
+        })
+        .into());
+    }
+    Ok(response)
+}
+
 pub(crate) fn check(proxy: &str) -> Result<Check> {
     let response = run(async {
-        Ok(client(proxy)?
-            .get(API)
-            .try_header("Accept", "application/vnd.github+json")?
-            .total_timeout(Some(Duration::from_secs(15)))
-            .send()
-            .await?)
-    })
-    .context("GitHub release check failed")?;
+        let client = client(proxy).context(Failure::Other("HTTP client setup failed"))?;
+        release_metadata(&client, API).await
+    })?;
     if response.status() == 404 {
         return Ok(Check::Unpublished);
     }
-    ensure!(response.status() == 200, "unexpected release response");
     let packaged = cfg!(all(target_os = "linux", target_arch = "x86_64"))
         && std::env::current_exe().is_ok_and(|exe| exe == Path::new("/usr/bin/oksyd"));
     let selection = select(
         response.body(),
         &Version::parse(env!("CARGO_PKG_VERSION"))?,
         packaged,
-    )?;
+    )
+    .context(Failure::Other("invalid GitHub release metadata"))?;
     // A manual check may verify an existing installer, but must never start
     // a transfer. Do the filesystem work on the same worker as discovery.
     Ok(match selection {
@@ -260,14 +287,19 @@ impl Release {
         progress: impl FnMut(DownloadProgress) -> Result<()>,
     ) -> Result<()> {
         let package = self.verified_package()?;
-        let path = cache::path()?;
-        if package.cached(&path, cancellation)? {
+        let path = cache::path().context(Failure::Cache("setup"))?;
+        if package
+            .cached(&path, cancellation)
+            .context(Failure::Cache("read"))?
+        {
             return Ok(());
         }
         run(download_with_deadline(cancellation, async {
             let url = package.url(&self.version)?;
-            let response = download_response(&client(proxy)?, url).await?;
-            package.store(response, &path, cancellation, progress).await
+            let client = client(proxy).context(Failure::Other("HTTP client setup failed"))?;
+            package
+                .download(&client, &url, &path, cancellation, progress)
+                .await
         }))
     }
 
@@ -283,13 +315,13 @@ async fn download_with_deadline(
     cancellation: &CancellationToken,
     download: impl Future<Output = Result<()>>,
 ) -> Result<()> {
-    // Poll one transfer, never restart it. Cancellation must also work during
+    // The deadline and cancellation cover every attempt, including backoff,
     // connection setup, proxy negotiation and stalls with no progress events.
     let mut pending = std::pin::pin!(tokio::time::timeout(Duration::from_secs(180), download));
     loop {
         ensure!(!cancellation.is_cancelled(), "download cancelled");
         if let Ok(result) = tokio::time::timeout(Duration::from_millis(100), &mut pending).await {
-            return result.context("installer download timed out")?;
+            return result.context(Failure::Timeout)?;
         }
     }
 }
@@ -313,26 +345,74 @@ fn redirect(base: &Url, location: &str) -> Result<Url> {
 
 async fn download_response(client: &Client, mut url: Url) -> Result<reqx::ResponseStream> {
     for _ in 0..=4 {
-        let response = client.get(url.as_str()).send_stream().await?;
+        let response = client
+            .get(url.as_str())
+            .send_stream()
+            .await
+            .map_err(Failure::request)?;
         match response.status().as_u16() {
             200 => return Ok(response),
             301 | 302 | 303 | 307 | 308 => {
                 let location = response
                     .headers()
                     .get("location")
-                    .context("missing redirect")?;
-                url = redirect(&url, location.to_str()?)?;
+                    .context(Failure::Redirect)?;
+                url = redirect(&url, location.to_str().context(Failure::Redirect)?)
+                    .context(Failure::Redirect)?;
             }
-            _ => anyhow::bail!("unexpected installer response"),
+            status => {
+                return Err(Failure::http(status, |name| {
+                    response.headers().get(name)?.to_str().ok()
+                })
+                .into());
+            }
         }
     }
-    anyhow::bail!("too many installer redirects")
+    Err(Failure::Redirect.into())
 }
 
 impl Package {
     fn url(&self, version: &Version) -> Result<Url> {
         Url::parse(&format!("{RELEASES}/download/{version}/{}", self.name))
             .context("invalid installer URL")
+    }
+
+    async fn download(
+        &self,
+        client: &Client,
+        url: &Url,
+        path: &Path,
+        cancellation: &CancellationToken,
+        mut progress: impl FnMut(DownloadProgress) -> Result<()>,
+    ) -> Result<()> {
+        let mut attempt = 1_u8;
+        loop {
+            ensure!(!cancellation.is_cancelled(), "download cancelled");
+            // Start at the release URL to obtain a fresh signed redirect. Each
+            // store owns its temporary file and hash until verification succeeds.
+            let result = match download_response(client, url.clone()).await {
+                Ok(response) => {
+                    self.store(response, path, cancellation, &mut progress)
+                        .await
+                }
+                Err(error) => Err(error),
+            };
+            let Err(error) = result else { return Ok(()) };
+            let failure = Failure::from_error(&error);
+            let Some(&delay) = RETRY_DELAYS.get(usize::from(attempt - 1)) else {
+                return Err(error);
+            };
+            if cancellation.is_cancelled() || !failure.retryable() {
+                return Err(error);
+            }
+            crate::diagnostics::warn(
+                "update download",
+                &format!("attempt {attempt} failed ({failure}), retrying"),
+            );
+            attempt += 1;
+            progress(DownloadProgress::Retrying(attempt))?;
+            tokio::time::sleep(delay).await;
+        }
     }
 }
 

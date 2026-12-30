@@ -1,6 +1,6 @@
 export enum UpdateStatus {
     idle, checking, current, unpublished, failed, opening,
-    preparing, downloading, verifying, download-failed, download-cancelled, ready,
+    preparing, retrying, downloading, verifying, download-failed, download-cancelled, ready,
     installing, install-failed, install-cancelled, restart-required
 }
 
@@ -8,8 +8,15 @@ export enum UpdateDelivery {
     unknown, in-app, unsupported-build, mutable-release, missing-package, invalid-package, missing-digest
 }
 
+export enum UpdateProblem {
+    unknown, timeout, network, http, rate-limited, redirect, interrupted, size, checksum, cache, cached-installer
+}
+
 export global Updates {
     in-out property <UpdateStatus> status: UpdateStatus.idle;
+    in-out property <UpdateProblem> problem: UpdateProblem.unknown;
+    in-out property <int> http-status;
+    in-out property <int> attempt;
     in-out property <bool> automatic: true;
     in-out property <string> proxy;
     in-out property <string> proxy-draft;
@@ -25,6 +32,7 @@ export global Updates {
         ? clamp(floor(self.downloaded-bytes / self.total-bytes * 100), 0, 100) : 0;
     out property <bool> available: self.version != "";
     out property <bool> downloading: self.status == UpdateStatus.preparing
+        || self.status == UpdateStatus.retrying
         || self.status == UpdateStatus.downloading || self.status == UpdateStatus.verifying;
     out property <bool> busy: self.status == UpdateStatus.checking
         || self.downloading || self.status == UpdateStatus.opening
@@ -49,7 +57,20 @@ export global Updates {
         return round(bytes / 1048576 * 10) / 10;
     }
 
+    private property <string> failure-detail: self.problem == UpdateProblem.timeout ? @tr("Update timed out. Check your network or proxy.")
+        : self.problem == UpdateProblem.network ? @tr("Can't reach GitHub. Check your network or proxy.")
+        : self.problem == UpdateProblem.http ? @tr("Update request failed (HTTP {}).", self.http-status)
+        : self.problem == UpdateProblem.rate-limited ? @tr("GitHub rate limit reached. Try again later.")
+        : self.problem == UpdateProblem.redirect ? @tr("Invalid download redirect.")
+        : self.problem == UpdateProblem.interrupted ? @tr("Download interrupted. Try again.")
+        : self.problem == UpdateProblem.size ? @tr("The installer size doesn't match the release.")
+        : self.problem == UpdateProblem.checksum ? @tr("Installer SHA-256 verification failed.")
+        : self.problem == UpdateProblem.cache ? @tr("Check disk space and update cache permissions.")
+        : self.problem == UpdateProblem.cached-installer ? @tr("Saved installer unavailable. Download it again.")
+        : self.status == UpdateStatus.failed ? @tr("Couldn't check for updates")
+        : @tr("Download failed. Try again.");
     out property <string> activity: self.status == UpdateStatus.preparing ? @tr("Preparing download…")
+        : self.status == UpdateStatus.retrying ? @tr("Retrying download… (attempt {})", self.attempt)
         : self.status == UpdateStatus.downloading ? @tr("Downloading… {}%", self.progress)
         : self.status == UpdateStatus.verifying ? @tr("Verifying update…")
         : self.status == UpdateStatus.installing ? @tr("Installing update…")
@@ -64,9 +85,8 @@ export global Updates {
         : self.status == UpdateStatus.checking ? @tr("Checking…")
         : self.status == UpdateStatus.current ? @tr("You're up to date")
         : self.status == UpdateStatus.unpublished ? @tr("No public release found")
-        : self.status == UpdateStatus.failed ? @tr("Couldn't check for updates")
+        : self.status == UpdateStatus.failed || self.status == UpdateStatus.download-failed ? self.failure-detail
         : self.status == UpdateStatus.download-cancelled ? @tr("Download cancelled")
-        : self.status == UpdateStatus.download-failed ? @tr("Download or verification failed")
         : self.status == UpdateStatus.opening ? @tr("Opening…")
         : self.status == UpdateStatus.install-failed ? @tr("Installation failed")
         : self.status == UpdateStatus.install-cancelled ? @tr("Installation cancelled")

@@ -12,8 +12,8 @@ use crate::{
     i18n::Preferences,
     platform::{open, packagekit},
     process::CancellationToken,
-    ui::{I18n, MainWindow, UpdateDelivery, UpdateStatus, Updates, runtime},
-    updates::{self, Check, DownloadProgress, ManualReason, Release},
+    ui::{I18n, MainWindow, UpdateDelivery, UpdateProblem, UpdateStatus, Updates, runtime},
+    updates::{self, Check, DownloadProgress, Failure, ManualReason, Release},
     worker::{self, RecoverLock},
 };
 
@@ -149,16 +149,40 @@ fn check(windows: &UiHandles, automatic: bool) {
                     });
                 }
                 Err(error) => {
-                    crate::diagnostics::warn("update check", &format!("{error}"));
+                    let failure = Failure::from_error(&error);
+                    crate::diagnostics::warn("update check", &failure.diagnostic(&error));
                     ui.set_status(if automatic || was_ready(previous) {
                         previous
                     } else {
+                        show_problem(&ui, failure);
                         UpdateStatus::Failed
                     });
                 }
             }
         },
     );
+}
+
+fn show_problem(ui: &Updates<'_>, failure: Failure) {
+    ui.set_problem(match failure {
+        Failure::Timeout
+        | Failure::Interrupted {
+            kind: std::io::ErrorKind::TimedOut,
+            ..
+        } => UpdateProblem::Timeout,
+        Failure::Transport(_) => UpdateProblem::Network,
+        Failure::Http(status) => {
+            ui.set_http_status(i32::from(status));
+            UpdateProblem::Http
+        }
+        Failure::RateLimited(_) => UpdateProblem::RateLimited,
+        Failure::Redirect => UpdateProblem::Redirect,
+        Failure::Interrupted { .. } => UpdateProblem::Interrupted,
+        Failure::Size { .. } => UpdateProblem::Size,
+        Failure::Checksum => UpdateProblem::Checksum,
+        Failure::Cache(_) => UpdateProblem::Cache,
+        Failure::Other(_) => UpdateProblem::Unknown,
+    });
 }
 
 fn was_ready(status: UpdateStatus) -> bool {
@@ -171,6 +195,7 @@ fn was_ready(status: UpdateStatus) -> bool {
 fn show_release(main: &MainWindow, windows: &UiHandles, release: Release, cached: bool) {
     let ui = main.global::<Updates>();
     ui.set_version(release.version.to_string().into());
+    ui.set_problem(UpdateProblem::Unknown);
     ui.set_downloaded_bytes(0);
     ui.set_status(UpdateStatus::Idle);
     let window = main.as_weak();
@@ -226,11 +251,16 @@ fn show_release(main: &MainWindow, windows: &UiHandles, release: Release, cached
 fn report_progress(ui: &Updates<'_>, event: DownloadProgress) {
     if !matches!(
         ui.get_status(),
-        UpdateStatus::Preparing | UpdateStatus::Downloading
+        UpdateStatus::Preparing | UpdateStatus::Retrying | UpdateStatus::Downloading
     ) {
         return;
     }
     match event {
+        DownloadProgress::Retrying(attempt) => {
+            ui.set_attempt(i32::from(attempt));
+            ui.set_downloaded_bytes(0);
+            ui.set_status(UpdateStatus::Retrying);
+        }
         DownloadProgress::Received(bytes) => {
             let received = i32::try_from(bytes).unwrap_or(i32::MAX);
             ui.set_downloaded_bytes(received.min(ui.get_total_bytes()));
@@ -253,6 +283,8 @@ fn download(main: &MainWindow, release: Arc<Release>) {
     }
     ui.set_downloaded_bytes(0);
     let proxy = ui.get_proxy().to_string();
+    ui.set_problem(UpdateProblem::Unknown);
+    ui.set_attempt(1);
     ui.set_status(UpdateStatus::Preparing);
     let cancellation = CancellationToken::new();
     let cancel = cancellation.clone();
@@ -280,14 +312,26 @@ fn download(main: &MainWindow, release: Arc<Release>) {
             let cancelled = cancellation.is_cancelled();
             // Ignore any late UI events from this transfer, even after a retry.
             cancellation.cancel();
-            if result.is_ok() {
-                ui.set_downloaded_bytes(ui.get_total_bytes());
-                ui.set_status(UpdateStatus::Ready);
-            } else if cancelled {
-                ui.set_status(UpdateStatus::DownloadCancelled);
-            } else {
-                crate::diagnostics::warn("update download", "download or verification failed");
-                ui.set_status(UpdateStatus::DownloadFailed);
+            match result {
+                Ok(()) => {
+                    ui.set_downloaded_bytes(ui.get_total_bytes());
+                    ui.set_status(UpdateStatus::Ready);
+                }
+                Err(_) if cancelled => ui.set_status(UpdateStatus::DownloadCancelled),
+                Err(error) => {
+                    let failure = Failure::from_error(&error);
+                    crate::diagnostics::warn(
+                        "update download",
+                        &format!(
+                            "version {} attempt {} failed ({})",
+                            ui.get_version(),
+                            ui.get_attempt(),
+                            failure.diagnostic(&error),
+                        ),
+                    );
+                    show_problem(&ui, failure);
+                    ui.set_status(UpdateStatus::DownloadFailed);
+                }
             }
         },
     );
@@ -362,6 +406,9 @@ fn finish_install(windows: &UiHandles, result: anyhow::Result<UpdateStatus>) {
         crate::diagnostics::warn("update install", &format!("{error}"));
         UpdateStatus::InstallFailed
     });
+    if status == UpdateStatus::DownloadFailed {
+        ui.set_problem(UpdateProblem::CachedInstaller);
+    }
     ui.set_status(status);
     if status == UpdateStatus::RestartRequired {
         request_restart(windows);
@@ -402,6 +449,32 @@ fn request_restart(windows: &UiHandles) {
 mod tests {
     use super::*;
     use crate::ui::LauncherWindow;
+
+    #[test]
+    fn retry_resets_progress_and_failures_are_distinguishable() {
+        let _runtime = slint_snapshot::SnapshotRuntime::new().unwrap();
+        let main = MainWindow::new().unwrap();
+        let ui = main.global::<Updates>();
+        ui.set_total_bytes(100);
+        ui.set_status(UpdateStatus::Preparing);
+        report_progress(&ui, DownloadProgress::Received(42));
+        report_progress(&ui, DownloadProgress::Retrying(2));
+        assert!(ui.get_downloading() && ui.get_busy());
+        assert_eq!(ui.get_progress(), 0);
+        assert!(ui.get_detail().contains('2'));
+        report_progress(&ui, DownloadProgress::Received(10));
+        assert_eq!(ui.get_progress(), 10);
+        ui.set_status(UpdateStatus::DownloadFailed);
+        report_progress(&ui, DownloadProgress::Retrying(3));
+        assert!(!ui.get_busy());
+        show_problem(&ui, Failure::Http(502));
+        assert!(ui.get_detail().contains("502"));
+        show_problem(&ui, Failure::Checksum);
+        assert!(ui.get_detail().contains("SHA-256"));
+        ui.set_status(UpdateStatus::Failed);
+        show_problem(&ui, Failure::RateLimited(403));
+        assert!(ui.get_detail().contains("GitHub"));
+    }
 
     #[test]
     fn release_metadata_drives_the_automatic_update_ui() {
@@ -472,6 +545,9 @@ mod tests {
             ui.set_status(UpdateStatus::Installing);
             finish_install(&windows, result);
             assert_eq!(ui.get_status(), status);
+            if status == UpdateStatus::DownloadFailed {
+                assert_eq!(ui.get_problem(), UpdateProblem::CachedInstaller);
+            }
             assert!(!main.get_busy());
             assert!(!ui.get_restart_pending());
             assert!(!ui.get_restart_requested());
