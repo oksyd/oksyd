@@ -658,7 +658,7 @@ fn scan_current(
                 size: metadata
                     .as_ref()
                     .filter(|_| file_type.is_file())
-                    .map(std::fs::Metadata::len),
+                    .map(walkdir::Metadata::len),
                 modified_at: metadata
                     .and_then(|metadata| metadata.modified().ok())
                     .and_then(|modified| modified.duration_since(std::time::UNIX_EPOCH).ok())

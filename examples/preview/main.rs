@@ -42,12 +42,22 @@ fn render_one(command: RenderCommand) -> Result<(), Box<dyn Error>> {
         )
     })?;
     let output = command.output.unwrap_or_else(|| {
-        default_output_root(command.locale.id(), command.theme.id())
-            .join(format!("{}.png", scenario.id()))
+        let id = scenario.id();
+        let name = match &command.element {
+            Some(element) => format!("{id}--{}.png", element.replace(['/', '\\'], "_")),
+            None => format!("{id}.png"),
+        };
+        default_output_root(command.locale.id(), command.theme.id()).join(name)
     });
     let runtime = preview_runtime()?;
     scenarios::initialize_locale(command.locale)?;
-    scenarios::render_scenario(&runtime, scenario, command.theme.is_dark())?.write_png(&output)?;
+    scenarios::render_scenario(
+        &runtime,
+        scenario,
+        command.theme.is_dark(),
+        command.element.as_deref(),
+    )?
+    .write_png(&output)?;
     println!("{}", output.display());
     Ok(())
 }
@@ -60,7 +70,7 @@ fn render_all(command: RenderAllCommand) -> Result<(), Box<dyn Error>> {
     scenarios::initialize_locale(command.locale)?;
     for scenario in scenarios::SCENARIOS {
         let output = output_dir.join(format!("{}.png", scenario.id()));
-        scenarios::render_scenario(&runtime, scenario, command.theme.is_dark())?
+        scenarios::render_scenario(&runtime, scenario, command.theme.is_dark(), None)?
             .write_png(&output)?;
         println!("{}", output.display());
     }
@@ -91,11 +101,29 @@ fn preview_exports_a_scaled_png_with_transparency() -> Result<(), Box<dyn Error>
         scenario: "launcher-hidpi".into(),
         theme: cli::Theme::Light,
         locale: cli::Locale::English,
+        element: None,
         output: Some(path.clone()),
     })?;
     let pixels = image::open(path)?.into_rgba8();
     assert_eq!(pixels.dimensions(), (1040, 640));
     assert_eq!(pixels[(0, 0)][3], 0);
     assert_eq!(pixels[(520, 320)][3], 255);
+    Ok(())
+}
+
+#[test]
+fn preview_crops_the_requested_control_at_the_scenario_scale() -> Result<(), Box<dyn Error>> {
+    let runtime = preview_runtime()?;
+    scenarios::initialize_locale(cli::Locale::English)?;
+    let search = |id| {
+        let scenario = scenarios::find_scenario(id).unwrap();
+        scenarios::render_scenario(&runtime, scenario, false, Some("launcher-search"))
+    };
+    let normal = search("launcher")?;
+    let hidpi = search("launcher-hidpi")?;
+    assert_eq!(hidpi.height(), normal.height() * 2);
+    assert!(hidpi.width() < 1040);
+    let error = search("clipboard").unwrap_err().to_string();
+    assert!(error.contains("launcher-search") && error.contains("clipboard-panel-search"));
     Ok(())
 }

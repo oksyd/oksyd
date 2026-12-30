@@ -806,25 +806,43 @@ pub fn render_scenario(
     runtime: &SnapshotRuntime,
     scenario: &Scenario,
     dark: bool,
+    element: Option<&str>,
 ) -> Result<RenderedFrame, Box<dyn Error>> {
-    let frame = match scenario.kind {
+    let render = |window: &slint::Window| -> Result<_, Box<dyn Error>> {
+        let Some(id) = element else {
+            return Ok(runtime.render(window)?);
+        };
+        match runtime.find_by_id(window, id) {
+            Ok(control) => Ok(runtime.render_element(&control)?),
+            Err(InteractionError::Missing(_)) => {
+                let layout = runtime.inspect_layout(window)?;
+                let ids = layout
+                    .elements()
+                    .iter()
+                    .filter(|item| item.is_visible() && !item.id().is_empty())
+                    .map(slint_snapshot::interaction::Element::id)
+                    .collect::<Vec<_>>();
+                let mut message = format!("unknown element {id:?} in {}", scenario.id());
+                if !ids.is_empty() {
+                    write!(message, ". Visible IDs include {}", ids.join(", "))?;
+                }
+                Err(message.into())
+            }
+            Err(error) => Err(error.into()),
+        }
+    };
+    match scenario.kind {
         ScenarioKind::Brand => {
             let ui = BrandPreview::new()?;
             runtime.set_size(ui.window(), (800, 288), 1.0)?;
-            runtime.render(ui.window())?
+            render(ui.window())
         }
-        ScenarioKind::Clipboard(state) => {
-            let ui = create_clipboard(runtime, state, dark)?;
-            runtime.render(ui.window())?
-        }
+        ScenarioKind::Clipboard(state) => render(create_clipboard(runtime, state, dark)?.window()),
         ScenarioKind::Launcher {
             overlay,
             size,
             scale_factor,
-        } => {
-            let ui = create_launcher(runtime, overlay, size, scale_factor, dark)?;
-            runtime.render(ui.window())?
-        }
+        } => render(create_launcher(runtime, overlay, size, scale_factor, dark)?.window()),
         ScenarioKind::Main {
             active_page,
             overlay,
@@ -832,18 +850,13 @@ pub fn render_scenario(
             scale_factor,
         } => {
             let ui = create_main(runtime, active_page, overlay, size, scale_factor, dark)?;
-            runtime.render(ui.window())?
+            render(ui.window())
         }
-        ScenarioKind::Passkey { state } => {
-            let ui = create_passkey(runtime, state, dark)?;
-            runtime.render(ui.window())?
-        }
+        ScenarioKind::Passkey { state } => render(create_passkey(runtime, state, dark)?.window()),
         ScenarioKind::Screenshot { size, state } => {
-            let ui = prepare_screenshot_editor(runtime, size, state, dark)?;
-            runtime.render(ui.window())?
+            render(prepare_screenshot_editor(runtime, size, state, dark)?.window())
         }
-    };
-    Ok(frame)
+    }
 }
 
 fn create_clipboard(
@@ -4110,6 +4123,53 @@ mod tests {
     }
 
     #[test]
+    fn hidden_clipboard_rows_keep_pixels_and_accessible_names_private() -> Result<(), Box<dyn Error>>
+    {
+        use slint::Model;
+
+        let runtime = crate::preview_runtime()?;
+        super::initialize_locale(crate::cli::Locale::English)?;
+        let ui = super::create_clipboard(&runtime, super::ClipboardState::Protected, false)?;
+        let window = ui.window();
+        let items = ui.get_items();
+        let rows = [(1, "Text", "Private note"), (2, "Image", "Private picture")];
+        for (index, kind, name) in rows {
+            let id = format!("clip-{index}");
+            let row = runtime.find_by_id(window, &id)?;
+            assert!(row.is_fully_visible(), "{row:?}");
+            assert_eq!(row.accessible_name(), Some(kind));
+            let before = runtime.render_element(&row)?;
+
+            // Keep the public metadata (age, type and pin) unchanged.
+            let mut item = items.row_data(index).unwrap();
+            item.label = name.into();
+            item.title = "Private title".into();
+            item.snippet = "Private excerpt".into();
+            if item.is_image {
+                item.thumbnail = preview_icon("browser.svg")?;
+            }
+            items.set_row_data(index, item);
+            let updated = runtime.find_by_id(window, &id)?;
+            assert_eq!(updated.accessible_name(), Some(kind));
+            assert_same_pixels(&before, &runtime.render_element(&updated)?, &id);
+        }
+        // Child text can have its own accessible name, even on a labelled row.
+        for element in runtime.inspect_layout(window)?.elements() {
+            if let Some(label) = element.accessible_name() {
+                assert!(!label.contains("Private "), "{element:?}");
+            }
+        }
+        ui.set_privacy(ClipboardPrivacyState::default());
+        settle_window(window)?;
+        for (index, _, name) in rows {
+            let row = runtime.find_by_id(window, &format!("clip-{index}"))?;
+            assert_eq!(row.accessible_name(), Some(name));
+            assert!(row.is_visible());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn clipboard_panel_reveals_only_the_held_item() -> Result<(), Box<dyn Error>> {
         let runtime = crate::preview_runtime()?;
         let ui = super::create_clipboard(&runtime, super::ClipboardState::Preview, false)?;
@@ -4253,16 +4313,13 @@ mod tests {
         settle_window(window)?;
         assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
         runtime.key_up(window, ' ')?;
-        let position = runtime
-            .find_by_id(window, "clipboard-hold-preview")?
-            .center();
-        begin_pointer_drag(window, position, position);
+        let hold = runtime.find_by_id(window, "clipboard-hold-preview")?;
+        runtime.press(&hold)?;
         settle_window(window)?;
+        let focus = runtime.focused_element(window)?.expect("hold button focus");
+        assert_eq!(focus.id(), hold.id());
         assert!(is_visible(&runtime, window, "clipboard-content-preview")?);
-        window.dispatch_event(WindowEvent::PointerReleased {
-            position,
-            button: slint::platform::PointerEventButton::Left,
-        });
+        runtime.release(&hold)?;
         settle_window(window)?;
         assert!(!is_visible(&runtime, window, "clipboard-content-preview")?);
         for reason in ["release", "escape", "privacy", "blur"] {
@@ -4969,10 +5026,8 @@ mod tests {
         // Switch away while the command is read-only. Returning to search
         // must keep the selection and accept text without an extra click.
         ui.invoke_focus_search();
-        ui.window()
-            .dispatch_event(WindowEvent::WindowActiveChanged(false));
-        ui.window()
-            .dispatch_event(WindowEvent::WindowActiveChanged(true));
+        runtime.set_window_active(ui.window(), false)?;
+        runtime.set_window_active(ui.window(), true)?;
         runtime.press_key(ui.window(), Key::Escape)?;
         assert!(!ui.get_show_shell_output());
         settle_window(ui.window())?;
@@ -6478,10 +6533,14 @@ mod tests {
             log.borrow_mut().push((range, pins, system));
             ClipboardClearResult::Cleared
         });
+        let checked = |id| runtime.find_by_id(window, id).map(|item| item.is_checked());
         for select_all in [false, true] {
             ui.invoke_open_clipboard_preferences(true);
             settle_window(window)?;
             assert!(ui.get_modal_visible());
+            assert!(checked("clipboard-range-1")?);
+            assert!(!checked("clipboard-include")?);
+            assert!(!checked("clipboard-clear-system")?);
             if select_all {
                 click_control(&runtime, window, "clipboard-range-0")?;
                 settle_window(window)?;
@@ -6490,6 +6549,9 @@ mod tests {
                 settle_window(window)?;
                 click_control(&runtime, window, "clipboard-include")?;
                 click_control(&runtime, window, "clipboard-clear-system")?;
+                assert!(checked("clipboard-range-3")?);
+                assert!(checked("clipboard-include")?);
+                assert!(checked("clipboard-clear-system")?);
             }
             click_control(&runtime, window, "clipboard-prompt-confirm")?;
             settle_window(window)?;
@@ -8590,7 +8652,7 @@ mod renders {
         initialize_locale(Locale::English)?;
         let mut count = 0;
         for scenario in SCENARIOS.iter().filter(|s| group(s.kind) == name) {
-            let frame = render_scenario(&runtime, scenario, false)
+            let frame = render_scenario(&runtime, scenario, false, None)
                 .map_err(|error| format!("{}: {error}", scenario.id()))?;
             // Transparent corners alone must not make a solid window pass.
             let (pixels, _) = frame.rgba8().as_chunks::<4>();

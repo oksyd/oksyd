@@ -16,6 +16,7 @@ Usage:
 Render options:
   --theme <light|dark>       Color theme (default: light)
   --locale <en|zh_CN|de_DE>  Bundled locale (default: en)
+  --element <ID>             Capture the visible part of one control by accessible-id
   --output <PATH>            PNG path for one scenario
 
 Render-all options:
@@ -69,6 +70,7 @@ pub(crate) struct RenderCommand {
     pub(crate) scenario: String,
     pub(crate) theme: Theme,
     pub(crate) locale: Locale,
+    pub(crate) element: Option<String>,
     pub(crate) output: Option<PathBuf>,
 }
 
@@ -119,11 +121,13 @@ fn parse_render(
         .ok_or("render requires a scenario; run the preview runner with `list`")?;
     let mut theme = Theme::Light;
     let mut locale = Locale::English;
+    let mut element = None;
     let mut output = None;
     while let Some(option) = arguments.next() {
         match option.as_str() {
             "--theme" => theme = parse_theme(&next_value(&mut arguments, "--theme")?)?,
             "--locale" => locale = parse_locale(&next_value(&mut arguments, "--locale")?)?,
+            "--element" => element = Some(next_value(&mut arguments, "--element")?),
             "--output" => output = Some(PathBuf::from(next_value(&mut arguments, "--output")?)),
             _ => return Err(format!("unknown render option: {option}").into()),
         }
@@ -132,6 +136,7 @@ fn parse_render(
         scenario,
         theme,
         locale,
+        element,
         output,
     })
 }
@@ -207,6 +212,8 @@ mod tests {
                 "dark",
                 "--locale",
                 "zh_CN",
+                "--element",
+                "application-search",
                 "--output",
                 "/tmp/main.png",
             ]
@@ -219,6 +226,7 @@ mod tests {
         assert_eq!(command.scenario, "main-apps");
         assert_eq!(command.theme, Theme::Dark);
         assert_eq!(command.locale, Locale::SimplifiedChinese);
+        assert_eq!(command.element.as_deref(), Some("application-search"));
         assert_eq!(command.output.unwrap().to_string_lossy(), "/tmp/main.png");
     }
 
@@ -251,6 +259,7 @@ mod tests {
     #[test]
     fn rejects_unknown_options_locales_and_trailing_arguments() {
         assert!(parse_from(["render", "main-apps", "--unknown"].map(str::to_owned)).is_err());
+        assert!(parse_from(["render", "main-apps", "--element"].map(str::to_owned)).is_err());
         assert!(
             parse_from(["render", "main-apps", "--locale", "fr_FR"].map(str::to_owned)).is_err()
         );

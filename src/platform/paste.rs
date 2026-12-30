@@ -107,7 +107,7 @@ impl PasteTarget {
                     return Some(PasteOutcome::ClipboardChanged);
                 }
                 if !active(&window).await
-                    || selection_count(&text).await? != 0
+                    || text.get_n_selections().await.ok()? != 0
                     || text.caret_offset().await.ok()? != self.caret
                 {
                     return None;
@@ -172,7 +172,7 @@ async fn on_bus(connection: Connection) -> Option<PasteTarget> {
         let interfaces = control.proxies().await.ok()?;
         interfaces.editable_text().await.ok()?;
         let text = interfaces.text().await.ok()?;
-        if selection_count(&text).await? != 0 {
+        if text.get_n_selections().await.ok()? != 0 {
             return None;
         }
         (text.caret_offset().await.ok()?, supports_multiline(state))
@@ -184,12 +184,6 @@ async fn on_bus(connection: Connection) -> Option<PasteTarget> {
         caret,
         multiline,
     })
-}
-
-async fn selection_count(text: &atspi_proxies::text::TextProxy<'_>) -> Option<i32> {
-    // get_nselections in atspi-proxies 0.13 generates "GetNselections";
-    // the actual case-sensitive AT-SPI method has a capital S.
-    text.inner().call("GetNSelections", &()).await.ok()
 }
 
 async fn active_window(connection: &Connection) -> Option<ObjectRefOwned> {

@@ -34,7 +34,11 @@ impl TrayService {
             privacy_active: main.get_privacy().active,
             watcher_offline: Arc::clone(&watcher_offline),
         };
-        let handle = async_io::block_on(tray.assume_sni_available(true).spawn())
+        // The existing Slint windows don't consume XDG activation tokens.
+        let service = tray
+            .assume_sni_available(true)
+            .xdg_token_timeout(std::time::Duration::ZERO);
+        let handle = async_io::block_on(service.spawn())
             .context("failed to register the Ubuntu system tray icon")?;
         let privacy_tray = handle.clone();
         main.on_privacy_active_changed(move |active| {
@@ -110,7 +114,7 @@ impl ksni::Tray for OksydTray {
         })
     }
 
-    fn activate(&mut self, _x: i32, _y: i32) {
+    fn activate(&mut self, _x: i32, _y: i32, _xdg_token: Option<String>) {
         runtime::queue_show_main_and_hide_launcher(&self.main, &self.launcher);
     }
 
@@ -119,7 +123,7 @@ impl ksni::Tray for OksydTray {
             StandardItem::<Self> {
                 label: native_text(NativeText::OpenOksyd).into(),
                 icon_name: "window-new-symbolic".into(),
-                activate: Box::new(|tray| {
+                activate: Box::new(|tray, _| {
                     runtime::queue_show_main_and_hide_launcher(&tray.main, &tray.launcher);
                 }),
                 ..Default::default()
@@ -128,7 +132,7 @@ impl ksni::Tray for OksydTray {
             StandardItem::<Self> {
                 label: native_text(NativeText::OpenQuickLauncher).into(),
                 icon_name: "system-search-symbolic".into(),
-                activate: Box::new(|tray| {
+                activate: Box::new(|tray, _| {
                     runtime::queue_show_launcher(&tray.launcher);
                 }),
                 ..Default::default()
@@ -138,7 +142,7 @@ impl ksni::Tray for OksydTray {
             CheckmarkItem::<Self> {
                 label: native_text(NativeText::ClipboardPrivacy).into(),
                 checked: self.privacy_active,
-                activate: Box::new(|tray| {
+                activate: Box::new(|tray, _| {
                     let checked = tray.privacy_active;
                     let _ = tray.main.upgrade_in_event_loop(move |main| {
                         // A session change may have already enabled protection
@@ -155,7 +159,7 @@ impl ksni::Tray for OksydTray {
             StandardItem::<Self> {
                 label: native_text(NativeText::QuitOksyd).into(),
                 icon_name: "application-exit-symbolic".into(),
-                activate: Box::new(|tray| {
+                activate: Box::new(|tray, _| {
                     let _ = tray.main.upgrade_in_event_loop(|main| main.invoke_quit());
                 }),
                 ..Default::default()
@@ -164,12 +168,12 @@ impl ksni::Tray for OksydTray {
         ]
     }
 
-    fn watcher_online(&self) {
+    fn tray_available(&self) {
         self.watcher_offline.store(false, Ordering::Release);
         report_status(&self.main, TrayConnection::Connected);
     }
 
-    fn watcher_offline(&self, _reason: ksni::OfflineReason) -> bool {
+    fn tray_unavailable(&self, _reason: ksni::Error) -> bool {
         self.watcher_offline.store(true, Ordering::Release);
         report_status(&self.main, TrayConnection::Unavailable);
         true

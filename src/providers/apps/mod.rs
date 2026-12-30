@@ -641,9 +641,9 @@ Exec=/usr/bin/code --new-window
         symlink(&target, &file_link).unwrap();
         symlink(&directory, &directory_link).unwrap();
 
-        let file_type = std::fs::symlink_metadata(&file_link).unwrap().file_type();
+        let file_type = walkdir::symlink_metadata(&file_link).unwrap().file_type();
         assert!(is_regular_file_or_symlink(&file_link, file_type));
-        let directory_type = std::fs::symlink_metadata(&directory_link)
+        let directory_type = walkdir::symlink_metadata(&directory_link)
             .unwrap()
             .file_type();
         assert!(!is_regular_file_or_symlink(&directory_link, directory_type));

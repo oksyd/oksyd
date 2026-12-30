@@ -553,19 +553,23 @@ mod tests {
         // Dispatch directly so a transient blur and reactivation can happen
         // before the next timer tick runs the pending dismissal.
         let focus = |active| window.dispatch_event(WindowEvent::WindowActiveChanged(active));
-        let search = || runtime.find_by_id(window, "clipboard-panel-search");
+        let assert_search_focus = || -> Result<(), Box<dyn std::error::Error>> {
+            let field = runtime
+                .focused_element(window)?
+                .ok_or("missing keyboard focus")?;
+            assert_eq!(field.id(), "clipboard-panel-search");
+            Ok(())
+        };
         main.invoke_open_clipboard(false);
         focus(true);
         // A hotkey can destroy the surface before either key-up or focus-out.
         // A modifier that survives dismissal would suppress the next text input.
-        window.dispatch_event(WindowEvent::KeyPressed {
-            text: char::from(Key::Control).into(),
-        });
+        runtime.key_down(window, Key::Control)?;
         main.invoke_open_clipboard(false);
         assert!(!window.is_visible());
         main.invoke_open_clipboard(false);
         focus(true);
-        assert!(search()?.has_focus());
+        assert_search_focus()?;
         runtime.type_text(window, "中文")?;
         assert_eq!(panel.get_query(), "中文");
         let _ = window.take_snapshot()?;
@@ -577,10 +581,9 @@ mod tests {
             window.is_visible(),
             "a transient focus change must not dismiss the panel"
         );
-        assert!(search()?.has_focus());
+        assert_search_focus()?;
 
         for _ in 0..3 {
-            panel.set_query("filter".into());
             focus(false);
             let _ = window.take_snapshot()?;
             assert!(window.is_visible(), "drawing must not destroy the window");
@@ -592,6 +595,9 @@ mod tests {
             assert!(window.is_visible(), "stale blur after reopening");
             focus(true);
             let _ = window.take_snapshot()?;
+            assert_search_focus()?;
+            runtime.type_text(window, "搜索")?;
+            assert_eq!(panel.get_query(), "搜索");
         }
 
         focus(false);

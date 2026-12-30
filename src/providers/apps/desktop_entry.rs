@@ -322,7 +322,7 @@ fn icon_search_roots() -> Vec<PathBuf> {
 }
 
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(super) fn is_regular_file_or_symlink(path: &Path, file_type: std::fs::FileType) -> bool {
+pub(super) fn is_regular_file_or_symlink(path: &Path, file_type: walkdir::FileType) -> bool {
     file_type.is_file() || (file_type.is_symlink() && path.is_file())
 }
 

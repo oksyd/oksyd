@@ -442,8 +442,7 @@ fn webauthn_error(
         ),
         WebauthnError::RequiresRelatedOriginsSupport
         | WebauthnError::FetcherError
-        | WebauthnError::RedirectError
-        | WebauthnError::ExceedsMaxLabelLimit => (
+        | WebauthnError::RedirectError => (
             "NotSupportedError",
             messages.text(WebAuthnMessage::RelatedOriginRequiresFirefox),
             false,

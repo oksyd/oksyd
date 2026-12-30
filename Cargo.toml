@@ -27,11 +27,11 @@ test = true
 anyhow = { version = "1.0.105", default-features = false, features = ["std"] }
 argon2 = { version = "0.6.0", default-features = false, features = ["alloc", "zeroize"] }
 async-channel = { version = "2.5.0", default-features = false, features = ["std"] }
-async-trait = { version = "0.1.92", default-features = false }
+async-trait = { version = "0.1.95", default-features = false }
 atomic-write-file = { version = "0.3.1", default-features = false }
 chacha20poly1305 = { version = "0.11.0", default-features = false, features = ["alloc", "zeroize"] }
 coset = { version = "0.4.2", default-features = false }
-data-encoding = { version = "2.11.1", default-features = false, features = ["std"] }
+data-encoding = { version = "2.12.0", default-features = false, features = ["std"] }
 deunicode = { version = "1.6.2", default-features = false, features = ["alloc"] }
 directories = { version = "6.0.0", default-features = false }
 fend-core = { version = "1.5.9", default-features = false }
@@ -41,14 +41,14 @@ image = { version = "0.25.10", default-features = false, features = ["ico", "jpe
 jiff = { version = "1.1.1", default-features = false, features = ["tz-system", "tzdb-zoneinfo", "tzdb-bundle-platform"] }
 keyring = { version = "4.2.0", default-features = false, features = ["v1"] }
 parley = { version = "0.12.0", default-features = false, features = ["system", "complex-scripts"] }
-passkey-authenticator = { version = "0.6.0", default-features = false }
-passkey-client = { version = "0.6.0", default-features = false }
-passkey-crypto = { version = "0.1.1", default-features = false, features = ["rust-crypto"] }
-passkey-types = { version = "0.6.0", default-features = false, features = ["serialize_bytes_as_base64_string"] }
+passkey-authenticator = { version = "0.6.1", default-features = false }
+passkey-client = { version = "0.6.1", default-features = false }
+passkey-crypto = { version = "0.1.2", default-features = false, features = ["rust-crypto"] }
+passkey-types = { version = "0.6.1", default-features = false, features = ["serialize_bytes_as_base64_string"] }
 percent-encoding = { version = "2.3.2", default-features = false, features = ["alloc"] }
 pollster = { version = "1.0.3", default-features = false }
-psl = { version = "2.1.271", default-features = false, features = ["helpers"] }
-reqx = { version = "0.2.18", default-features = false, features = ["async-tls-rustls-graviola"] }
+psl = { version = "2.1.284", default-features = false, features = ["helpers"] }
+reqx = { version = "0.2.19", default-features = false, features = ["async-tls-rustls-graviola"] }
 rqrr = { version = "0.11.0", default-features = false, features = ["img"] }
 semver = { version = "1.0.28", default-features = false, features = ["std"] }
 serde = { version = "1.0.230", default-features = false, features = ["derive", "std"] }
@@ -65,12 +65,12 @@ slint = { version = "1.19.1", default-features = false, features = [
     "renderer-software",
     "std",
 ] }
-swash = { version = "0.2.10", default-features = false, features = ["std", "render"] }
+swash = { version = "0.2.11", default-features = false, features = ["std", "render"] }
 tempfile = { version = "3.27.0", default-features = false }
-tokio = { version = "1.54.2", default-features = false, features = ["rt", "net", "time", "io-util"] }
-uuid = { version = "1.29.3", default-features = false, features = ["std", "v4"] }
+tokio = { version = "1.55.1", default-features = false, features = ["rt", "net", "time", "io-util"] }
+uuid = { version = "1.30.0", default-features = false, features = ["std", "v4"] }
 url = { version = "2.5.9", default-features = false, features = ["std"] }
-walkdir = { version = "2.5.1", default-features = false }
+walkdir = { version = "3.1.1", default-features = false }
 zeroize = { version = "1.9.2", default-features = false, features = ["alloc"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
@@ -83,18 +83,18 @@ ashpd = { version = "0.14.3", default-features = false, features = [
     "screenshot",
     "wayland",
 ] }
-async-io = { version = "2.6.0", default-features = false }
-atspi-proxies = { version = "0.13.0", default-features = false }
+async-io = { version = "2.7.0", default-features = false }
+atspi-proxies = { version = "0.14.0", default-features = false }
 futures-util = { version = "0.3.34", default-features = false, features = ["alloc", "async-await"] }
 global-hotkey = { version = "0.11.0", default-features = false }
-ksni = { version = "0.3.9", default-features = false, features = ["async-io"] }
+ksni = { version = "0.4.0", default-features = false, features = ["zruntime"] }
 raw-window-handle = { version = "0.6.2", default-features = false }
-rustix = { version = "1.1.6", default-features = false, features = ["event", "fs", "process", "std"] }
-notify = { version = "9.0.0", default-features = false }
-zbus = { version = "5.19.0", default-features = false, features = ["async-io"] }
+rustix = { version = "1.1.7", default-features = false, features = ["event", "fs", "process", "std"] }
+notify = { version = "9.0.1", default-features = false }
+zbus = { version = "5.19.1", default-features = false, features = ["async-io"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dev-dependencies]
-zbus = { version = "5.19.0", default-features = false, features = ["p2p"] }
+zbus = { version = "5.19.1", default-features = false, features = ["p2p"] }
 
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.7.0", default-features = false, features = ["image-data"] }

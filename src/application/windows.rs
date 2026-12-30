@@ -116,43 +116,35 @@ mod tests {
         wire(&main, &launcher);
 
         // A native close can destroy the surface before focus-out or key-up.
-        let close = |window: &slint::Window| {
-            window.dispatch_event(WindowEvent::KeyPressed {
-                text: char::from(Key::Control).into(),
-            });
+        let close = |window: &slint::Window| -> Result<(), Box<dyn std::error::Error>> {
+            input.key_down(window, Key::Control)?;
             window.dispatch_event(WindowEvent::CloseRequested);
             assert!(!window.is_visible());
+            Ok(())
         };
-        let activate = |window: &slint::Window| {
-            window.dispatch_event(WindowEvent::WindowActiveChanged(true));
+        let type_in_search = |window: &slint::Window, id: &str, text: &str| {
+            input.set_window_active(window, true)?;
+            let field = input
+                .focused_element(window)?
+                .expect("missing keyboard focus");
+            assert_eq!(field.id(), id);
+            input.type_text(window, text)
         };
 
         runtime::show_launcher(&launcher);
-        activate(launcher.window());
-        close(launcher.window());
+        input.set_window_active(launcher.window(), true)?;
+        close(launcher.window())?;
         runtime::show_launcher(&launcher);
-        activate(launcher.window());
-        assert!(
-            input
-                .find_by_id(launcher.window(), "launcher-search")?
-                .has_focus()
-        );
-        input.type_text(launcher.window(), "启动")?;
+        type_in_search(launcher.window(), "launcher-search", "启动")?;
         assert_eq!(launcher.get_query(), "启动");
         launcher.invoke_open_main();
         assert!(!launcher.window().is_visible());
 
-        activate(main.window());
+        input.set_window_active(main.window(), true)?;
         input.shortcut(main.window(), &[Key::Control], 'f')?;
-        close(main.window());
+        close(main.window())?;
         runtime::show_main(&main);
-        activate(main.window());
-        assert!(
-            input
-                .find_by_id(main.window(), "application-search")?
-                .has_focus()
-        );
-        input.type_text(main.window(), "应用")?;
+        type_in_search(main.window(), "application-search", "应用")?;
         assert_eq!(main.get_application_query(), "应用");
 
         main.set_busy(true);
