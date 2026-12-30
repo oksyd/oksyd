@@ -3,6 +3,10 @@
 ### 🐛 Bug Fixes
 
 - Ci
+
+### ⚙️ Miscellaneous Tasks
+
+- Release oksyd version 0.1.14
 ## [0.1.13] - 2026-12-29
 
 ### ⚡ Performance
